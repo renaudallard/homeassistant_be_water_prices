@@ -30,7 +30,13 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import date
 
-from custom_components.be_water_prices.pricing import compute_annual_cost, compute_ytd_cost
+import pytest
+
+from custom_components.be_water_prices.pricing import (
+    compute_annual_cost,
+    compute_ytd_cost,
+    period_cost,
+)
 from custom_components.be_water_prices.providers.base import WaterTariff
 from tests import SPGE_CVA_2026, SPGE_FSE_2026
 
@@ -405,3 +411,88 @@ def test_the_third_tranche_does_not_disturb_a_household_volume() -> None:
     just_over = compute_annual_cost(t, consumption_m3=5001, persons=1)
     assert at_boundary is not None and just_over is not None
     assert just_over > at_boundary
+
+
+# Both helpers over a grid, as they priced before the bill math was split
+# into an unrounded core: (card, m3, persons, social, annual, YTD at half
+# the year).
+_PRICED_BEFORE = [
+    ("vivaqua", 0.0, 1, False, 40.23, 20.11),
+    ("vivaqua", 0.0, 4, True, 0.0, 0.0),
+    ("vivaqua", 30.0, 1, False, 200.73, 180.62),
+    ("vivaqua", 30.0, 4, True, 0.0, 71.23),
+    ("vivaqua", 174.0, 1, False, 971.13, 951.02),
+    ("vivaqua", 174.0, 4, True, 752.35, 841.63),
+    ("vivaqua", 6000.0, 1, False, 32140.23, 32120.12),
+    ("vivaqua", 6000.0, 4, True, 31921.45, 32010.73),
+    ("swde", 0.0, 1, False, 156.07, 78.04),
+    ("swde", 0.0, 4, True, 156.07, 78.04),
+    ("swde", 30.0, 1, False, 208.67, 130.63),
+    ("swde", 30.0, 4, True, 208.67, 130.63),
+    ("swde", 174.0, 1, False, 1127.85, 1049.81),
+    ("swde", 174.0, 4, True, 1127.85, 1049.81),
+    ("swde", 6000.0, 1, False, 37973.02, 37894.98),
+    ("swde", 6000.0, 4, True, 37973.02, 37894.98),
+    ("dwg", 0.0, 1, False, 42.4, 21.2),
+    ("dwg", 0.0, 4, True, 2.12, 1.06),
+    ("dwg", 30.0, 1, False, 136.28, 115.08),
+    ("dwg", 30.0, 4, True, 20.9, 19.84),
+    ("dwg", 174.0, 1, False, 943.62, 922.42),
+    ("dwg", 174.0, 4, True, 126.04, 124.98),
+    ("dwg", 6000.0, 1, False, 37405.36, 37384.16),
+    ("dwg", 6000.0, 4, True, 7418.39, 7417.33),
+    ("pidpa", 0.0, 1, False, 84.8, 42.4),
+    ("pidpa", 0.0, 4, True, 4.24, 2.12),
+    ("pidpa", 30.0, 1, False, 241.22, 198.82),
+    ("pidpa", 30.0, 4, True, 35.52, 33.4),
+    ("pidpa", 174.0, 1, False, 1586.47, 1544.07),
+    ("pidpa", 174.0, 4, True, 210.72, 208.6),
+    ("pidpa", 6000.0, 1, False, 62341.63, 62299.23),
+    ("pidpa", 6000.0, 4, True, 12361.75, 12359.63),
+]
+_CARDS = {
+    "vivaqua": _vivaqua_2026,
+    "swde": _swde_2026,
+    "dwg": _de_watergroep_2026,
+    "pidpa": _pidpa_2026,
+}
+
+
+@pytest.mark.parametrize(("card", "m3", "persons", "social", "annual", "ytd"), _PRICED_BEFORE)
+def test_the_sensors_price_as_they_did(
+    card: str, m3: float, persons: int, social: bool, annual: float, ytd: float
+) -> None:
+    tariff = _CARDS[card]()
+    assert compute_annual_cost(tariff, m3, persons, social_tariff=social) == annual
+    assert compute_ytd_cost(tariff, m3, persons, 0.5, social_tariff=social) == ytd
+
+
+@pytest.mark.parametrize("card", sorted(_CARDS))
+@pytest.mark.parametrize("social", [False, True])
+def test_a_run_of_days_is_its_share_of_the_year(card: str, social: bool) -> None:
+    """Allowances and fees count for days / 365 of themselves: a whole year
+    is the annual bill, unrounded, and a fifth of the days drawing a fifth
+    of the water is a fifth of it."""
+    tariff = _CARDS[card]()
+    year = period_cost(tariff, 174.0, 365, 3, social_tariff=social)
+    assert year is not None
+    assert round(year, 2) == compute_annual_cost(tariff, 174.0, 3, social_tariff=social)
+    share = period_cost(tariff, 174.0 * 73 / 365, 73, 3, social_tariff=social)
+    assert share == pytest.approx(year * 73 / 365)
+
+
+def test_a_run_of_days_spreads_the_walloon_first_block() -> None:
+    """Over 73 days, a fifth of the year, the first block is 6 m³."""
+    t = _swde_2026()
+    cvd, cva, fse = t.cvd_eur_per_m3, t.cva_eur_per_m3, t.fse_eur_per_m3
+    expected = (6 * (0.5 * cvd + fse) + 4 * (cvd + cva + fse) + t.yearly_fixed_fee / 5) * 1.06
+    assert period_cost(t, 10.0, 73, 1) == pytest.approx(expected)
+
+
+def test_a_run_of_no_days_is_refused() -> None:
+    with pytest.raises(ValueError):
+        period_cost(_swde_2026(), 1.0, 0, 1)
+
+
+def test_a_run_of_days_on_a_card_that_cannot_price_is_none() -> None:
+    assert period_cost(replace(_swde_2026(), cvd_eur_per_m3=0.0), 1.0, 10, 1) is None

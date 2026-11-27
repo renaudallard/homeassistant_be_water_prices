@@ -55,6 +55,7 @@ registry.
 | `sensor.py` | The sensors ([entities.md](entities.md)) |
 | `button.py` | The refresh button |
 | `statistics.py` | The price-history backfill and its service, and the year-to-date sensors' history |
+| `bill_cost.py` | The `bill_cost` action: a volume over closed days priced on the cards in force |
 | `repairs.py` | The fix flows of the stale-snapshot and projection cards |
 | `diagnostics.py` | The diagnostics dump |
 | `_redact.py` | Commune redaction shared by the attributes, the log and diagnostics |

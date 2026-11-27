@@ -881,7 +881,7 @@ It
 combination (`clear: true` without `entry_id`) to keep one careless
 call from wiping long-term statistics across every loaded entry. An
 `entry_id` that names no loaded entry is refused too, rather than
-reported as done. Both services are registered with the integration, so
+reported as done. The services are registered with the integration, so
 a call naming an entry that is retrying setup gets that error instead of
 an unknown service.
 
@@ -896,6 +896,48 @@ window in place and is safely idempotent. Reach for `clear` only when
 rows outside the window are themselves wrong. A `start_date` at or
 past the end of the window (now, or the card's `valid_until`) writes
 and clears nothing, and says so in the log at info level.
+
+### Bill cost
+
+The `be_water_prices.bill_cost` action is there for the inBW integration's
+bill check: it prices the volume a bill charges over the days it covers,
+so the bill can be held against it. Only an administrator can call it,
+from **Developer tools → Actions** with *Return response* ticked; an
+automation can too. It only answers and changes nothing.
+
+```yaml
+service: be_water_prices.bill_cost
+data:
+  entry_id: 01H8WZK0WZK0WZK0WZK0WZK0WZ   # a loaded entry
+  start: "2025-11-20"                     # the first day billed; not before 1 January two years back
+  end: "2026-11-18"                       # the last day billed, before today
+  volume: 174                             # the m³ the bill charges over those days
+```
+
+The days are counted with both ends included: 364 here, where inBW's bill
+prints 363, the end minus the start. Each day is billed on the card in
+force that day: the entry's card when its validity holds the day, else
+the card archive's card of that month when the archive box in the options
+is ticked and that card's own validity holds the day, else the entry's
+card stands in. Days in a row on one card make a period. The volume is
+spread over the days evenly, and each period gets its share of the year's
+allowances and fees, days / 365 of them, with the residents and social
+tariff of the options, as the cost sensors take them. An archive that
+cannot be reached fails the call rather than letting the entry's card
+stand in.
+
+The answer has `start`, `end`, `days`, `volume`, `utility`, `region`,
+`cost` (EUR, VAT included, the periods' sum rounded once),
+`months_on_stand_in_card` (the months billed on the entry's card for want
+of their own) and `periods`. Each period has its `start`, `end`, `days`,
+`volume` and `stand_in`, its card's `valid_from`, `valid_until`,
+`publication_label`, `vat_rate`, `yearly_fixed_fee`,
+`yearly_fixed_fee_per_resident_discount` and rates per m³ as printed, VAT
+excluded (`cvd_eur_per_m3`, `cva_eur_per_m3`, `fse_eur_per_m3`,
+`basis_eur_per_m3`, `comfort_eur_per_m3`, `linear_eur_per_m3`,
+`sanering_bovengemeentelijk_eur_per_m3`,
+`sanering_gemeentelijk_eur_per_m3`), and `fixed`, `volumetric` and `cost`,
+VAT included.
 
 ### Diagnostics
 

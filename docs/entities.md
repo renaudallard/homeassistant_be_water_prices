@@ -77,12 +77,12 @@ entities keep what they show.
 
 ## Services
 
-Both are registered once, in `async_setup`, with the integration rather
-than with an entry, so they exist while every entry is retrying setup.
-Both target an `entry_id` or, without one, every loaded entry
-(`loaded_entries` in `coordinator.py`); an `entry_id` that names no
-loaded entry raises a translated `ServiceValidationError`
-(`unknown_entry`).
+All three are registered once, in `async_setup`, with the integration
+rather than with an entry, so they exist while every entry is retrying
+setup. `refresh` and `backfill_prices` target an `entry_id` or, without
+one, every loaded entry, and `bill_cost` needs one (`loaded_entries` in
+`coordinator.py`); an `entry_id` that names no loaded entry raises a
+translated `ServiceValidationError` (`unknown_entry`).
 
 - **`be_water_prices.refresh`** (`__init__.py`): refreshes the targeted
   coordinators side by side and returns once the fetches are done. Each
@@ -105,6 +105,18 @@ loaded entry raises a translated `ServiceValidationError`
   (`async_maybe_backfill_once`). On a change of utility the rows of keys
   the new utility does not produce are cleared, unless they hold history
   from before this year (`_async_clear_orphan_backfill_keys`). It is
+  registered with `async_register_admin_service`, so a user who is not an
+  administrator is refused; an automation, which has no user, is not.
+- **`be_water_prices.bill_cost`** (`bill_cost.py`): what a `volume` of
+  m³ drawn from `start` to `end` cost, VAT included, for the inBW
+  integration to hold a yearly bill against. It only answers
+  (`SupportsResponse.ONLY`). The window has to end before today in
+  Belgium (`window_not_closed`), start no earlier than 1 January two
+  years back (`bill_start_too_early`) and not end before it starts
+  (`window_reversed`). Each day is billed on the card in force that day,
+  as [pricing-model.md](pricing-model.md) describes; an archive that
+  cannot be reached fails the call (`archive_unreachable`), and so does a
+  card that cannot price the household (`window_not_priced`). It is
   registered with `async_register_admin_service`, so a user who is not an
   administrator is refused; an automation, which has no user, is not.
 

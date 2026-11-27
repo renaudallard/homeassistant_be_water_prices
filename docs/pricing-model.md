@@ -11,13 +11,12 @@ examples below are that file's, on the tariffs it builds by hand.
 is a year's bill at the full annual fee. `compute_ytd_cost(tariff,
 consumption_m3_ytd, persons, year_elapsed_fraction, *, social_tariff=False)`
 is the bill so far, the fee scaled by the fraction of the year elapsed
-(clamped to 0 to 1). Both call `_compute_bill`, which picks the branch on
-`tariff.region` and:
+(clamped to 0 to 1). Both call `_compute_bill`, which rounds to the cent
+what `_bill` gives. `_bill` picks the branch on `tariff.region` and:
 
 - clamps a negative consumption to 0;
 - applies VAT once, at the end, since every `WaterTariff` figure is
   ex-VAT (see [provider-framework.md](provider-framework.md));
-- rounds to the cent;
 - returns None for a tariff it cannot price: a Brussels card without a
   linear rate, a Walloon card with no CVD, a Flemish card with no basis
   rate, or a region it does not know. With the social tariff ticked, a
@@ -255,6 +254,25 @@ A window counts only when the meter covered it: a statistics bucket in
 the 31 days before it, one in its last 31 days, and buckets on at least
 two days in three in between (`_metered_m3`). Until then those figures are
 unknown. Which days count is described in [coordinator.md](coordinator.md).
+
+## A run of days: the bill_cost action
+
+`period_cost(tariff, consumption_m3, days, persons, *, social_tariff=False)`
+bills `days` days on one card with every annual allowance and fee counted
+for `days / 365` of itself. The bill is piecewise linear in the volume and
+the fee, so that is `_bill` at `consumption_m3 x 365 / days` with the full
+fee, scaled by `days / 365`. It is left unrounded: `bill_cost.py` sums the
+periods of a window and rounds once.
+
+The window's days are counted with both ends included. Each is billed on
+the entry's card when its `valid_from` to `valid_until` holds the day,
+else on the card archive's row of that month when the `card_archive`
+option allows it and the row's own validity holds the day, else on the
+entry's card standing in, the month then named in
+`months_on_stand_in_card`. Days in a row on one card make a period. The
+volume is spread over the days evenly, so every period draws at the same
+yearly pace. A period's `fixed` is the same bill at no volume, and its
+`volumetric` the rest.
 
 ## What the sensors expose
 
