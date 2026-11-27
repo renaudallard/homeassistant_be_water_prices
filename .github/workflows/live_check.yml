@@ -52,11 +52,14 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          # Only what the extractors need, at the versions the test suite
-          # proved. Reading them from requirements-dev.txt keeps this off a
-          # second copy of the same numbers, without pulling the test harness
-          # into a job that has no use for it.
-          pip install -c requirements-dev.txt pdfplumber aiohttp beautifulsoup4 certifi
+          # Only what the extractors need, without pulling the test harness
+          # into a job that has no use for it. aiohttp and certifi at the
+          # versions requirements-dev.txt pins; the integration's own
+          # requirements as Home Assistant installs them, the newest the
+          # manifest allows, so the cards are read as a new installation
+          # reads them.
+          pip install -c requirements-dev.txt aiohttp certifi
+          scripts/install_requirements.sh newest
 
       - name: Resolve names through nsec.arnor.org over TLS
         # As the electricity and gas live checks do. Fluvius serves its zone

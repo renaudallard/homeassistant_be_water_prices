@@ -8,6 +8,7 @@ utilities, and the card archive. The commands are in the project
 
 ```bash
 pip install -r requirements-dev.txt
+scripts/install_requirements.sh newest   # or floor
 ruff check .
 ruff format --check .
 mypy --strict custom_components/be_water_prices
@@ -22,6 +23,21 @@ python scripts/live_check.py    # hits real utility endpoints
 only a few of these install them by name with `pip -c requirements-dev.txt`,
 so each version is written once.
 
+The integration's own requirements (pdfplumber, beautifulsoup4) are not in
+it, since an installation does not pin them either. Home Assistant installs
+a requirement only when no installed release meets the manifest, with `uv
+pip install --upgrade <requirement> --constraint package_constraints.txt`,
+so a new installation reads its cards with the newest release the manifest
+allows and an older one keeps what it had, down to the floor
+(`pdfplumber>=0.11.9`). `scripts/install_requirements.sh` installs them the
+same way, `newest` as the manifest writes them under the constraints of the
+Home Assistant installed, if any, `floor` at each `>=`. `test.yml` runs the
+suite on both, daily as well as on a push, so a release of a reader is met
+the day it reaches installations; the live check, the fixture drift check
+and the card archive read with the newest. While pypdf 7.2 broke every Mega
+card in the gas and electricity integrations, their CI still read with
+pinned versions and stayed green.
+
 `scripts/gate.sh` runs the same checks against a snapshot of HEAD: it adds
 a throwaway git worktree under `tmp/gate/`, so editing the real tree while
 it runs cannot reach it and what is checked is exactly what a push would
@@ -32,16 +48,20 @@ on one core, as `test.yml` runs it: spread over a Raspberry Pi's cores,
 the Pidpa card renders ran past the 30 second test timeout. The two mypy
 runs keep their caches under `tmp/mypy_strict` and `tmp/mypy_scripts`.
 `GATE_PYTHON` names the interpreter, else `.venv/bin/python`; arguments
-are passed to pytest (`scripts/gate.sh tests/test_pidpa.py`).
+are passed to pytest (`scripts/gate.sh tests/test_pidpa.py`). The
+integration's requirements are first brought to the newest, and the suite
+runs on them and then on their floor, kept in `tmp/floor` and installed
+again only when the manifest changes (`scripts/gate_pytest.sh`).
 
 With `GATE_REMOTE=<host>` pytest runs on that host instead, on the same
 commit shipped with `git archive`, and the quick checks stay local. The host
 needs a venv at `~/water_gate/.venv`, which the gate refreshes with uv when
-`requirements-dev.txt` changes, and Tesseract with its French data for the
+`requirements-dev.txt` changes, keeps the floor in `~/water_gate/floor`, and
+needs Tesseract with its French data for the
 AIEC picture tests. A host that does not answer, or drops mid-run, gets the
 suite run locally instead.
 
-pytest gets 30 minutes, three times a run of the whole suite on one core of
+pytest gets 45 minutes, more than twice the suite's two runs on one core of
 a Raspberry Pi, under `timeout` on the host it runs on, so a suite that
 hangs is stopped there and fails the gate with a line saying so, rather
 than holding it for good.
@@ -109,10 +129,12 @@ jobs keep a read-only token.
 
 ### test.yml
 
-On every push to main, on pull requests, by hand, and called by
+On every push to main, on pull requests, daily, by hand, and called by
 `autorelease.yml`. Two jobs:
 
-- `test` runs ruff, both mypy runs and pytest on Python 3.13 and 3.14.
+- `test` runs pytest on Python 3.13 and 3.14, each on the newest of the
+  integration's requirements and on their floor, and ruff and both mypy
+  runs on the newest.
   3.13 is the oldest Python the floor release of Home Assistant accepts;
   3.14 is what a current Debian or Raspberry Pi OS gives a local checkout.
   It installs Tesseract and its French data from apt, so the suite holds
@@ -120,7 +142,8 @@ On every push to main, on pull requests, by hand, and called by
   (`tests/test_aiec_picture.py`); the job below skips that test.
 - `test-current-ha` runs the type check and the suite against a recent
   Home Assistant, pinned as a matching pair (`HA_VERSION` 2026.9.4 with
-  `HARNESS_VERSION` 0.13.367) since the harness pins one exact release.
+  `HARNESS_VERSION` 0.13.367) since the harness pins one exact release, on
+  the newest of the integration's requirements.
 
 Each job stops after 15 minutes (a run takes about three). A newer commit
 cancels the run it replaces; the group carries the calling workflow's

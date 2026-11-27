@@ -8,6 +8,11 @@ on:
   # Callable, so the release gates on this suite itself rather than on
   # a copy of it that drifts out of step.
   workflow_call:
+  # The integration's requirements are not pinned here but installed as
+  # Home Assistant installs them, so a release of one reaches installations
+  # the day it is out, with no push here. Run daily to meet it the same day.
+  schedule:
+    - cron: "33 6 * * *"
 
 permissions:
   contents: read
@@ -15,9 +20,10 @@ permissions:
 # Cancel a stale push or PR run when a new commit lands. github.workflow is
 # the CALLER's name, so the standalone run and the one autorelease calls land
 # in different groups; sharing one on a push to main, cancel-in-progress
-# would kill the release's own gate.
+# would kill the release's own gate. The event is in the group too, so the
+# daily run and a push to main do not cancel each other.
 concurrency:
-  group: tests-${{ github.workflow }}-${{ github.ref }}
+  group: tests-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -36,6 +42,12 @@ jobs:
         # and without it a 3.14-only failure shows up as a green local run
         # and a red CI one (or worse, the reverse).
         python-version: ["3.13", "3.14"]
+        # Both ends of what an installation reads its cards with: a new one
+        # gets the newest release of each requirement the manifest allows,
+        # an older one keeps what it had, down to the manifest's floor
+        # (scripts/install_requirements.sh).
+        requirements: [newest, floor]
+    name: test (${{ matrix.python-version }}, ${{ matrix.requirements }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -45,6 +57,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
+          scripts/install_requirements.sh ${{ matrix.requirements }}
       - name: Install Tesseract
         # The card archive reads AIEC's card picture with it, and the suite
         # holds the engine Ubuntu ships to AIEC's last two pictures, so an
@@ -53,10 +66,12 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends tesseract-ocr tesseract-ocr-fra
       - name: Lint
+        if: matrix.requirements == 'newest'
         run: |
           ruff check .
           ruff format --check .
       - name: Type check
+        if: matrix.requirements == 'newest'
         run: |
           mypy --strict custom_components/be_water_prices
           mypy --strict scripts
@@ -69,7 +84,9 @@ jobs:
   # runs the suite and the type check against a recent one too. Pinned
   # as a matching pair, since the harness pins one exact Home Assistant
   # and an unpinned install drifted once already; move both together.
-  # freezegun is left to the harness, which pins its own.
+  # freezegun is left to the harness, which pins its own, and the
+  # integration's own requirements are the newest, as on a new
+  # installation of that release.
   test-current-ha:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -87,7 +104,8 @@ jobs:
           python -m pip install --upgrade pip
           pip install "homeassistant==$HA_VERSION" \
             "pytest-homeassistant-custom-component==$HARNESS_VERSION" \
-            beautifulsoup4==4.15.0 pdfplumber==0.11.9 pytest-timeout==2.4.0 mypy==2.3.1
+            pytest-timeout==2.4.0 mypy==2.3.1
+          scripts/install_requirements.sh newest
       - name: Type check
         run: mypy --strict custom_components/be_water_prices
       - name: Tests

@@ -1047,6 +1047,7 @@ asks for both.
 
 ```bash
 pip install -r requirements-dev.txt
+scripts/install_requirements.sh newest
 ruff check .
 ruff format --check .
 mypy --strict custom_components/be_water_prices
@@ -1055,8 +1056,12 @@ pytest tests/
 python scripts/live_check.py    # hits real utility endpoints
 ```
 
-`scripts/gate.sh` runs the checks above, all but the live check, against a
-snapshot of HEAD, which is what to use before a push.
+`requirements-dev.txt` pins the test harness only. The integration's own
+requirements are installed from the manifest as Home Assistant installs
+them, the newest it allows, and CI runs the suite again on their floor
+(`scripts/install_requirements.sh floor`). `scripts/gate.sh` runs the checks
+above, all but the live check, against a snapshot of HEAD, both ends
+included, which is what to use before a push.
 
 The card archive reads AIEC's card picture with Tesseract and its French
 data (`apt install tesseract-ocr tesseract-ocr-fra`); with them installed
