@@ -140,10 +140,15 @@ On every push to main, on pull requests, daily, by hand, and called by
   It installs Tesseract and its French data from apt, so the suite holds
   the engine the archive runs to AIEC's last two pictures
   (`tests/test_aiec_picture.py`); the job below skips that test.
-- `test-current-ha` runs the type check and the suite against a recent
-  Home Assistant, pinned as a matching pair (`HA_VERSION` 2026.9.4 with
-  `HARNESS_VERSION` 0.13.367) since the harness pins one exact release, on
-  the newest of the integration's requirements.
+- `test-current-ha` runs the suite against a recent Home Assistant
+  (`HA_VERSION` 2026.11.3), on the newest of the integration's
+  requirements. Home Assistant publishes its test harness,
+  `pytest-homeassistant`, with each release under the same version, while
+  `pytest-homeassistant-custom-component`, which the job above uses, stops
+  at 2026.10, so the tests take the harness's helpers from
+  `tests/harness.py`, which imports them from whichever is installed. It
+  runs no type check: 2026.11 types its schemas with probatio, which the
+  integration is not written against yet.
 
 Each job stops after 15 minutes (a run takes about three). A newer commit
 cancels the run it replaces; the group carries the calling workflow's
