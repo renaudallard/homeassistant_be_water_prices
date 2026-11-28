@@ -35,10 +35,6 @@ from unittest.mock import patch
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    async_fire_time_changed,
-)
 
 from custom_components.be_water_prices.const import (
     CONF_CARD_ARCHIVE,
@@ -51,6 +47,10 @@ from custom_components.be_water_prices.providers.base import (
     WaterExtractor,
     WaterTariff,
     tariff_to_dict,
+)
+from tests.harness import (
+    MockConfigEntry,
+    async_fire_time_changed,
 )
 from tests.test_ha_coordinator import _this_years_card
 

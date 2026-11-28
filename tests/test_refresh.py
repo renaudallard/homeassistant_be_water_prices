@@ -38,11 +38,11 @@ from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.be_water_prices import SERVICE_REFRESH
 from custom_components.be_water_prices.const import CONF_CARD_ARCHIVE, DOMAIN
 from custom_components.be_water_prices.providers.base import ExtractorError, WaterTariff
+from tests.harness import async_fire_time_changed
 from tests.test_ha_coordinator import _fresh_tariff, _setup_entry
 
 

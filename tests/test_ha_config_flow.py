@@ -39,7 +39,6 @@ from unittest.mock import patch
 import pytest
 from homeassistant import config_entries, data_entry_flow
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.be_water_prices.const import (
     CONF_CARD_ARCHIVE,
@@ -54,6 +53,7 @@ from custom_components.be_water_prices.const import (
     DOMAIN,
 )
 from custom_components.be_water_prices.providers.base import CommuneOption
+from tests.harness import MockConfigEntry
 
 
 @pytest.mark.asyncio

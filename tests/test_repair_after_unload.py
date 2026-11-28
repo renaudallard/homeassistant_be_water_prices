@@ -38,10 +38,6 @@ from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    async_fire_time_changed,
-)
 
 from custom_components.be_water_prices.const import (
     CONF_CONSUMPTION_M3_PER_YEAR,
@@ -54,6 +50,10 @@ from custom_components.be_water_prices.coordinator import entry_coordinator
 from custom_components.be_water_prices.meter_reads import RecorderUnavailable
 from custom_components.be_water_prices.providers.base import WaterExtractor, WaterTariff
 from tests import let_the_fetch_interval_pass
+from tests.harness import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
 from tests.test_ha_coordinator import _fresh_tariff
 
 _GET = "custom_components.be_water_prices.coordinator.get"

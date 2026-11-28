@@ -33,7 +33,6 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.be_water_prices.const import (
     CONF_CONSUMPTION_M3_PER_YEAR,
@@ -43,6 +42,7 @@ from custom_components.be_water_prices.const import (
 )
 from custom_components.be_water_prices.coordinator_store import _YTD_STORE_MINOR_VERSION
 from custom_components.be_water_prices.providers.base import WaterExtractor, WaterTariff
+from tests.harness import MockConfigEntry
 from tests.test_ha_coordinator import _fresh_tariff
 
 

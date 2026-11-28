@@ -48,16 +48,16 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.components.recorder.common import (
-    async_wait_recording_done,
-    do_adhoc_statistics,
-)
 
 from custom_components.be_water_prices.const import CONF_UTILITY, DOMAIN
 from custom_components.be_water_prices.coordinator import CoordinatorData
 from custom_components.be_water_prices.sensor import EUR_PER_M3
 from custom_components.be_water_prices.statistics import async_backfill_prices
+from tests.harness import (
+    MockConfigEntry,
+    async_wait_recording_done,
+    do_adhoc_statistics,
+)
 from tests.test_ha_coordinator import _fresh_tariff
 
 _TEMPERATURE = "sensor.temperature"

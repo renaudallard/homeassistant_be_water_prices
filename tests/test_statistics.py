@@ -40,7 +40,6 @@ from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.be_water_prices.const import (
     CONF_CONSUMPTION_M3_PER_YEAR,
@@ -54,6 +53,7 @@ from custom_components.be_water_prices.statistics import (
     async_register_services,
 )
 from tests import let_the_fetch_interval_pass
+from tests.harness import MockConfigEntry
 
 
 def _entry(hass: HomeAssistant) -> MockConfigEntry:

@@ -43,7 +43,6 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.be_water_prices.const import (
     CONF_COMMUNE,
@@ -61,6 +60,7 @@ from custom_components.be_water_prices.providers.base import (
     tariff_to_dict,
 )
 from tests import let_the_fetch_interval_pass
+from tests.harness import MockConfigEntry
 from tests.test_ha_coordinator import _fresh_tariff
 
 _CARD_2026 = _fresh_tariff()

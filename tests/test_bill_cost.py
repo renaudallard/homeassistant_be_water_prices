@@ -37,7 +37,6 @@ import voluptuous as vol
 from homeassistant.auth.const import GROUP_ID_USER
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.be_water_prices.bill_cost import SERVICE_BILL_COST
 from custom_components.be_water_prices.const import (
@@ -57,6 +56,7 @@ from custom_components.be_water_prices.providers.base import (
 )
 from custom_components.be_water_prices.providers.inbw import parse_tariff
 from tests import SPGE_CVA_2026, SPGE_FSE_2026, fixture_html
+from tests.harness import MockConfigEntry
 
 # The Belgian date every test here runs on.
 TODAY = "2026-11-28 11:00:00+00:00"

@@ -32,7 +32,6 @@ from typing import Any
 from unittest.mock import patch
 
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.be_water_prices.const import (
     CONF_CONSUMPTION_M3_PER_YEAR,
@@ -40,6 +39,7 @@ from custom_components.be_water_prices.const import (
     DOMAIN,
 )
 from custom_components.be_water_prices.providers.base import WaterExtractor, WaterTariff
+from tests.harness import MockConfigEntry
 
 
 async def test_a_fetch_past_the_budget_fails_the_refresh_with_a_reason(

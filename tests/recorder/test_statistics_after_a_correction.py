@@ -45,14 +45,14 @@ from homeassistant.components.recorder.statistics import get_last_statistics
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.components.recorder.common import (
-    async_wait_recording_done,
-    do_adhoc_statistics,
-)
 
 from custom_components.be_water_prices.const import CONF_UTILITY
 from custom_components.be_water_prices.sensor import SENSORS, WaterSensor
 from custom_components.be_water_prices.ytd_fold import _fold, _YtdCycle
+from tests.harness import (
+    async_wait_recording_done,
+    do_adhoc_statistics,
+)
 
 _ENTITY = "sensor.vivaqua_current_year_cost"
 _ATTRS = {

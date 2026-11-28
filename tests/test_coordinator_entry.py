@@ -28,11 +28,11 @@
 from __future__ import annotations
 
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.be_water_prices.const import CONF_UTILITY, DOMAIN
 from custom_components.be_water_prices.coordinator import WaterCoordinator
 from custom_components.be_water_prices.providers import async_load
+from tests.harness import MockConfigEntry
 
 
 async def test_the_coordinator_carries_its_entry_outside_setup(hass: HomeAssistant) -> None:

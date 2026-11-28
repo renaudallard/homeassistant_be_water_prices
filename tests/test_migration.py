@@ -33,7 +33,6 @@ import logging
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.be_water_prices import async_migrate_entry
 from custom_components.be_water_prices.config_flow import BeWaterPricesConfigFlow
@@ -45,6 +44,7 @@ from custom_components.be_water_prices.const import (
     CONF_UTILITY,
     DOMAIN,
 )
+from tests.harness import MockConfigEntry
 
 
 async def test_an_entry_from_a_newer_release_says_why_it_cannot_load(

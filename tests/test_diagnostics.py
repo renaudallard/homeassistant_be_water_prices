@@ -97,8 +97,6 @@ async def test_dump_carries_no_postcode_commune_or_meter(hass) -> None:  # type:
     from datetime import date
     from unittest.mock import AsyncMock, patch
 
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
-
     from custom_components.be_water_prices.const import (
         CONF_COMMUNE,
         CONF_COMMUNE_LABEL,
@@ -112,6 +110,7 @@ async def test_dump_carries_no_postcode_commune_or_meter(hass) -> None:  # type:
         async_get_config_entry_diagnostics,
     )
     from custom_components.be_water_prices.providers.base import WaterExtractor, WaterTariff
+    from tests.harness import MockConfigEntry
 
     hass.states.async_set("sensor.my_house_water_meter", "100")
 
@@ -168,7 +167,6 @@ async def test_the_dump_of_an_entry_that_did_not_load_carries_its_config(hass) -
     from unittest.mock import patch
 
     from homeassistant.config_entries import ConfigEntryState
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
 
     from custom_components.be_water_prices.const import (
         CONF_CONSUMPTION_M3_PER_YEAR,
@@ -183,6 +181,7 @@ async def test_the_dump_of_an_entry_that_did_not_load_carries_its_config(hass) -
         WaterExtractor,
         WaterTariff,
     )
+    from tests.harness import MockConfigEntry
 
     async def _fail(_session: object) -> WaterTariff:
         raise ExtractorError("HTTP 503 fetching https://example.invalid/")
@@ -215,13 +214,12 @@ async def test_the_backfill_gate_does_not_carry_the_commune_out(hass) -> None:  
     """
     import json
 
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
-
     from custom_components.be_water_prices.const import CONF_UTILITY, DOMAIN
     from custom_components.be_water_prices.diagnostics import (
         async_get_config_entry_diagnostics,
     )
     from custom_components.be_water_prices.statistics import DATA_BACKFILL_YEAR
+    from tests.harness import MockConfigEntry
 
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -244,13 +242,12 @@ async def test_the_backfill_gate_does_not_carry_a_former_commune_out(hass) -> No
     entry's present config matches it."""
     import json
 
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
-
     from custom_components.be_water_prices.const import CONF_UTILITY, DOMAIN
     from custom_components.be_water_prices.diagnostics import (
         async_get_config_entry_diagnostics,
     )
     from custom_components.be_water_prices.statistics import DATA_BACKFILL_YEAR
+    from tests.harness import MockConfigEntry
 
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -281,8 +278,6 @@ async def test_the_recorded_resolver_answer_is_redacted(hass) -> None:  # type: 
     ('de_watergroep', 'farys') comes back for 1770 alone, so dumping the
     recorded answer of a hand-picked operator gave the postcode away.
     """
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
-
     from custom_components.be_water_prices.const import (
         CONF_POSTCODE_RESOLVED,
         CONF_UTILITY,
@@ -291,6 +286,7 @@ async def test_the_recorded_resolver_answer_is_redacted(hass) -> None:  # type: 
     from custom_components.be_water_prices.diagnostics import (
         async_get_config_entry_diagnostics,
     )
+    from tests.harness import MockConfigEntry
 
     entry = MockConfigEntry(
         domain=DOMAIN,

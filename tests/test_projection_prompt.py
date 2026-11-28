@@ -43,7 +43,6 @@ from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.be_water_prices.const import (
     CONF_COMMUNE,
@@ -65,6 +64,7 @@ from custom_components.be_water_prices.repairs import (
     async_create_fix_flow,
 )
 from tests import let_the_fetch_interval_pass
+from tests.harness import MockConfigEntry
 
 _ROWS = "custom_components.be_water_prices.meter_reads._recorder_daily_rows"
 _FULL_YEAR = "custom_components.be_water_prices.coordinator_meter._recorder_full_year_m3"

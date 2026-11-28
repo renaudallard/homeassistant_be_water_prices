@@ -46,10 +46,6 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers import storage
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    async_fire_time_changed,
-)
 
 from custom_components.be_water_prices.const import (
     CONF_CARD_ARCHIVE,
@@ -80,6 +76,10 @@ from custom_components.be_water_prices.providers.base import (
 )
 from custom_components.be_water_prices.repairs import async_create_fix_flow
 from tests import let_the_fetch_interval_pass
+from tests.harness import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
 
 
 def _fresh_tariff(valid_until: date | None = None) -> WaterTariff:

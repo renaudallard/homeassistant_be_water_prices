@@ -44,10 +44,6 @@ from homeassistant.components.recorder.statistics import async_import_statistics
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.components.recorder.common import (
-    async_wait_recording_done,
-)
 
 from custom_components.be_water_prices.const import (
     CONF_CONSUMPTION_M3_PER_YEAR,
@@ -58,6 +54,10 @@ from custom_components.be_water_prices.const import (
 from custom_components.be_water_prices.coordinator import WaterCoordinator
 from custom_components.be_water_prices.providers.base import WaterExtractor, WaterTariff
 from tests import let_the_fetch_interval_pass
+from tests.harness import (
+    MockConfigEntry,
+    async_wait_recording_done,
+)
 from tests.test_ha_coordinator import _fresh_tariff
 
 _METER = "sensor.water_meter"

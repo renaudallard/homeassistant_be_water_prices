@@ -45,11 +45,11 @@ from homeassistant.components.recorder.statistics import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.components.recorder.common import (
-    async_wait_recording_done,
-)
 
 from custom_components.be_water_prices.meter_reads import _recorder_ytd_m3
+from tests.harness import (
+    async_wait_recording_done,
+)
 
 _ID = "nhc2:water_meter_watervolume"
 

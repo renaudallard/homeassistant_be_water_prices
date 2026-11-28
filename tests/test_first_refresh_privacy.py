@@ -32,7 +32,6 @@ from typing import Any
 from unittest.mock import patch
 
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.be_water_prices.const import (
     CONF_COMMUNE,
@@ -47,6 +46,7 @@ from custom_components.be_water_prices.providers.base import (
     WaterTariff,
 )
 from tests import let_the_fetch_interval_pass
+from tests.harness import MockConfigEntry
 from tests.test_ha_coordinator import _fresh_tariff
 
 

@@ -46,7 +46,6 @@ import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.be_water_prices.const import (
     CONF_CONSUMPTION_M3_PER_YEAR,
@@ -69,6 +68,7 @@ from custom_components.be_water_prices.pricing import compute_annual_cost, compu
 from custom_components.be_water_prices.providers._flanders import build_flanders_tariff
 from custom_components.be_water_prices.providers.base import WaterExtractor, WaterTariff
 from tests import let_the_fetch_interval_pass
+from tests.harness import MockConfigEntry, async_fire_time_changed
 
 _ROWS = "custom_components.be_water_prices.meter_reads._recorder_daily_rows"
 _FULL_YEAR = "custom_components.be_water_prices.coordinator_meter._recorder_full_year_m3"
