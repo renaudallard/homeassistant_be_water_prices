@@ -46,6 +46,11 @@ ERR_UPDATING_SERVER for months, which leaves Callmepower's public
 aggregator listing as the only source for it, and an unverified one: two
 of the three cards that aggregator used to supply here were found wrong
 on 2026-09-08.
+
+Saint-Léger's own water service uses :func:`build_tariff` only: its
+council decision is a scan, so :mod:`saint_leger` serves the transcribed
+CVD with the CVA and FSE of SWDE's card, since the decision prints
+neither.
 """
 
 from __future__ import annotations
@@ -101,8 +106,8 @@ _LABELED_DIST_CVD_RE = re.compile(
     re.IGNORECASE,
 )
 # Plausibility window for residential Walloon CVDs. As of 2026 the
-# smallest distributor publishes ~2.30 EUR/m³ and the largest ~3.60
-# EUR/m³. The lower bound MUST exclude AIEM's documented example
+# lowest is Saint-Léger's 1.7976 EUR/m³, the lowest intercommunale's
+# ~2.30 and the highest ~3.60. The lower bound MUST exclude AIEM's documented example
 # value "0,5 x CVD (soit 1,435€)" -- the figure shown in that formula
 # (1.435) is exactly the trap the example-context filter has to
 # catch. 1.5 is the tightest floor that achieves that.

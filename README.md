@@ -39,7 +39,10 @@ PDF. AIEC publishes its card only as a picture: the project's card archive
 reads it with Tesseract in CI and keeps the text, and an installation
 serves that reading only once its own check has found the one tariff
 every derived figure on the card agrees with; a hand transcription of the
-card stands before it. The figures that are uniform by decree are read off
+card stands before it. Saint-Léger's council publishes its yearly tariff
+decision only as a scan: its CVD is transcribed in the module, a decision
+not yet transcribed fails the fetch, and the CVA and FSE, which the
+decision does not print, are those of SWDE's card. The figures that are uniform by decree are read off
 each card too, the Flemish vastrecht and korting and the flat-Wallonia
 SPGE CVA and FSE, and the daily live check
 holds the cards of each region to each other on them. So is the VAT rate,
@@ -56,7 +59,7 @@ publication and how to parse it.
 
 ## Highlights
 
-- **Live tariff publications** — prices come straight from each utility's HTML page or PDF tariefplan; no EUR values live in this repo.
+- **Live tariff publications** — prices come straight from each utility's HTML page or PDF tariefplan; no EUR values live in this repo, bar the hand transcriptions of AIEC's card picture and Saint-Léger's scanned decision.
 - **Whole-bill view** — drinkwater + sanering + redevance + VAT all add up to a single EUR/year sensor that mirrors what you actually pay.
 - **Flemish integrale waterprijs** — VMM block structure (basis up to `30 + 30·persons` m³, comfort = 2× basis above), per-resident vastrecht korting, and the 80 % social-tariff reduction.
 - **Walloon CWaPE tiers** — first 30 m³ at `0.5·CVD + FSE` (CVA exempt on the residential first block), 31 to 5 000 m³ at full `CVD + CVA + FSE`, above 5 000 m³ at `0.9·CVD + CVA + FSE`, plus the regulator-defined `20·CVD + 30·CVA` redevance. Verified to the cent against inBW's published facture and AIEC's own worked table.
@@ -91,13 +94,14 @@ publication and how to parse it.
 | **INASEP** | Wallonia (Namur sud) | 10 communes (~38 k subscribers) | [`providers/inasep.py`](./custom_components/be_water_prices/providers/inasep.py), [notes](./docs/providers/inasep.md): the CVD heading of the "Prix de l'eau et évolution" page, dated from the day the page says the CVD applies |
 | **inBW** | Wallonia (Brabant Wallon) | 27 communes | [`providers/inbw.py`](./custom_components/be_water_prices/providers/inbw.py), [notes](./docs/providers/inbw.md): per-tier facture table on eau.inbw.be with internal cross-checks; TLS is verified with the GoDaddy intermediates the server does not send, shipped in `certs/` |
 | **Pidpa** | Flanders | Antwerp province (~1.2 M) | [`providers/pidpa.py`](./custom_components/be_water_prices/providers/pidpa.py), [notes](./docs/providers/pidpa.md): per-commune page, Geel by default, three communes pre-selected by postcode; the 2024 projection PDF is no longer served |
+| **Saint-Léger** | Wallonia (6747 Saint-Léger) | 1 commune, the commune's own water service | [`providers/saint_leger.py`](./custom_components/be_water_prices/providers/saint_leger.py), [notes](./docs/providers/saint_leger.md): the council's yearly tariff decision is a scan, so its CVD is transcribed in the module and a decision not yet transcribed is refused; the CVA and FSE, which it does not print, come from SWDE's card |
 | **SWDE** | Wallonia | ~200 communes (~2.4 M, dominant Walloon distributor) | [`providers/swde.py`](./custom_components/be_water_prices/providers/swde.py), [notes](./docs/providers/swde.md): the `<h3>` sections of swde.be's English page; the page states no year, so the card is dated by the clock |
 | **VIVAQUA** | Brussels | All 19 communes (~1.2 M) | [`providers/vivaqua.py`](./custom_components/be_water_prices/providers/vivaqua.py), [notes](./docs/providers/vivaqua.md): the current year's linear-rate table on vivaqua.be, its VAT-inclusive figures divided by 1.06, and the intervention sociale page |
 | **Water-link** | Flanders (all of Antwerp city + Hove, Mortsel, Edegem, Beveren-Kruibeke-Zwijndrecht) | ~200 k | [`providers/water_link.py`](./custom_components/be_water_prices/providers/water_link.py), [notes](./docs/providers/water_link.md): household PDF linked from the Antwerpen page, Antwerpen by default, four postcodes pre-selected; GitHub's runners cannot reach it |
 
 **Still deferred:**
 
-- **~30 régies communales** (Chimay, Theux, Libramont, …) — no central publication channel; deferred indefinitely on dev-hours / customer ratio.
+- **The other ~30 régies communales** (Chimay, Theux, Libramont, …) — no central publication channel; deferred indefinitely on dev-hours / customer ratio.
 
 Adding another utility is a self-contained PR: a new module under
 [`custom_components/be_water_prices/providers/`](./custom_components/be_water_prices/providers/),
@@ -124,7 +128,7 @@ dominant operator for that area:
 | 2099, 2100, 2140, 2150, 2170, 2180, 2600, 2610, 2660 | the city of Antwerp's other districts (Deurne, Borgerhout, Borsbeek, Merksem, Ekeren, Berchem, Wilrijk, Hoboken) | Water-link |
 | 2540, 2640, 2650 | Hove, Mortsel, Edegem: ring communes with a billing row of their own on Water-link's card | Water-link |
 | 2100-2999 (rest) | rest of Antwerp province | Pidpa *(Water-link is also active in Ranst 2520, Hemiksem 2620 and Schoten 2900 but bills none of them, and Pidpa lists all three, so those stay Pidpa)* |
-| 1300-1499, 4000-7999 | Brabant Wallon + Wallonia | per-postcode table from the **Géoportail Wallonie ZDE** (540 postcodes mapped to SWDE / CILE / inBW / INASEP / AIEC / AIEM / CIESAC / IDEN / IEG; postcodes served by régies communales we don't ship return *unresolved* and drop into the manual picker rather than mis-defaulting to SWDE) |
+| 1300-1499, 4000-7999 | Brabant Wallon + Wallonia | per-postcode table from the **Géoportail Wallonie ZDE** (541 postcodes mapped to SWDE / CILE / inBW / INASEP / AIEC / AIEM / CIESAC / IDEN / IEG / Saint-Léger; postcodes served by régies communales we don't ship return *unresolved* and drop into the manual picker rather than mis-defaulting to SWDE) |
 | 8300, 8301 | Knokke-Heist | AGSO Knokke-Heist |
 | 8620, 8630, 8660, 8670, 8690, 8691 | Westkust (Aquaduin communes) | Aquaduin |
 | 8000-9999 (122 DWG-served postcodes) | Kortrijk, Harelbeke, Roeselare, Waregem, Ieper, Sint-Niklaas outer parishes, Eeklo, Maldegem, etc. | De Watergroep |
@@ -1069,9 +1073,10 @@ asks for both.
   operators' pages can lag (INASEP still printed the 2025 CVA on day 117
   of 2026), so a page dated to the new year but carrying last year's
   figure bills on it. The live check is what catches that, by failing
-  when the cards of one year disagree.
+  when the cards of one year disagree. Saint-Léger's are SWDE's, since
+  its decision prints neither.
 - **Wallonia régies communales** (~30 small operators -- Chimay,
-  Theux, Libramont, ...) are deferred indefinitely. They have no
+  Theux, Libramont, ...) are deferred indefinitely, Saint-Léger aside. They have no
   central publication channel and the dev-hours / customer ratio
   doesn't justify per-régie extractors. Postcodes served by these
   operators are absent from the per-postcode table and drop into the

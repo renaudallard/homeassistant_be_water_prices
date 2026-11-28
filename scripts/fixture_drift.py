@@ -93,6 +93,7 @@ from custom_components.be_water_prices.providers import (  # noqa: E402
     inasep,
     inbw,
     pidpa,
+    saint_leger,
     swde,
     vivaqua,
     water_link,
@@ -170,6 +171,16 @@ def _vivaqua_card(b: bytes) -> WaterTariff:
         social_intervention_first_person=first,
         social_intervention_per_extra_person=extra,
     )
+
+
+def _saint_leger_card(b: bytes) -> WaterTariff:
+    """The list of decisions priced on SWDE's CVA and FSE, as the fetch
+    puts them together. A decision on the live list that has not been
+    transcribed fails the live side, which is the signal to read it."""
+    regional = swde.parse_tariff(
+        (FIXTURES / "swde_2026.html").read_text(encoding="utf-8"), year=2026
+    )
+    return saint_leger.card(saint_leger.listed_exercises(_t(b)), regional)
 
 
 # A De Watergroep commune whose gemeentelijke leg differs from the Halle
@@ -317,6 +328,12 @@ CHECKS: list[FixtureCheck] = [
         "iden_2026.html",
         lambda b: iden.parse_tariff(_t(b), year=2026),
         lambda s: get("iden").fetch(s),
+    ),
+    FixtureCheck(
+        "Saint-Léger",
+        "saint_leger_redevances_2026.html",
+        _saint_leger_card,
+        lambda s: get("saint_leger").fetch(s),
     ),
 ]
 

@@ -92,7 +92,9 @@ the card archiver and the postcode map refresher, and `tests/` the suite
   archive reads it with Tesseract, and the integration takes the reading
   only once its own check finds one tariff every derived figure agrees
   with; the one transcribed card stands before it
-  ([providers/aiec.md](providers/aiec.md)). What is uniform by decree,
+  ([providers/aiec.md](providers/aiec.md)). Saint-Léger's decision is a
+  scan, so its CVD is transcribed and a decision not yet transcribed fails
+  the fetch ([providers/saint_leger.md](providers/saint_leger.md)). What is uniform by decree,
   the Flemish vastrecht and korting and the Walloon CVA and FSE, is read
   off each card too, and so is the VAT rate.
 - **Fail closed, keep serving.** A page that changed shape, prints a

@@ -51,6 +51,7 @@ _EXPECTED: dict[str, tuple[str, str]] = {
     "aiec": ("AIEC", "wallonia"),
     "ciesac": ("CIESAC", "wallonia"),
     "iden": ("IDEN", "wallonia"),
+    "saint_leger": ("Saint-Léger", "wallonia"),
 }
 
 

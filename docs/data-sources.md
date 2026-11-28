@@ -154,7 +154,7 @@ candidate. The rules, in order:
    Hove, Mortsel, Edegem): Water-link; the rest of 2000 to 2999: Pidpa.
 4. `_FARYS_POSTCODES_VLAAMS_BRABANT` (17): Farys; the rest of 1500 to 1999
    and 3000 to 3999: De Watergroep.
-5. 1300 to 1499 and 4000 to 7999: `_PER_POSTCODE` (540 postcodes), with
+5. 1300 to 1499 and 4000 to 7999: `_PER_POSTCODE` (541 postcodes), with
    no fallback, so a postcode served by a régie communale without an
    extractor is unresolved and goes to the manual picker.
 6. 8300 and 8301: AGSO Knokke-Heist; `_AQUADUIN_POSTCODES` (6): Aquaduin;
@@ -227,6 +227,7 @@ with its CVD), and each extractor reads them and passes them through
 `spge_components` in `providers/_walloon_simple.py`, directly or through
 `read_spge` for pages printing them in prose. A figure the page does not
 print fails the fetch, and `scripts/live_check.py` fails when the cards of
-one year disagree on either (`_check_spge`).
+one year disagree on either (`_check_spge`). Saint-Léger's decision prints
+neither, so its card takes SWDE's, read in the same fetch.
 
 How they enter the bill is in [pricing-model.md](pricing-model.md).

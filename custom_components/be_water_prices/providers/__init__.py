@@ -51,7 +51,7 @@ if TYPE_CHECKING:
 
 # Insertion order is the user-facing order in the manual-picker
 # dropdown. VIVAQUA is Brussels, the six after it are the Flemish
-# operators, and the nine below those are Walloon.
+# operators, and the ten below those are Walloon.
 _MODULE_NAMES: tuple[str, ...] = (
     "vivaqua",
     "de_watergroep",
@@ -69,8 +69,9 @@ _MODULE_NAMES: tuple[str, ...] = (
     "aiec",
     "ciesac",
     "iden",
+    "saint_leger",
     # Still deferred:
-    #   - ~30 régies communales: no central publication channel found yet;
+    #   - the other ~30 régies communales: no central publication channel found yet;
     #     deferred indefinitely on dev-hours / customer ratio.
 )
 

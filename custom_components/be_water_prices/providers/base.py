@@ -31,7 +31,8 @@ Each utility module under ``providers/`` exposes a top-level
 configured consumption / household size to produce the projected annual
 cost. No EUR values live in Python source -- everything in
 :class:`WaterTariff` comes from a live fetch of the utility's own
-publication.
+publication, bar the CVDs transcribed by hand from a card that is only a
+picture or a scan (:mod:`aiec`, :mod:`saint_leger`).
 
 All EUR figures stored in :class:`WaterTariff` are **ex-VAT**.
 ``vat_rate`` carries the rate the card states, or that its ex-VAT and

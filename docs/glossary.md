@@ -25,7 +25,7 @@
 | Intervention sociale (sociale tussenkomst) | The Brussels Region's yearly payment for water to a household with BIM status, which VIVAQUA pays into its bank account: a figure for the first person and one for each further person, read off VIVAQUA's page. Taken off the cost sensors when the social tariff is ticked on a Brussels entry. |
 | Korting | The Flemish reduction of the vastrecht per registered resident, read off the card: 10 + 6 + 4 = 20 EUR in 2026, counting at most five residents (`FLANDERS_KORTING_MAX_RESIDENTS`) and never taking the vastrecht below zero. |
 | Redevance | The Walloon yearly fixed fee, `20 x CVD + 30 x CVA` (`yearly_fixed_fee`, built by `build_tariff`). |
-| Régie communale | A commune that runs its own water distribution. About thirty in Wallonia; none is supported, and their postcodes fall through to the manual picker. |
+| Régie communale | A commune that runs its own water distribution. About thirty in Wallonia; only Saint-Léger is supported, and the others' postcodes fall through to the manual picker. |
 | Saneringsbijdrage (gemeentelijk, bovengemeentelijk) | The Flemish sewerage contributions: the gemeentelijke one for the commune's sewers, which differs per commune, and the bovengemeentelijke one for treatment above the municipal level. |
 | Social tariff (sociaal tarief) | The Flemish reduction for eligible households: 80 % off the whole bill. The same option (`social_tariff`) stands for BIM status on a Brussels entry, which prices the intervention sociale. |
 | SPGE (Société publique de gestion de l'eau) | The Walloon public water management company. With CWaPE it is the source of the flat CVA and FSE, which every Walloon page prints. |

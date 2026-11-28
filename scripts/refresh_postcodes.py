@@ -102,6 +102,7 @@ _DISTRIBUTEUR_TO_UTILITY: dict[str, str] = {
     "CIESAC": "ciesac",
     "IDEN": "iden",
     "IEG": "ieg",
+    "SAINT-LEGER": "saint_leger",
 }
 
 POSTCODE_DATASET_URL = (
@@ -263,7 +264,7 @@ def render_dict(mapping: dict[str, str]) -> str:
 # elements. All of those answer HTTP 200, so only the count catches them.
 MIN_PLAUSIBLE_DWG_POSTCODES = 100
 MIN_PLAUSIBLE_FARYS_POSTCODES = 100
-# The Walloon ZDE maps about 540 postcodes; a short map is a walk that
+# The Walloon ZDE maps about 541 postcodes; a short map is a walk that
 # ended early, not a smaller Wallonia.
 MIN_PLAUSIBLE_WALLOON_POSTCODES = 400
 

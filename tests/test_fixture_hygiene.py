@@ -65,6 +65,7 @@ _ALLOWED = (
     b"@inasep.be",
     b"@inbw.be",
     b"@pidpa.be",
+    b"@saint-leger.be",
     b"@swde.be",
     b"@vivaqua.be",
     b"@water-link.be",

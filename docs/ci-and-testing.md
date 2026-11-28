@@ -370,7 +370,7 @@ written there one per line.
 
 `archive_cards.yml` runs the archiver every morning at 05:23 UTC against
 `water/` in the cards repository. It walks the communes of the per-commune utilities
-on Sundays and the sixteen default rows only on the other days (the
+on Sundays and the seventeen default rows only on the other days (the
 tariffs are annual, and De Watergroep alone lists about seven hundred
 communes); a manual run walks them unless its `communes` input is
 unticked, and `--defaults-only` is the local equivalent. It installs
