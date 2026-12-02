@@ -17,9 +17,12 @@ floor=${2-}
 shift 2
 
 scripts/install_requirements.sh newest "$python" --quiet || exit 1
-# The floor only moves with the manifest, so it is installed again only
-# then: what pip resolves for it is the same every other day.
-want=$(cat custom_components/*/manifest.json | sha256sum | cut -d' ' -f1)
+# The floor is installed with every package it needs, resolved under the
+# constraints of the Home Assistant in the venv, and put ahead of the
+# venv: it is installed again when the manifest, the pins or the
+# interpreter move, and kept every other day.
+want=$({ cat custom_components/*/manifest.json requirements-dev.txt; "$python" -VV; } |
+  sha256sum | cut -d' ' -f1)
 if [ "$(cat "$floor/.manifest.sha256" 2>/dev/null)" != "$want" ]; then
   rm -rf -- "$floor"
   scripts/install_requirements.sh floor "$python" --quiet --target "$floor" || exit 1

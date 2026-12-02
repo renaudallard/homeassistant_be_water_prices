@@ -51,7 +51,8 @@ runs keep their caches under `tmp/mypy_strict` and `tmp/mypy_scripts`.
 are passed to pytest (`scripts/gate.sh tests/test_pidpa.py`). The
 integration's requirements are first brought to the newest, and the suite
 runs on them and then on their floor, kept in `tmp/floor` and installed
-again only when the manifest changes (`scripts/gate_pytest.sh`).
+again only when the manifest, `requirements-dev.txt` or the interpreter
+changes (`scripts/gate_pytest.sh`).
 
 With `GATE_REMOTE=<host>` pytest runs on that host instead, on the same
 commit shipped with `git archive`, and the quick checks stay local. The host
