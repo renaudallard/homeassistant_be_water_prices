@@ -756,13 +756,14 @@ async def _recorder_full_year_m3(
     running when the year ended.
 
     Asking for history on either side rather than for a bucket dated
-    1 January is deliberate. A meter reports when water moves, so a quiet
-    day has no bucket at all, and a household away over New Year would fail
-    the stricter test while having a perfectly complete year. The days in
+    1 January is deliberate. A meter that does not move still gets a bucket,
+    since Home Assistant compiles a row every hour from its state, so only a
+    meter that was offline has none, and one offline over New Year would
+    fail the stricter test while having a perfectly complete year. The days in
     between have to be there too: a meter that was unavailable from
     January to November and came back in December had history on both
     sides and offered December's water as the year. A bucket on two days
-    in three is the bar, which a household away for the summer clears and
+    in three is the bar, which a meter offline for the summer clears and
     a meter installed in June does not.
 
     A negative daily delta means the recorded register went backwards. On a
@@ -852,7 +853,7 @@ async def _recorder_full_year_m3(
 def _enough_days(days: int, length: int) -> bool:
     """Whether buckets on ``days`` of a period's ``length`` days cover it.
 
-    Two days in three, which a household away for the summer clears and a
+    Two days in three, which a meter offline for the summer clears and a
     meter that was down for most of the period does not.
     """
     return 3 * days >= 2 * length

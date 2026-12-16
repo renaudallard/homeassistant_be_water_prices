@@ -291,7 +291,7 @@ async def test_no_statistics_at_all_is_not_a_full_year(hass: HomeAssistant) -> N
 
 @pytest.mark.asyncio
 async def test_quiet_days_without_a_bucket_still_count(hass: HomeAssistant) -> None:
-    """A household away over New Year has no January 1 bucket and a full year."""
+    """A meter offline over New Year has no January 1 bucket and a full year."""
     rows = _buckets(
         [
             (date(2024, 12, 3), 1.0),
