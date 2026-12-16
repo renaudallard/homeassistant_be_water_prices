@@ -996,7 +996,22 @@ asks for both.
   about 4,5 m³ or € 60 on a Flemish bill at 80 m³/year. Nothing in the
   data says when during the gap the water actually flowed, so splitting it
   would be a guess dressed up as a measurement, and the figure corrects
-  itself the following January. The projected-cost sensor is unaffected.
+  itself the following January. The projected-cost sensor reads the
+  consumption you set and is unaffected. The closed year the projection
+  Repair reads, and last year's remaining days behind
+  `projected_year_consumption`, miss those December days instead; in the
+  projected volume the two cancel out, since the new year carries what
+  last year lacks. A meter that is unavailable while Home Assistant runs
+  leaves the same gap.
+- **Hand readings imported less often than on two days in three give no
+  year figures.** History imported with import_statistics once or twice a
+  month leaves a statistics bucket only on the reading days, and each
+  reading carries the water since the one before. The year-to-date
+  sensors count it, but a window the meter did not cover on two days in
+  three is not read, so the projection Repair never appears and
+  `rolling_year_consumption`, `projected_year_consumption` and their cost
+  sensors stay `unknown` until the meter itself has covered enough of the
+  year.
 - **De Watergroep no-commune fallback uses Halle as a default commune.**
   Without a commune configured the extractor hits the cookie-driven
   endpoint with Halle's GUID (postcode 1500) and returns the full
