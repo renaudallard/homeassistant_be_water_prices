@@ -722,7 +722,10 @@ A year in which the recorded register went backwards is skipped too,
 which is what replacing a `total` meter looks like. A
 `total_increasing` meter never gets that far: Home Assistant reads the
 drop as a new cycle and its running sum climbs through the swap, which
-already yields the figure this wants.
+already yields the figure this wants. A day within a thousandth of a
+litre of zero is a day that stood still, not a register going
+backwards: after adjusted statistics such a day can come out one
+rounding step below zero.
 
 The year-to-date sensors are unaffected either way: they always read the
 meter, never this setting.

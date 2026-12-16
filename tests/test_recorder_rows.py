@@ -512,3 +512,30 @@ async def test_a_month_of_refusals_is_still_unreadable() -> None:
         pytest.raises(co.RecorderUnavailable, match="every one of"),
     ):
         await co._recorder_ytd_m3(None, "sensor.m", date(2026, 1, 1), date(2026, 3, 11))  # type: ignore[arg-type]
+
+
+async def test_a_float_step_below_zero_is_a_still_day() -> None:
+    """Adjusted statistics leave a day that stood still one float step off zero.
+
+    Read as a register going backwards, the day was refused and held
+    against the next one, which then netted to nothing and was refused too.
+    """
+    step = 2.0**-40
+    rows = [
+        _row(date(2026, 3, 1), change=0.3, state=4000.3, total=5000.3),
+        _row(date(2026, 3, 2), change=-step, state=4000.3, total=5000.3 - step),
+        _row(date(2026, 3, 3), change=step, state=4000.3, total=5000.3),
+        _row(date(2026, 3, 4), change=0.4, state=4000.7, total=5000.7),
+    ]
+    start, end = date(2026, 3, 1), date(2026, 3, 4)
+    admitted, refused, _ = co._admitted_changes(rows, "sensor.m", start, end, level=0)
+    assert len(admitted) == 4
+    assert refused == 0
+    assert [m3 for _bucket, m3 in admitted][1:3] == [0.0, 0.0]
+
+
+async def test_a_float_step_below_zero_does_not_refuse_the_year() -> None:
+    rows = _year_rows(2026, 0.25, odd={date(2026, 6, 10): -(2.0**-40)})
+    with patch(_ROWS, new=AsyncMock(return_value=rows)):
+        total = await co._recorder_full_year_m3(None, "sensor.m", 2026)  # type: ignore[arg-type]
+    assert total is not None and round(total, 2) == 364 * 0.25

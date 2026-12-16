@@ -242,11 +242,14 @@ keep the verdict they were made under and are made again once it
 changes. It
 returns `None` when there is no recorder, no running instance, or no
 statistic for the meter, and raises `RecorderUnavailable` when a running
-recorder failed to answer. `_admitted_changes` then decides which buckets
-are water: it drops a first bucket whose change is the meter's whole
-running total, nets a negative day against the next one, keeps only the
-climb of a day whose change is at least its own register, caps a bucket
-that the next register shows was a misread (`_took_back_a_spike`), and
+recorder failed to answer. `_row_change` reads a change within
+`_SUM_NOISE_M3` (1e-6 m³) of zero as zero, since after adjusted statistics
+a day that stood still can come out one float step off it.
+`_admitted_changes` then decides which buckets are water: it drops a
+first bucket whose change is the meter's whole running total, nets a
+negative day against the next one, keeps only the climb of a day whose
+change is at least its own register, caps a bucket that the next
+register shows was a misread (`_took_back_a_spike`), and
 refuses a day claiming more than `_IMPLAUSIBLE_JUMP_M3` (100 m³) plus 1 m³
 per day without a bucket (`_exceeds_a_day`).
 

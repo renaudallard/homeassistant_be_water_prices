@@ -68,6 +68,13 @@ _ENERGY_MANAGER_TIMEOUT_S = 10.0
 _REFUSALS_BEFORE_UNREADABLE = 2
 
 
+# A ``change`` is one float sum less another, so after adjusted statistics a
+# bucket that stood still can come out a float step off zero: 2**-40 m3 on a
+# sum near 5000. A thousandth of a litre is far below any meter's step and
+# far above that noise.
+_SUM_NOISE_M3 = 1e-6
+
+
 # Units that need no conversion because the figure behind them already is
 # cubic metres. A reading with no unit at all is the common case, and
 # ASCII "m3" is the superscript one typed on a keyboard: Home Assistant's
@@ -491,7 +498,7 @@ def _admitted_changes(
         before = register
         state = row.get("state")
         register = None if state is None else float(state)
-        delta = row.get("change")
+        delta = _row_change(row)
         if delta is None:
             continue
         bucket = row.get("start")
@@ -689,6 +696,15 @@ def _exceeds_a_day(
     return True
 
 
+def _row_change(row: Any) -> float | None:
+    """``row``'s change, with a float step either side of zero read as zero."""
+    change = row.get("change")
+    if change is None:
+        return None
+    change = float(change)
+    return 0.0 if abs(change) <= _SUM_NOISE_M3 else change
+
+
 def _change_exceeds_the_register(row: Any) -> bool:
     """Whether ``row`` claims more consumption than its register shows.
 
@@ -696,11 +712,11 @@ def _change_exceeds_the_register(row: Any) -> bool:
     end, which no monotonic meter can produce in a day: it is the shape
     the recorder's reset arithmetic leaves behind after a dip.
     """
-    change = row.get("change")
+    change = _row_change(row)
     state = row.get("state")
     if change is None or state is None:
         return False
-    return float(change) > 0.0 and float(change) >= float(state)
+    return change > 0.0 and change >= float(state)
 
 
 def _change_is_the_whole_register(row: Any) -> bool:
@@ -786,7 +802,7 @@ async def _recorder_full_year_m3(
             continue
         if bucket >= dec1:
             into_december = True
-        delta = row.get("change")
+        delta = _row_change(row)
         if delta is None:
             continue
         if delta < 0:
