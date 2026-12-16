@@ -581,13 +581,15 @@ def _admitted_changes(
             # above this bucket's is a different register, so either way
             # the day is refused. So is one whose register shows the last
             # admitted bucket was a spike, which is taken back out of that
-            # bucket instead.
+            # bucket instead. One below 0 is imported history joining the
+            # live register, see _change_exceeds_the_register, and climbs
+            # like any other.
             taken = _took_back_a_spike(admitted, around, register)
             if taken is not None:
                 taken_back += taken
                 refused += 1
                 continue
-            if register is not None and before is not None and 0.0 < before <= register:
+            if register is not None and before is not None and before != 0.0 and before <= register:
                 climb = register - before
                 if _exceeds_a_day(climb, entity_id, "recovered", gap_days, level=level):
                     refused += 1
@@ -711,10 +713,17 @@ def _change_exceeds_the_register(row: Any) -> bool:
     True when the bucket's change is at least the register reading at its
     end, which no monotonic meter can produce in a day: it is the shape
     the recorder's reset arithmetic leaves behind after a dip.
+
+    A register below zero is not one that arithmetic produced. Imported
+    history does that: import_statistics in delta mode works each state
+    back from the first row after the file, so under a counter that
+    started near zero every imported state is negative, and measured
+    against them every imported day was refused. Such a day is left to
+    the daily bound instead.
     """
     change = _row_change(row)
     state = row.get("state")
-    if change is None or state is None:
+    if change is None or state is None or float(state) < 0.0:
         return False
     return change > 0.0 and change >= float(state)
 
@@ -789,7 +798,12 @@ async def _recorder_full_year_m3(
     # meter was reporting then, which is what makes the gap to the next one
     # measurable at all.
     previous = dt_util.start_of_local_day(date(year - 1, 12, 1)).timestamp() - _SECONDS_PER_DAY
+    # The register at the end of the bucket before, as in _admitted_changes.
+    reading: float | None = None
     for row in rows:
+        before = reading
+        state = row.get("state")
+        reading = None if state is None else float(state)
         bucket = row.get("start")
         if bucket is None:
             continue
@@ -810,7 +824,13 @@ async def _recorder_full_year_m3(
         if _change_exceeds_the_register(row):
             # The same reset arithmetic as above; a year that carries the
             # whole register as one day's water is not a year to offer.
-            return None
+            if before is None or before >= 0.0 or reading is None:
+                return None
+            # After a register below 0 it is imported history joining the
+            # live one, see _change_exceeds_the_register. Its water is the
+            # climb, as in _admitted_changes, and the daily bound below
+            # judges it.
+            delta = reading - before
         if _exceeds_a_day(float(delta), entity_id, "full-year", gap_days, level=logging.WARNING):
             # _change_exceeds_the_register is a shape test and by
             # construction only catches a same-day reset: a counter

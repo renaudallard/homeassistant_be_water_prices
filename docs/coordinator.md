@@ -248,7 +248,8 @@ a day that stood still can come out one float step off it.
 `_admitted_changes` then decides which buckets are water: it drops a
 first bucket whose change is the meter's whole running total, nets a
 negative day against the next one, keeps only the climb of a day whose
-change is at least its own register, caps a bucket that the next
+change is at least its own register (a register below zero, as imported
+history leaves it, is not measured against), caps a bucket that the next
 register shows was a misread (`_took_back_a_spike`), and
 refuses a day claiming more than `_IMPLAUSIBLE_JUMP_M3` (100 m³) plus 1 m³
 per day without a bucket (`_exceeds_a_day`).

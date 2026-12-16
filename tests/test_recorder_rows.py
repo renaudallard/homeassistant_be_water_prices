@@ -539,3 +539,54 @@ async def test_a_float_step_below_zero_does_not_refuse_the_year() -> None:
     with patch(_ROWS, new=AsyncMock(return_value=rows)):
         total = await co._recorder_full_year_m3(None, "sensor.m", 2026)  # type: ignore[arg-type]
     assert total is not None and round(total, 2) == 364 * 0.25
+
+
+def _imported_then_live(year: int, join: date, first: date) -> list[dict[str, Any]]:
+    """History imported in delta mode up to ``join``, the live sensor after it.
+
+    import_statistics works each state back from the live row after the
+    file, so under a counter that started at 0.2 every imported state is
+    below zero. A day draws 0.25 m3 throughout, from ``first`` on, so the
+    day the import joins the live register claims more than that register.
+    """
+    day = first
+    imported = (join - day).days
+    state, running = 0.2 - imported * 0.25, -imported * 0.25
+    rows = []
+    while day.year <= year:
+        rows.append(_row(day, change=0.25, state=state, total=running))
+        day += timedelta(days=1)
+        state += 0.25
+        running += 0.25
+    return rows
+
+
+async def test_imported_days_below_a_zero_register_are_water() -> None:
+    """Measured against a register below zero, every imported day read as a reset."""
+    rows = _imported_then_live(2026, date(2026, 3, 1), date(2026, 1, 1))
+    with patch(_ROWS, new=AsyncMock(return_value=rows)):
+        total, _ = await co._recorder_ytd_m3(None, "sensor.m", date(2026, 1, 1), date(2026, 3, 10))  # type: ignore[arg-type]
+    assert round(total, 2) == 69 * 0.25
+
+
+async def test_a_year_the_import_joins_the_live_register_in_is_offered() -> None:
+    rows = _imported_then_live(2026, date(2026, 3, 1), date(2025, 12, 20))
+    with patch(_ROWS, new=AsyncMock(return_value=rows)):
+        total = await co._recorder_full_year_m3(None, "sensor.m", 2026)  # type: ignore[arg-type]
+    assert total is not None and round(total, 2) == 365 * 0.25
+
+
+async def test_the_join_day_counts_its_climb_in_the_full_year() -> None:
+    """A dip to 0 on the join day makes Home Assistant add the register again.
+
+    The year-to-date reader counts the climb from the imported register, so
+    the full-year one has to count the same rather than the change.
+    """
+    rows = _imported_then_live(2026, date(2026, 3, 1), date(2025, 12, 20))
+    join = dt_util.start_of_local_day(date(2026, 3, 1)).timestamp()
+    for row in rows:
+        if row["start"] == join:
+            row["change"] += 0.2
+    with patch(_ROWS, new=AsyncMock(return_value=rows)):
+        total = await co._recorder_full_year_m3(None, "sensor.m", 2026)  # type: ignore[arg-type]
+    assert total is not None and round(total, 2) == 365 * 0.25
