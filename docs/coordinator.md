@@ -56,7 +56,8 @@ On success the tick:
 1. computes the year to date (`_compute_ytd`, below);
 2. builds `CoordinatorData`: the card, its fetch time, age 0,
    `snapshot_stale` from `_is_stale`, the projected annual cost on the
-   typed consumption (`_project_cost`), the year to date, its start
+   typed consumption (`_project_cost`), the yearly fee charged with VAT
+   (`_all_in_fee`), the year to date, its start
    (`ytd_started_at`) and the year figures (`_year_figures`);
 3. keeps the card as the last good one (`_hold`);
 4. syncs the stale-snapshot and operator Repairs cards (the meter and

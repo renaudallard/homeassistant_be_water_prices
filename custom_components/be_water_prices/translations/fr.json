@@ -121,6 +121,9 @@
       "yearly_fee": {
         "name": "Redevance annuelle"
       },
+      "yearly_fee_charged": {
+        "name": "Redevance annuelle facturée"
+      },
       "basis_rate": {
         "name": "Tarif de base"
       },

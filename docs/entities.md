@@ -22,6 +22,7 @@ the device name plus the translated entity name.
 | Key | English name | Unit | Class | What it is |
 | --- | --- | --- | --- | --- |
 | `yearly_fee` | Yearly fixed fee | €/year | measurement | `yearly_fixed_fee` as the card prints it, ex-VAT |
+| `yearly_fee_charged` | Yearly fixed fee charged | €/year | measurement | The fee charged, after the Flemish korting, with VAT, a fifth of it on the Flemish social tariff |
 | `basis_rate` | Basis rate | €/m³ | measurement | The basis rate (Flanders), the linear rate (Brussels) or the CVD (Wallonia), ex-VAT |
 | `comfort_rate` | Comfort rate | €/m³ | measurement | The Flemish comfort rate; created for Flemish utilities only |
 | `sanering_rate` | Sewerage rate | €/m³ | measurement | Supra-communal plus communal sanering plus CVA plus FSE, ex-VAT |

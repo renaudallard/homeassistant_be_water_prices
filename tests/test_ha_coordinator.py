@@ -169,6 +169,32 @@ async def test_a_brussels_bim_household_is_projected_net_of_the_intervention(
         options={CONF_PERSONS: 4, CONF_SOCIAL_TARIFF: True, CONF_CARD_ARCHIVE: True},
     )
     assert entry.runtime_data.data.projected_annual_cost_eur == 249.45
+    # The intervention comes off the bill, not off the fee.
+    assert entry.runtime_data.data.all_in_yearly_fee_eur == pytest.approx(40.23)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("social", "expected"), [(False, 63.6), (True, 12.72)])
+async def test_the_yearly_fee_with_vat_takes_the_residents_korting(
+    hass: HomeAssistant, social: bool, expected: float
+) -> None:
+    """(100 - 2 x 20) x 1.06 for two residents on a Flemish card, a fifth
+    of it on the social tariff."""
+
+    async def _fetch(_session: Any) -> WaterTariff:
+        return replace(
+            _fresh_tariff(),
+            region="flanders",
+            yearly_fixed_fee=100.0,
+            yearly_fixed_fee_per_resident_discount=20.0,
+            linear_eur_per_m3=None,
+            basis_eur_per_m3=2.0,
+        )
+
+    entry = await _setup_entry(
+        hass, _fetch, options={CONF_PERSONS: 2, CONF_SOCIAL_TARIFF: social, CONF_CARD_ARCHIVE: True}
+    )
+    assert entry.runtime_data.data.all_in_yearly_fee_eur == pytest.approx(expected)
 
 
 @pytest.mark.asyncio

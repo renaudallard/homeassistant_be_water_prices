@@ -136,6 +136,7 @@ class CoordinatorData:
     snapshot_stale: bool
     last_error: str = ""
     projected_annual_cost_eur: float | None = None
+    all_in_yearly_fee_eur: float | None = None
     current_year_cost_eur: float | None = None
     ytd_consumption_m3: float | None = None
     # When the year-to-date figures above started counting, or None for
@@ -363,6 +364,7 @@ class WaterCoordinator(_MeterMixin, _YtdMixin, DataUpdateCoordinator[Coordinator
             snapshot_age_hours=0.0,
             snapshot_stale=self._is_stale(tariff, now),
             projected_annual_cost_eur=self._project_cost(tariff),
+            all_in_yearly_fee_eur=self._all_in_fee(tariff),
             current_year_cost_eur=ytd_cost,
             ytd_consumption_m3=ytd_m3,
             ytd_started_at=self._ytd.started,
@@ -508,6 +510,7 @@ class WaterCoordinator(_MeterMixin, _YtdMixin, DataUpdateCoordinator[Coordinator
             snapshot_stale=self._is_stale(tariff, fetched_at),
             last_error=scrubbed,
             projected_annual_cost_eur=self._project_cost(tariff),
+            all_in_yearly_fee_eur=self._all_in_fee(tariff),
             current_year_cost_eur=ytd_cost,
             ytd_consumption_m3=ytd_m3,
             ytd_started_at=self._ytd.started,

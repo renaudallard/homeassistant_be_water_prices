@@ -4,6 +4,9 @@
       "yearly_fee": {
         "default": "mdi:cash-multiple"
       },
+      "yearly_fee_charged": {
+        "default": "mdi:cash-multiple"
+      },
       "basis_rate": {
         "default": "mdi:currency-eur"
       },

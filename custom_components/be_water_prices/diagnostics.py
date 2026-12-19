@@ -72,6 +72,7 @@ async def async_get_config_entry_diagnostics(
             "snapshot_age_hours": data.snapshot_age_hours,
             "snapshot_stale": data.snapshot_stale,
             "projected_annual_cost_eur": data.projected_annual_cost_eur,
+            "all_in_yearly_fee_eur": data.all_in_yearly_fee_eur,
             "current_year_cost_eur": data.current_year_cost_eur,
             "ytd_consumption_m3": data.ytd_consumption_m3,
             "year_figures": asdict(data.year_figures),

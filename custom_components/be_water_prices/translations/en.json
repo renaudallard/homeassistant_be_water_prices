@@ -119,6 +119,7 @@
   "entity": {
     "sensor": {
       "yearly_fee": {"name": "Yearly fixed fee"},
+      "yearly_fee_charged": {"name": "Yearly fixed fee charged"},
       "basis_rate": {"name": "Basis rate"},
       "comfort_rate": {"name": "Comfort rate"},
       "sanering_rate": {"name": "Sewerage rate"},

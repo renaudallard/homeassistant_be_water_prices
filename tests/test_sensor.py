@@ -388,6 +388,25 @@ def test_rate_sensor_values(card: WaterTariff, expected: dict[str, float | None]
     assert got == pytest.approx(expected)
 
 
+# 150.006 is not the card's 134.44 x 1.06, so a sensor that worked the
+# fee out again from the card would not pass.
+@pytest.mark.parametrize(("fee", "shown"), [(150.006, 150.01), (None, None)])
+def test_the_yearly_fee_with_vat_shows_the_coordinator_s_figure(
+    fee: float | None, shown: float | None
+) -> None:
+    """The figure depends on the residents option, so the coordinator works
+    it out and the sensor only rounds it to the cent."""
+    data = CoordinatorData(
+        tariff=_card("wallonia", yearly_fixed_fee=134.44),
+        fetched_at=datetime(2026, 1, 2, tzinfo=UTC),
+        snapshot_age_hours=1.0,
+        snapshot_stale=False,
+        all_in_yearly_fee_eur=fee,
+    )
+    (desc,) = (d for d in SENSORS if d.key == "yearly_fee_charged")
+    assert desc.value_fn(data) == shown
+
+
 async def test_comfort_rate_is_removed_when_the_operator_loses_it(hass) -> None:  # type: ignore[no-untyped-def]
     """Reconfiguring out of Flanders must not leave a restored entity behind.
 

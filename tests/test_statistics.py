@@ -911,6 +911,7 @@ async def _backfill_a_metered_entry(
         snapshot_age_hours=0.0,
         snapshot_stale=False,
         projected_annual_cost_eur=300.0,
+        all_in_yearly_fee_eur=40.23,
         current_year_cost_eur=50.0,
         ytd_consumption_m3=20.0,
         year_figures=YearFigures(

@@ -285,6 +285,7 @@ The suffixes are an English install's; see [entities.md](entities.md).
 | `comfort_rate` | the comfort rate, ex-VAT (Flemish entries only) | the card |
 | `sewerage_rate` | both sanering rates plus the CVA and FSE, ex-VAT | the card |
 | `all_in_basis_rate` | `(basis_rate + sewerage_rate) x (1 + VAT)` | the card |
+| `yearly_fixed_fee_charged` | the fee less the korting, `x (1 + VAT)`, `x 0,2` on the Flemish social tariff | `_all_in_fee` |
 | `projected_annual_cost` | the year at the typed consumption | `_project_cost` |
 | `current_year_cost` | the running bill since 1 January | `_ytd_cost_from_m3`, floored |
 | `year_to_date_consumption` | m³ since 1 January | the meter |
@@ -298,7 +299,11 @@ korting, the social tariff or the intervention sociale. In Wallonia
 `basis_rate` is the CVD and `all_in_basis_rate` is `(CVD + CVA + FSE) x
 1,06`, the rate of the tranche from 31 to 5 000 m³; the first 30 m³ cost
 less. The four cost sensors are what the household is billed, korting,
-social tariff, intervention sociale, tiers and VAT included. The price
+social tariff, intervention sociale, tiers and VAT included.
+`yearly_fixed_fee_charged` is the fee line of that bill, korting, VAT
+and the Flemish social tariff included. The Brussels intervention sociale
+is a sum taken off the total rather than a share of each line, so it
+leaves that out. The price
 backfill writes only the five rate sensors' history (`_BACKFILL_KEYS` in
 `statistics.py`); the year-to-date pair's comes from the meter's history
 (`async_backfill_year`).

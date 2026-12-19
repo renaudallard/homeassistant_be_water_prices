@@ -121,6 +121,9 @@
       "yearly_fee": {
         "name": "Vastrecht per jaar"
       },
+      "yearly_fee_charged": {
+        "name": "Aangerekend vastrecht per jaar"
+      },
       "basis_rate": {
         "name": "Basistarief"
       },

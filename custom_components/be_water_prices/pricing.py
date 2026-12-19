@@ -26,8 +26,9 @@
 """Pure cost-projection helpers (no Home Assistant imports).
 
 Kept separate from :mod:`coordinator` so the math is unit-testable from
-a plain venv. The coordinator imports the first two helpers and applies
-them to the user's stored options:
+a plain venv. The coordinator applies :func:`compute_annual_cost`,
+:func:`compute_ytd_cost` and :func:`all_in_yearly_fee` to the user's
+stored options:
 
   * :func:`compute_annual_cost` -- the full-year projection that powers
     ``sensor.<utility>_projected_annual_cost``. Pro-rates nothing.
@@ -38,12 +39,47 @@ them to the user's stored options:
     sensor sits at ~0 on Jan 1 and grows to the full fee by Dec 31.
   * :func:`period_cost` -- a run of days on one card, unrounded, for the
     bill_cost action, which rounds once over the whole window.
+  * :func:`all_in_yearly_fee` -- the yearly fixed fee charged, korting,
+    VAT and Flemish social tariff included, for
+    ``sensor.<utility>_yearly_fixed_fee_charged``.
 """
 
 from __future__ import annotations
 
 from .const import FLANDERS_KORTING_MAX_RESIDENTS
 from .providers.base import WaterTariff
+
+
+def charged_yearly_fee(tariff: WaterTariff, persons: int) -> float:
+    """The yearly fixed fee a household is charged, ex-VAT.
+
+    The card's fee less the korting of at most five residents, never
+    below zero. Only Flemish cards carry a korting, so elsewhere this is
+    the fee as printed.
+    """
+    return max(
+        0.0,
+        tariff.yearly_fixed_fee
+        - min(persons, FLANDERS_KORTING_MAX_RESIDENTS)
+        * tariff.yearly_fixed_fee_per_resident_discount,
+    )
+
+
+# What a Flemish social-tariff household pays of its bill: VMM takes 80 %
+# off the whole total, the fee line included.
+_FLANDERS_SOCIAL_SHARE = 0.20
+
+
+def all_in_yearly_fee(tariff: WaterTariff, persons: int, *, social_tariff: bool) -> float:
+    """:func:`charged_yearly_fee` with VAT, and the Flemish social tariff.
+
+    The Brussels intervention sociale is left out: it is a sum taken off
+    the bill's total, not a share of each line.
+    """
+    fee = charged_yearly_fee(tariff, persons) * (1.0 + tariff.vat_rate)
+    if social_tariff and tariff.region == "flanders":
+        fee *= _FLANDERS_SOCIAL_SHARE
+    return fee
 
 
 def _bill(
@@ -150,16 +186,10 @@ def _bill(
         per_m3_basis = tariff.basis_eur_per_m3 + san
         per_m3_comfort = comfort + 2.0 * san
         volumetric = consumed_basis * per_m3_basis + consumed_comfort * per_m3_comfort
-        vastrecht = max(
-            0.0,
-            tariff.yearly_fixed_fee
-            - min(persons, FLANDERS_KORTING_MAX_RESIDENTS)
-            * tariff.yearly_fixed_fee_per_resident_discount,
-        )
-        ex_vat = volumetric + fee_factor * vastrecht
+        ex_vat = volumetric + fee_factor * charged_yearly_fee(tariff, persons)
         total = ex_vat * (1.0 + tariff.vat_rate)
         if social_tariff:
-            total *= 0.20  # VMM social tariff = 80% reduction on the post-calc total.
+            total *= _FLANDERS_SOCIAL_SHARE
         return total
 
     return None

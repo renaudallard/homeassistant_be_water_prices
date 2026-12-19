@@ -162,6 +162,11 @@ def _yearly_fee(data: CoordinatorData) -> float:
     return round(data.tariff.yearly_fixed_fee, 2)
 
 
+def _all_in_yearly_fee(data: CoordinatorData) -> float | None:
+    fee = data.all_in_yearly_fee_eur
+    return None if fee is None else round(fee, 2)
+
+
 def _projected_cost(data: CoordinatorData) -> float | None:
     return data.projected_annual_cost_eur
 
@@ -198,6 +203,14 @@ SENSORS: tuple[WaterSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=2,
         value_fn=_yearly_fee,
+    ),
+    WaterSensorDescription(
+        key="yearly_fee_charged",
+        translation_key="yearly_fee_charged",
+        native_unit_of_measurement=EUR_PER_YEAR,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=2,
+        value_fn=_all_in_yearly_fee,
     ),
     WaterSensorDescription(
         key="basis_rate",

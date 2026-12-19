@@ -121,6 +121,9 @@
       "yearly_fee": {
         "name": "Jährliche Grundgebühr"
       },
+      "yearly_fee_charged": {
+        "name": "Berechnete jährliche Grundgebühr"
+      },
       "basis_rate": {
         "name": "Basistarif"
       },

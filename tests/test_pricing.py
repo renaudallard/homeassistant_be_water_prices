@@ -33,6 +33,7 @@ from datetime import date
 import pytest
 
 from custom_components.be_water_prices.pricing import (
+    all_in_yearly_fee,
     compute_annual_cost,
     compute_ytd_cost,
     period_cost,
@@ -496,3 +497,52 @@ def test_a_run_of_no_days_is_refused() -> None:
 
 def test_a_run_of_days_on_a_card_that_cannot_price_is_none() -> None:
     assert period_cost(replace(_swde_2026(), cvd_eur_per_m3=0.0), 1.0, 10, 1) is None
+
+
+# Worked out by hand from each card's printed fee, korting and VAT.
+@pytest.mark.parametrize(
+    ("card", "persons", "social", "expected"),
+    [
+        # (100 - 20) x 1.06
+        pytest.param(_pidpa_2026(), 1, False, 84.8, id="flanders-one-resident"),
+        # Nobody domiciled, no korting: 100 x 1.06
+        pytest.param(_pidpa_2026(), 0, False, 106.0, id="flanders-no-resident"),
+        # The korting counts five of seven residents: (100 - 5 x 10) x 1.06
+        pytest.param(
+            replace(_pidpa_2026(), yearly_fixed_fee_per_resident_discount=10.0),
+            7,
+            False,
+            53.0,
+            id="flanders-korting-cap",
+        ),
+        # 100 - 5 x 20 floors at zero
+        pytest.param(_pidpa_2026(), 7, False, 0.0, id="flanders-floor"),
+        # The social tariff takes 80 % off the whole bill: 84.80 x 0.2
+        pytest.param(_pidpa_2026(), 1, True, 16.96, id="flanders-social"),
+        # (20 x 3.24 + 30 x 2.748) x 1.06, no korting or social cut in Wallonia
+        pytest.param(_swde_2026(), 3, True, 156.0744, id="wallonia"),
+        # The card prints 40.23 with VAT; the intervention sociale is a sum
+        # off the bill, not a share of the fee
+        pytest.param(_vivaqua_2026(), 4, True, 40.23, id="brussels"),
+    ],
+)
+def test_the_yearly_fee_with_vat_is_the_one_charged(
+    card: WaterTariff, persons: int, social: bool, expected: float
+) -> None:
+    assert all_in_yearly_fee(card, persons, social_tariff=social) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("social", [False, True])
+def test_the_bill_charges_the_same_yearly_fee(social: bool) -> None:
+    """At no consumption a year's bill is the fee alone, so the two agree.
+
+    Not on a Brussels BIM household, whose bill also has the intervention
+    sociale taken off.
+    """
+    for name, card in _CARDS.items():
+        if social and name == "vivaqua":
+            continue
+        for persons in (0, 1, 4, 7):
+            assert compute_annual_cost(card(), 0, persons, social_tariff=social) == round(
+                all_in_yearly_fee(card(), persons, social_tariff=social), 2
+            )

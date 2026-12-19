@@ -65,7 +65,7 @@ from .meter_reads import (
     _rest_of_year_m3,
     _rolling_year_m3,
 )
-from .pricing import compute_annual_cost
+from .pricing import all_in_yearly_fee, compute_annual_cost
 from .providers import WaterTariff
 from .providers.base import WaterExtractor
 from .ytd_fold import _YtdCycle
@@ -196,12 +196,22 @@ class _MeterMixin:
         consumption = float(opts.get(CONF_CONSUMPTION_M3_PER_YEAR, DEFAULT_CONSUMPTION_M3))
         return self._annual_cost(tariff, consumption)
 
+    def _household(self) -> tuple[int, bool]:
+        """The residents and social tariff options."""
+        opts = self.entry.options
+        return int(opts.get(CONF_PERSONS, DEFAULT_PERSONS)), bool(
+            opts.get(CONF_SOCIAL_TARIFF, False)
+        )
+
     def _annual_cost(self, tariff: WaterTariff, m3: float) -> float | None:
         """A year's bill for ``m3`` on ``tariff``, for this household."""
-        opts = self.entry.options
-        persons = int(opts.get(CONF_PERSONS, DEFAULT_PERSONS))
-        social = bool(opts.get(CONF_SOCIAL_TARIFF, False))
+        persons, social = self._household()
         return compute_annual_cost(tariff, m3, persons, social_tariff=social)
+
+    def _all_in_fee(self, tariff: WaterTariff) -> float:
+        """The yearly fixed fee this household is charged, with VAT."""
+        persons, social = self._household()
+        return all_in_yearly_fee(tariff, persons, social_tariff=social)
 
     async def _read_metered_days(self, meter: str) -> None:
         """Read the meter's closed days for :meth:`_year_figures`.
