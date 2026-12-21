@@ -151,6 +151,14 @@ On every push to main, on pull requests, daily, by hand, and called by
   runs no type check: 2026.11 types its schemas with probatio, which the
   integration is not written against yet.
 
+Both jobs install the harness under their Home Assistant's own package
+constraints file, fetched from core at that release's tag, as an
+installation resolves it. A plain `pip install` takes whatever Home
+Assistant's loose requirements allow: `home-assistant-bluetooth` asks for
+`habluetooth>=4.0`, and habluetooth 10, released in December 2026, has no
+`habluetooth.util.recover_adapter` for the harness's autouse bluetooth
+fixture to patch, so every test errored at setup on 2026.11.3.
+
 Each job stops after 15 minutes (a run takes about three). A newer commit
 cancels the run it replaces; the group carries the calling workflow's
 name, so a plain push never cancels the suite a release is waiting on.
