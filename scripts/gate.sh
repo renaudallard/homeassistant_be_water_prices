@@ -21,8 +21,9 @@
 #
 # When GATE_REMOTE names a host that answers, pytest runs there instead, on
 # the same snapshot shipped with git archive, while the rest runs here. The
-# remote needs a venv at ~/water_gate/.venv, refreshed here with uv whenever
-# requirements-dev.txt moves, and keeps the floor in ~/water_gate/floor. A
+# remote needs a venv at ~/water_gate/.venv with pip, refreshed with
+# scripts/install_dev.sh whenever requirements-dev.txt or that script moves,
+# and keeps the floor in ~/water_gate/floor. A
 # remote that cannot be reached, or drops mid-run, costs a local pytest,
 # never a gate result.
 #
@@ -108,13 +109,14 @@ remote_ready() {
     return 1
   shipped=1
   local want have
-  want=$(sha256sum "$WORKTREE/requirements-dev.txt" | cut -d' ' -f1)
+  want=$(cat "$WORKTREE/requirements-dev.txt" "$WORKTREE/scripts/install_dev.sh" |
+    sha256sum | cut -d' ' -f1)
   have=$("${SSH[@]}" "$REMOTE" "cat water_gate/.venv/requirements.sha256" 2>/dev/null)
   [ "$want" = "$have" ] && return 0
   echo "refreshing the $REMOTE venv from requirements-dev.txt"
-  "${SSH[@]}" "$REMOTE" "~/.local/bin/uv pip install -q \
-    --python water_gate/.venv/bin/python -r $REMOTE_DIR/requirements-dev.txt &&
-    echo $want > water_gate/.venv/requirements.sha256"
+  "${SSH[@]}" "$REMOTE" "cd $REMOTE_DIR &&
+    scripts/install_dev.sh ../.venv/bin/python -q &&
+    echo $want > ../.venv/requirements.sha256"
 }
 
 # The integration's requirements as a new installation gets them, here too:

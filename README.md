@@ -1113,7 +1113,7 @@ asks for both.
 ## Development
 
 ```bash
-pip install -r requirements-dev.txt
+scripts/install_dev.sh    # requirements-dev.txt under HA's constraints
 scripts/install_requirements.sh newest
 ruff check .
 ruff format --check .

@@ -7,7 +7,7 @@ utilities, and the card archive. The commands are in the project
 ## Running the checks
 
 ```bash
-pip install -r requirements-dev.txt
+scripts/install_dev.sh    # requirements-dev.txt under HA's constraints
 scripts/install_requirements.sh newest   # or floor
 ruff check .
 ruff format --check .
@@ -56,11 +56,11 @@ changes (`scripts/gate_pytest.sh`).
 
 With `GATE_REMOTE=<host>` pytest runs on that host instead, on the same
 commit shipped with `git archive`, and the quick checks stay local. The host
-needs a venv at `~/water_gate/.venv`, which the gate refreshes with uv when
-`requirements-dev.txt` changes, keeps the floor in `~/water_gate/floor`, and
-needs Tesseract with its French data for the
-AIEC picture tests. A host that does not answer, or drops mid-run, gets the
-suite run locally instead.
+needs a venv at `~/water_gate/.venv` with pip, which the gate refreshes with
+`scripts/install_dev.sh` when `requirements-dev.txt` or that script
+changes, keeps the floor in `~/water_gate/floor`, and needs Tesseract with
+its French data for the AIEC picture tests. A host that does not answer,
+or drops mid-run, gets the suite run locally instead.
 
 pytest gets 45 minutes, more than twice the suite's two runs on one core of
 a Raspberry Pi, under `timeout` on the host it runs on, so a suite that
@@ -153,11 +153,13 @@ On every push to main, on pull requests, daily, by hand, and called by
 
 Both jobs install the harness under their Home Assistant's own package
 constraints file, fetched from core at that release's tag, as an
-installation resolves it. A plain `pip install` takes whatever Home
-Assistant's loose requirements allow: `home-assistant-bluetooth` asks for
-`habluetooth>=4.0`, and habluetooth 10, released in December 2026, has no
-`habluetooth.util.recover_adapter` for the harness's autouse bluetooth
-fixture to patch, so every test errored at setup on 2026.11.3.
+installation resolves it (`scripts/install_dev.sh` for the pinned release,
+which the gate's remote venv and a local checkout use too). A plain `pip install` takes
+whatever Home Assistant's loose requirements allow:
+`home-assistant-bluetooth` asks for `habluetooth>=4.0`, and habluetooth 10,
+released in December 2026, has no `habluetooth.util.recover_adapter` for
+the harness's autouse bluetooth fixture to patch, so every test errored at
+setup on 2026.11.3.
 
 Each job stops after 15 minutes (a run takes about three). A newer commit
 cancels the run it replaces; the group carries the calling workflow's
