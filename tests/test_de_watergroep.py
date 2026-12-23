@@ -483,3 +483,18 @@ def test_the_fixed_row_scan_stays_linear_on_a_run_of_whitespace() -> None:
         assert fee is not None and fee.groups() == ("50", "53")
     korting = row.search("Waterverbruik drinkwater - € 10 (incl. - € 10,60)")
     assert korting is not None and korting.groups() == ("10", "10,60")
+
+
+def test_the_printed_comforttarief_is_read_and_checked() -> None:
+    """It was taken as twice the basis without a look at the page."""
+    from custom_components.be_water_prices.providers.de_watergroep import parse_commune_tariff
+
+    page = fixture_html("dewatergroep_halle_2026.html")
+    assert page.count("5,8502") == 1
+    for printed, comfort in (("5,8502", 5.8502), ("5,8550", 5.855)):
+        card = parse_commune_tariff(
+            page.replace("5,8502", printed), year=2026, commune_label="Halle"
+        )
+        assert card.comfort_eur_per_m3 == comfort
+    with pytest.raises(ExtractorError, match="not 2x the basis"):
+        parse_commune_tariff(page.replace("5,8502", "6,1000"), year=2026, commune_label="Halle")

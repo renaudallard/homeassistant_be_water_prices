@@ -117,6 +117,11 @@ _ZUIVERING_RE = re.compile(
     r"Zuivering\s+van\s+afvalwater\s*€\s*([\d]+,\d{3,5})",
     re.IGNORECASE,
 )
+# The first row of the comforttarief table, below the basistarief ones.
+_COMFORT_RE = re.compile(
+    r"Comforttarief\s+per\s+m³\s+Waterverbruik\s+drinkwater\s*€\s*([\d]+,\d{3,5})",
+    re.IGNORECASE,
+)
 
 # What De Watergroep prints in place of an amount it cannot render. It is
 # a statement that the number is unavailable, not that the leg is free,
@@ -270,6 +275,12 @@ def parse_commune_tariff(
         legs[leg] = to_float(match.group(1))
     san_gem = legs["gemeentelijke"]
     san_bov = legs["bovengemeentelijke"]
+    printed = _COMFORT_RE.search(text, block_start)
+    comfort = to_float(printed.group(1)) if printed else 2.0 * basis
+    if abs(comfort - 2.0 * basis) > 0.01:
+        raise ExtractorError(
+            f"De Watergroep comfort rate {comfort} is not 2x the basis {basis} (VMM rule)"
+        )
     vastrecht, korting, vat = _fixed_terms(text, block_start)
 
     return build_flanders_tariff(
@@ -278,7 +289,7 @@ def parse_commune_tariff(
         publication_label=f"De Watergroep tarieven {year} ({commune_label})",
         source_url=COMMUNE_DETAIL_URL_FMT.format(year=year),
         basis=basis,
-        comfort=2.0 * basis,  # VMM-mandated 2× rule
+        comfort=comfort,
         vastrecht=vastrecht,
         korting=korting,
         vat_rate=vat,

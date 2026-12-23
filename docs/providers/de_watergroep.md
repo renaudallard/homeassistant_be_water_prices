@@ -67,7 +67,9 @@ figures.
   afvoer row (0,0020) is a thousandth of the rate.
 - `basis_eur_per_m3`: "Waterverbruik drinkwater € N,NNN" (2,9251 for
   Halle). Required.
-- `comfort_eur_per_m3`: twice the basis (VMM 2x rule), not read.
+- `comfort_eur_per_m3`: the drinkwater row of the "Comforttarief per m³"
+  table, which has to be twice the basis (VMM 2x rule); twice the basis
+  when the page prints no such row.
 - `sanering_gemeentelijk_eur_per_m3`: "Afvoer van afvalwater € N,NNN"
   (1,9572 for Halle, 1,9114 for Sinaai).
 - `sanering_bovengemeentelijk_eur_per_m3`: "Zuivering van afvalwater €
