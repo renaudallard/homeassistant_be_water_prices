@@ -43,6 +43,7 @@ from custom_components.be_water_prices.const import (
     CONF_UTILITY,
     DOMAIN,
 )
+from custom_components.be_water_prices.coordinator import WaterCoordinator
 from custom_components.be_water_prices.providers.base import (
     ExtractorError,
     WaterExtractor,
@@ -278,6 +279,37 @@ async def test_an_answer_without_the_intervention_keeps_the_one_held(hass: HomeA
         assert tariff.linear_eur_per_m3 == 5.0
         assert tariff.social_intervention_first_person == first
         assert tariff.social_intervention_per_extra_person == extra
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_the_archives_row_without_the_intervention_keeps_the_one_held(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """A row is a fetch like another, and can lack it for the same reason."""
+    now = dt_util.utcnow()
+    held = replace(
+        _this_years_card(),
+        social_intervention_first_person=58.70,
+        social_intervention_per_extra_person=53.36,
+    )
+    entry = _entry(hass)
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_CARD_ARCHIVE: True}
+    )
+    hass_storage[f"{DOMAIN}.{entry.entry_id}.card"] = {
+        "version": 1,
+        "data": {
+            "card": tariff_to_dict(held),
+            "fetched_at": (now - timedelta(days=40)).isoformat(),
+            "commune": None,
+        },
+    }
+    archived = (replace(_this_years_card(), linear_eur_per_m3=5.0), now - timedelta(days=2))
+    with patch.object(WaterCoordinator, "_from_card_archive", return_value=archived):
+        await _setup(hass, entry, _down)
+    tariff = entry.runtime_data.data.tariff
+    assert tariff.linear_eur_per_m3 == 5.0
+    assert tariff.social_intervention_first_person == 58.70
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 

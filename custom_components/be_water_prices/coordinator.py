@@ -528,7 +528,8 @@ class WaterCoordinator(_MeterMixin, _YtdMixin, DataUpdateCoordinator[Coordinator
                 and (held_at is None or held_at > datetime.now(UTC) or archived[1] > held_at)
                 and not self._older_than_held(archived[0])
             ):
-                card = archived
+                # VIVAQUA's row can lack the intervention, as a fetch can.
+                card = (self._with_held_intervention(archived[0]), archived[1])
         if card is not None:
             tariff, fetched_at = card
             _LOGGER.warning(
