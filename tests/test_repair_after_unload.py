@@ -40,6 +40,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 
 from custom_components.be_water_prices.const import (
+    CONF_CARD_ARCHIVE,
     CONF_CONSUMPTION_M3_PER_YEAR,
     CONF_POSTCODE,
     CONF_UTILITY,
@@ -48,7 +49,11 @@ from custom_components.be_water_prices.const import (
 )
 from custom_components.be_water_prices.coordinator import entry_coordinator
 from custom_components.be_water_prices.meter_reads import RecorderUnavailable
-from custom_components.be_water_prices.providers.base import WaterExtractor, WaterTariff
+from custom_components.be_water_prices.providers.base import (
+    ExtractorError,
+    WaterExtractor,
+    WaterTariff,
+)
 from tests import let_the_fetch_interval_pass
 from tests.harness import (
     MockConfigEntry,
@@ -614,3 +619,45 @@ async def test_a_postcode_card_a_reconfigure_answered_goes_while_the_utility_is_
         assert entry.runtime_data.data.last_error
         assert registry.async_get_issue(DOMAIN, card) is None
         assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+_OF_THE_OPERATOR = ("snapshot_stale", "projection_outdated", "operator_moved")
+
+
+async def test_a_first_refresh_that_fails_takes_the_old_operators_cards_down(
+    hass: HomeAssistant,
+) -> None:
+    """A reconfigure reloads the entry, and the unload leaves the cards for the
+    next first refresh. With the new operator's site down none came. The one
+    about several meters is about no operator, and may have been ignored."""
+
+    async def _down(_session: Any) -> WaterTariff:
+        raise ExtractorError("HTTP 503 fetching the tariff page")
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="VIVAQUA",
+        data={CONF_UTILITY: "vivaqua"},
+        options={CONF_CONSUMPTION_M3_PER_YEAR: 80, CONF_CARD_ARCHIVE: False},
+        unique_id=f"{DOMAIN}_vivaqua",
+    )
+    entry.add_to_hass(hass)
+    gone = [f"{key}_{entry.entry_id}" for key in _OF_THE_OPERATOR]
+    kept = ["snapshot_stale_another", f"several_water_meters_{entry.entry_id}"]
+    for issue_id in (*gone, *kept):
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="snapshot_stale",
+        )
+    with patch(_GET, return_value=_extractor(_down)):
+        await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    registry = ir.async_get(hass)
+    assert not [issue_id for issue_id in gone if registry.async_get_issue(DOMAIN, issue_id)]
+    assert all(registry.async_get_issue(DOMAIN, issue_id) for issue_id in kept)
+    assert await hass.config_entries.async_unload(entry.entry_id)

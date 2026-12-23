@@ -111,6 +111,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: WaterConfigEntry) -> bool:
     from homeassistant.core import callback
     from homeassistant.exceptions import ConfigEntryNotReady
+    from homeassistant.helpers import issue_registry as ir
     from homeassistant.util import dt as dt_util
 
     from .const import CONF_UTILITY
@@ -164,6 +165,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: WaterConfigEntry) -> boo
     try:
         await coordinator.async_config_entry_first_refresh()
     except ConfigEntryNotReady:
+        # Nothing is held to be stale or to project, so what stands is the
+        # operator's before a reconfigure, and disabling the entry between
+        # two attempts would leave it standing. The card about several
+        # water meters turns on no operator, and one the user ignored would
+        # be back once the site is.
+        for issue_id in (
+            coordinator.stale_issue_id,
+            coordinator.projection_issue_id,
+            coordinator.operator_issue_id,
+        ):
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
         # Not over what was saved meanwhile.
         if options_changed and entry.options == options:
             hass.config_entries.async_update_entry(entry, options=original_options)
