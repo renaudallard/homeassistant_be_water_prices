@@ -77,7 +77,7 @@ import aiohttp
 from bs4 import BeautifulSoup, Tag
 
 from ..const import REGION_BRUSSELS
-from ._html import extract_amounts, fetch_and_parse, parse_page
+from ._html import extract_amounts, fetch_and_parse, innermost_tables, parse_page
 from ._pdf import error_text, first_line, fold_accents, to_float
 from .base import (
     ExtractorError,
@@ -124,7 +124,7 @@ def _residential_table(soup: BeautifulSoup, year: int) -> tuple[Tag, float] | No
     year and VAT.
     """
     cards: list[tuple[float, Tag]] = []
-    for table in soup.find_all("table"):
+    for table in innermost_tables(soup):
         text = fold_accents(table.get_text(" ", strip=True))
         stated = _VAT_PERCENT_RE.search(text)
         named = _CARD_YEAR_RE.search(text)

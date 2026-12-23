@@ -53,7 +53,7 @@ import aiohttp
 from bs4 import Tag
 
 from ..const import REGION_WALLONIA
-from ._html import extract_amounts, fetch_and_parse, parse_page
+from ._html import extract_amounts, fetch_and_parse, innermost_tables, parse_page
 from ._walloon_simple import (
     build_tariff,
     card_dates,
@@ -115,7 +115,7 @@ def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
     soup = parse_page(html)
     if soup.find("table") is None:
         raise ExtractorError("could not locate CILE tariff table")
-    tables = [t for t in soup.find_all("table") if _row_amount(t, "c.v.d") is not None]
+    tables = [t for t in innermost_tables(soup) if _row_amount(t, "c.v.d") is not None]
     if not tables:
         raise ExtractorError("could not find CILE CVD row")
 

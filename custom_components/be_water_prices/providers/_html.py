@@ -43,7 +43,7 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 import aiohttp
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 
 from ._pdf import fetch_text, to_float
 
@@ -72,6 +72,13 @@ _SPLIT_NUMBER_RE = re.compile(
 def parse_page(html: str) -> BeautifulSoup:
     """The page's tree, a number split over inline tags put back in one piece."""
     return BeautifulSoup(_SPLIT_NUMBER_RE.sub("", html), "html.parser")
+
+
+def innermost_tables(tree: Tag) -> list[Tag]:
+    """The tables under ``tree`` that hold no other. A row's text takes in every
+    table nested in it, so reading the outer ones too, as an unclosed tag
+    makes them, took half a minute over a hundred levels in 2 kB."""
+    return [table for table in tree.find_all("table") if table.find("table") is None]
 
 
 async def fetch_and_parse[T](

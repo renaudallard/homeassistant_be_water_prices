@@ -44,6 +44,7 @@ from custom_components.be_water_prices.providers._walloon_simple import (
     parse_cvd,
     parse_tariff,
 )
+from custom_components.be_water_prices.providers.agso_knokke import parse_tariff as parse_agso
 from custom_components.be_water_prices.providers.aiem import parse_tariff as parse_aiem
 from custom_components.be_water_prices.providers.cile import parse_tariff as parse_cile
 from custom_components.be_water_prices.providers.ieg import parse_tariff as parse_ieg
@@ -945,3 +946,10 @@ def test_last_years_card_keeps_its_year_whatever_day_heads_it(
     with _on(date(2027, 1, 10)):
         card = parse(html)
     assert (card.valid_from, card.valid_until) == (start, date(2027, 3, 31))
+
+
+@pytest.mark.timeout(10)
+@pytest.mark.parametrize("parse", [parse_cile, parse_inbw, parse_agso])
+def test_tables_nested_deep_are_read_in_time(parse: Any) -> None:
+    with pytest.raises(ExtractorError):
+        parse("<table><tr><td>x" * 300)

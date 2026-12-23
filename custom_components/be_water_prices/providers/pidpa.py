@@ -109,7 +109,7 @@ from bs4 import BeautifulSoup, Tag
 from .._phantom_blocklists import PIDPA_UNSERVABLE_SLUGS as _UNSERVABLE_COMMUNE_SLUGS
 from ..const import DEFAULT_VAT_RATE, REGION_FLANDERS
 from ._flanders import build_flanders_tariff, leg_total
-from ._html import fetch_and_parse, fetch_html, parse_page
+from ._html import fetch_and_parse, fetch_html, innermost_tables, parse_page
 from ._pdf import fetch_pdf_text_layout, to_float
 from .base import (
     CommuneOption,
@@ -375,7 +375,7 @@ def _find_year_table(soup: BeautifulSoup, *, year: int) -> Tag | None:
     for div in soup.find_all("div", class_="tariff-tab-content"):
         if not _is_huishoudelijk_year_tab(div, year=year):
             continue
-        for table in div.find_all("table"):
+        for table in innermost_tables(div):
             if "Integrale waterprijs" in table.get_text(" ", strip=True):
                 return table
     return None

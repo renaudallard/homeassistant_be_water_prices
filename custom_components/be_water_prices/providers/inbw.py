@@ -62,7 +62,7 @@ import certifi
 from bs4 import Tag
 
 from ..const import REGION_WALLONIA
-from ._html import extract_amounts, fetch_html, parse_page
+from ._html import extract_amounts, fetch_html, innermost_tables, parse_page
 from ._walloon_simple import (
     build_tariff,
     card_dates,
@@ -131,7 +131,7 @@ def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
         raise ExtractorError("could not locate inBW tariff table")
     priced = [
         (table, cvd, _row_amount_after_label(table, ("redevance", "30", "cva")))
-        for table in soup.find_all("table")
+        for table in innermost_tables(soup)
         if (cvd := _row_amount_after_label(table, ("consommation", "30", "5000"))) is not None
     ]
     if not priced:
