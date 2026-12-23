@@ -118,9 +118,9 @@ def test_the_split_number_scan_stays_linear() -> None:
     import time
 
     for page in ("1<span>" * 200_000, "1" + "<span>" * 200_000, "1<span " * 200_000):
-        start = time.perf_counter()
+        start = time.process_time()
         _SPLIT_NUMBER_RE.sub("", page)
-        assert time.perf_counter() - start < 1.0
+        assert time.process_time() - start < 1.0
 
 
 _NOTE = "<table><tr><td>noot</td></tr></table>"

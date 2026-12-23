@@ -563,9 +563,9 @@ def test_a_hostile_aiec_page_is_read_in_linear_time() -> None:
     from custom_components.be_water_prices.providers import aiec
 
     for name in ("Tarif-2026-1-1", "Prix20260101"):
-        started = time.perf_counter()
+        started = time.process_time()
         assert aiec.published_card_date(name * 4000) is None
-        assert time.perf_counter() - started < 1.0
+        assert time.process_time() - started < 1.0
 
 
 def test_aiec_parses_its_operator_page_off_the_event_loop() -> None:
