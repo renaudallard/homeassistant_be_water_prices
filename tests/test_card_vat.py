@@ -74,6 +74,13 @@ def test_the_rate_is_what_the_figures_give() -> None:
     assert vat_from_pair("x", 100.0, 106.0) == 0.06
     assert vat_from_pair("x", 50.0, 60.5) == 0.21
     assert vat_from_percent("x", 6) == 0.06
+    # Three legs in cents, each twin rounded on its own.
+    for cents in range(10_000, 11_000):
+        legs = [cents / 200, cents / 333, cents / 500 + 0.01]
+        legs = [round(leg, 2) for leg in legs]
+        twins = [round(leg * 1.06, 2) for leg in legs]
+        assert vat_from_pair("x", sum(legs), sum(twins)) == 0.06
+    assert vat_from_pair("x", 100.0, 106.5) == 0.065
     for ex, incl in ((100.0, 100.0), (100.0, 150.0), (0.0, 6.0)):
         with pytest.raises(ExtractorError):
             vat_from_pair("x", ex, incl)

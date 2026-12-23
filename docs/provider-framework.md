@@ -91,7 +91,8 @@ Helpers in `base.py`:
   returned as it is.
 - `vat_from_pair(label, ex_vat, with_vat)` / `vat_from_percent(label,
   percent)`: the VAT rate a card gives, from a figure and its VAT-inclusive
-  twin or from a stated percentage. A rate of zero or less, or above 25 %,
+  twin or from a stated percentage. A pair gives the whole percentage
+  that explains it to the cent, when one does. A rate of zero or less, or above 25 %,
   is a misread and raises `ExtractorError`.
 - `tariff_to_dict(tariff)` / `tariff_from_dict(data)`: the card as JSON
   values with ISO dates, and back. One codec serves the coordinator's

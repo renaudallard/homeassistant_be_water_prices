@@ -218,12 +218,17 @@ def vat_from_percent(label: str, percent: float) -> float:
 def vat_from_pair(label: str, ex_vat: float, with_vat: float) -> float:
     """The VAT rate a card's ex-VAT figure and its VAT-inclusive twin give.
 
-    Read off a figure the card prints whole, such as a vastrecht, so the
-    rounding of the VAT-inclusive figure cannot move the rate.
+    A twin is rounded to the cent, a sum of three legs' to a cent and a
+    half, so a whole percentage within that is the rate: a vastrecht of
+    104,17 and its 110,43 give 6,01 %.
     """
     if ex_vat <= 0:
         raise ExtractorError(f"{label} prints {ex_vat} ex-VAT, which gives no VAT rate")
-    return vat_from_percent(label, (with_vat / ex_vat - 1.0) * 100.0)
+    percent = (with_vat / ex_vat - 1.0) * 100.0
+    whole = round(percent)
+    if abs(ex_vat * (1.0 + whole / 100.0) - with_vat) <= 0.0151:
+        percent = whole
+    return vat_from_percent(label, percent)
 
 
 def finite_figure(value: object) -> float | None:
