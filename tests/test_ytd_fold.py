@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import random
 from collections.abc import Callable
+from typing import Any
 
 import pytest
 
@@ -440,7 +441,7 @@ def test_a_sustained_run_below_the_frame_is_a_meter_swap() -> None:
     assert out.cost == _bill(0.0)
     # Stamped with the moment of the swap, which is where the YTD sensors
     # move their last reset to.
-    assert out.cycle == _anchored(0.0, 12.0, cost=_bill(0.0), started_at=_NOW_TS)
+    assert out.cycle == _anchored(0.0, 12.0, cost=_bill(0.0), recorder_hwm=0.0, started_at=_NOW_TS)
     assert out.hold_run == 0
 
 
@@ -771,7 +772,7 @@ def test_a_sustained_run_below_a_served_figure_is_a_meter_swap() -> None:
         published.append(out.m3)
 
     assert published == [70.0, 70.0, 0.0, 1.0]
-    assert cycle == _anchored(1.0, 7.0, cost=_bill(1.0), started_at=_NOW_TS)
+    assert cycle == _anchored(1.0, 7.0, cost=_bill(1.0), recorder_hwm=0.0, started_at=_NOW_TS)
 
 
 def test_a_reading_back_above_a_served_figure_clears_the_run() -> None:
@@ -1768,6 +1769,38 @@ def test_a_history_that_begins_later_does_not_bring_the_year_down(since: float |
     assert out.cycle.recorder_since == _JAN_1
 
 
+@pytest.mark.parametrize("low", [0.0, 60.0])
+def test_a_long_low_misread_leaves_no_water_behind(low: float) -> None:
+    """Ten minutes low rebuilds the frame down there, as for a new register.
+
+    Back up, the meter then carries the depth of it into the year. The
+    recorder's next answer has to be able to take that out, though nobody
+    asked it anything in a year the meter drove from 1 January.
+    """
+    cycle = _anchored(12.0, 1000.0 - 912.0)
+    state: dict[str, Any] = {"high_m3": 100.0, "hold_run": 0, "hold_span_s": 0.0, "run_m3": None}
+    rounds: list[tuple[float, float | None]] = [
+        *((reading, None) for reading in (low, low, low, 100.0, 100.0)),
+        (100.1, 12.1),
+        (100.1, 12.1),
+        (100.2, None),
+    ]
+    published = None
+    for reading, recorder_m3 in rounds:
+        out = _round(
+            cycle,
+            reading=reading,
+            recorder_m3=recorder_m3,
+            recorder_since=_JAN_1,
+            elapsed_s=400.0,
+            **state,
+        )
+        cycle, published = out.cycle, out.m3
+        state = {name: getattr(out, name) for name in (*state, "hold_m3")}
+
+    assert published == pytest.approx(12.2)
+
+
 def test_a_take_back_does_not_excuse_a_database_that_lost_more() -> None:
     purged = _anchored(130.0, 1000.0, recorder_hwm=120.0)
     out = _round(purged, reading=1041.0, recorder_m3=41.0, recorder_taken_back=5.0)
@@ -1812,6 +1845,34 @@ def test_a_missing_statistic_does_not_refuse_a_reading() -> None:
 
     assert out.m3 == 25.0
     assert out.cost == _bill(25.0)
+
+
+@pytest.mark.parametrize(
+    ("since", "m3"), [(_NOW_TS - 90 * _DAY_S, 0.6), (_NOW_TS - _DAY_S, 30.0), (None, 0.6)]
+)
+def test_statistics_younger_than_a_restarted_year_do_not_lower_it(
+    since: float | None, m3: float
+) -> None:
+    """A year that restarted on a low run can be put right by the recorder.
+
+    A meter without a state class has no statistics when that happens, and
+    one it is given later starts them then: days the year already counted
+    are not in them, on the first answer or on any after it.
+    """
+    began = _NOW_TS - 60 * _DAY_S
+    year = _anchored(30.0, 500.0, recorder_hwm=0.0, started_at=began)
+    out = _round(year, reading=530.0, recorder_m3=0.6, recorder_since=since)
+    assert out.m3 == m3
+    again = _round(out.cycle, reading=530.0, recorder_m3=0.6, recorder_since=since)
+    assert again.m3 == pytest.approx(m3)
+
+
+def test_a_year_the_recorder_lowered_asks_it_once_more() -> None:
+    """The frame then agrees with that answer, so nothing else would ask."""
+    year = _anchored(30.0, 500.0, recorder_hwm=10.0)
+    out = _round(year, reading=530.0, recorder_m3=10.0)
+    assert out.m3 == 10.0
+    assert out.arbitrate
 
 
 def test_a_meter_back_from_an_outage_agrees_with_the_recorder() -> None:
@@ -1941,4 +2002,4 @@ def test_a_swap_leaves_the_old_meter_s_history_behind() -> None:
     assert out is not None
     assert out.swapped is True
     assert out.m3 == 0.0
-    assert out.cycle.recorder_hwm is None
+    assert out.cycle.recorder_hwm == 0.0

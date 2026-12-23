@@ -398,6 +398,9 @@ def _fold(
                 # from the recorder gets the same frame under a register
                 # replaced earlier in the year, below zero if need be.
                 offset = reading - base
+                if recorder_hwm is None:
+                    # As for the swap below.
+                    recorder_hwm = 0.0
                 # Ask the recorder on the next tick, as the swap below
                 # does. A frame rebuilt this way reproduces the figure
                 # already standing, so the stale-frame gate in
@@ -423,8 +426,12 @@ def _fold(
                 candidate = 0.0
                 # The year restarts on a register with no history, so what
                 # the recorder reported for the old meter, and any water it
-                # could not see there, go with it.
-                recorder_hwm = None
+                # could not see there, go with it. Zero rather than nothing:
+                # a run of low readings can be a misread as well as a new
+                # register, and the meter coming back up then puts the depth
+                # of it into the year. The next answer has to be able to take
+                # that out, which a first answer may not.
+                recorder_hwm = 0.0
                 since = None
                 hold_m3 = None
                 hold_run = 0
@@ -509,14 +516,19 @@ def _fold(
             candidate = framed
             hold_m3 = None
 
-    spoken_before = recorder_hwm is not None
+    # Days that begin after the year did say nothing of the water before
+    # them: a meter given a state class in June has statistics from June.
+    # A year that restarted dates itself until an answer does.
+    began = started_at if since is None else since
+    begins_late = began is not None and recorder_since is not None and recorder_since > began
+    spoken_before = recorder_hwm is not None and not begins_late
     if (
         recorder_has_statistic
         and recorder_m3 is not None
         and (
             recorder_hwm is None
             or recorder_m3 + recorder_taken_back >= recorder_hwm - 1e-6
-            or (since is not None and recorder_since is not None and recorder_since <= since)
+            or (since is not None and recorder_since is not None and not begins_late)
         )
     ):
         # A recorder answer only climbs while its history is intact, since
@@ -549,7 +561,8 @@ def _fold(
         # Year, or one with no state class whose reading stepped back a
         # little, had its year taken down to nothing and saved that way.
         recorder_hwm = recorder_m3 + recorder_taken_back
-        since = recorder_since
+        if not begins_late:
+            since = recorder_since
         if (
             candidate is not None
             and candidate - recorder_m3 > _RECORDER_LAG_M3
@@ -692,7 +705,12 @@ def _fold(
         # only when a daily tick asked the recorder again. The frame goes
         # below zero here instead. Only a reading at or above the highest the
         # meter has shown gets this far, so a dip cannot pull it down.
+        #
+        # What looked like a replacement can still be a misread that has not
+        # ended, and the frame just built would then add the way back up. It
+        # is self-consistent and asks nothing more, so ask once more here.
         offset = reading - published
+        arbitrate = True
 
     cost = cost_of(published)
     if cost is not None:

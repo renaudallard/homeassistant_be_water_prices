@@ -222,7 +222,7 @@ class _YtdMixin:
         # A meter the recorder holds no statistics for keeps the same shape
         # all year and is asked once per restart, and its zero answer never
         # lowers the year.
-        self._ytd_arbitrate = cycle.started_at is not None and cycle.recorder_hwm is None
+        self._ytd_arbitrate = cycle.started_at is not None and not cycle.recorder_hwm
 
     async def async_save_ytd_state(self) -> None:
         """Flush a pending cycle change to the Store on a clean unload / reload.

@@ -154,7 +154,10 @@ a recorder answer, a meter event a reading only. In outline:
   (600 s), either the frame is rebuilt under the reading (the meter still
   shows more water than the year used, so the frame was too high, or the
   year is served from the recorder with no frame) or the meter counts as
-  replaced: the year restarts at 0 with `started_at` set.
+  replaced: the year restarts at 0 with `started_at` set. A run like that
+  can also be a misread, and the meter coming back up then puts the depth
+  of it into the year, so the next recorder answer may lower the figure
+  even when it is the year's first.
 - With no frame yet, a reading builds one from the highest figure the year
   has, or starts an empty year at 0 when the record already knew this
   meter and the recorder did not just fail.

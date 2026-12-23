@@ -87,21 +87,55 @@ async def test_a_misread_the_recorder_was_asked_during_comes_back_out(
         hass,
         freezer,
         [
-            (datetime(2026, 12, 30, 23, 50), 499.8),
-            (datetime(2026, 12, 31, 23, 50), 500.0),
-            (datetime(2027, 3, 1, 23, 50), 510.0),
-            (datetime(2027, 3, 2, 8, 50), 510.3),
+            (datetime(2025, 12, 30, 23, 50), 499.8),
+            (datetime(2025, 12, 31, 23, 50), 500.0),
+            (datetime(2026, 3, 1, 23, 50), 510.0),
+            (datetime(2026, 3, 2, 8, 50), 510.3),
         ],
     )
     await _tick(hass, coordinator)
-    await _read(hass, freezer, datetime(2027, 3, 2, 10, 20), 560.6)
-    await _hour_read(hass, freezer, datetime(2027, 3, 2, 10, 40), 560.7)
+    await _read(hass, freezer, datetime(2026, 3, 2, 10, 20), 560.6)
+    await _hour_read(hass, freezer, datetime(2026, 3, 2, 10, 40), 560.7)
     await _tick(hass, coordinator)
     assert coordinator.data.ytd_consumption_m3 == pytest.approx(60.7)
 
-    await _hour_read(hass, freezer, datetime(2027, 3, 2, 11, 20), 510.4)
+    await _hour_read(hass, freezer, datetime(2026, 3, 2, 11, 20), 510.4)
     for day in (3, 4):
-        await _hour_read(hass, freezer, datetime(2027, 3, day, 9, 50), 510.4 + day / 10)
+        await _hour_read(hass, freezer, datetime(2026, 3, day, 9, 50), 510.4 + day / 10)
         await _tick(hass, coordinator)
 
     assert coordinator.data.ytd_consumption_m3 == pytest.approx(10.8)
+
+
+@pytest.mark.parametrize("low", [1509.6, 0.0])
+@pytest.mark.usefixtures("_vivaqua")
+@pytest.mark.asyncio
+async def test_a_low_misread_in_a_year_the_meter_drove_comes_back_out(
+    hass: HomeAssistant, freezer: Any, low: float
+) -> None:
+    """The year turned with the meter in sight, so nobody asked the recorder yet."""
+    coordinator = await _started(
+        hass,
+        freezer,
+        [
+            (datetime(2025, 12, 29, 23, 50), 1518.6),
+            (datetime(2025, 12, 30, 23, 50), 1518.8),
+        ],
+    )
+    await _hour_read(hass, freezer, datetime(2025, 12, 31, 23, 50), 1519.6)
+    await _tick(hass, coordinator)
+    await _hour_read(hass, freezer, datetime(2026, 1, 1, 9, 50), 1519.8)
+    await _tick(hass, coordinator)
+
+    await _read(hass, freezer, datetime(2026, 1, 2, 7, 0), 1520.0)
+    for index in range(3):
+        await _read(hass, freezer, datetime(2026, 1, 2, 7, 10 + 6 * index), low + index / 100)
+        # The frozen clock holds the monotonic one still as well.
+        assert coordinator._ytd_last_fold_at is not None
+        coordinator._ytd_last_fold_at -= 360
+    await _hour_read(hass, freezer, datetime(2026, 1, 2, 7, 30), 1520.1)
+    for day in (2, 3, 4, 5):
+        await _hour_read(hass, freezer, datetime(2026, 1, day, 9, 50), 1520.1 + day / 10)
+        await _tick(hass, coordinator)
+
+    assert coordinator.data.ytd_consumption_m3 == pytest.approx(1.0, abs=0.05)
