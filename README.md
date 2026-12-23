@@ -1029,9 +1029,9 @@ asks for both.
   alone, and it disagrees with the tariff pages anyway (2,9521 €/m³
   against 2,9251). If the endpoint cannot be read the last good
   snapshot keeps serving behind the stale-snapshot Repair.
-- **Aquaduin's January fallback depends on last year's page.** When the
-  new year's tariff page is not up yet, the extractor reads the PDF
-  link off last year's page, and Aquaduin strips that link once a year
+- **Aquaduin's January fallback depends on last year's page.** While the
+  new year's tariff page is not up yet, until 31 March, the extractor reads
+  the PDF link off last year's page, and Aquaduin strips that link once a year
   is over (the 2025 page carried none by September 2026). If the link
   is already gone when the new page is late, the fetch fails and the
   cached card keeps serving with the stale-snapshot Repair up until the

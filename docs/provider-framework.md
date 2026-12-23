@@ -42,10 +42,13 @@ Errors:
   or 429. The live check reports these as `TRANSIENT` rather than opening
   an issue, except one raised from aiohttp's
   `ClientConnectorCertificateError`: a host whose chain does not verify
-  stays so until a release ships what verifies it, so that is a `FAIL`. A fetch that falls back to last year's card on an
-  `ExtractorError` must re-raise a `TransientFetchError` instead
-  (`aquaduin.fetch` shows the pattern), or a blip would quietly swap this
-  year's card for last year's.
+  stays so until a release ships what verifies it, so that is a `FAIL`.
+- `PageNotFound`, a subclass: HTTP 404 or 410.
+- `CardNotPublished`, a subclass: the operator has put up no card for the
+  year asked for. `newest_published(label, read)` asks `read` for this
+  year's card and, on this error alone and until 31 March, for last year's.
+  Any other failure goes through, a blip and a card that is up but does not
+  parse alike: last year's card in its place hid both.
 
 The coordinator catches any exception from a fetch, not only
 `ExtractorError`, so a parser bug fails like a refused card and the held
@@ -407,7 +410,8 @@ it names the commune, so a provider should put the commune there, as
   (`detect_published_year`, `stated_card_year`), and say so in the label
   where it does not (SWDE's "(page states no year)").
 - Serve last year's card through `carry_prior_year_card` when this year's
-  is not up yet, and only on a hard failure; re-raise a transient one.
+  is not up yet, and only then: a utility with a card or a page per year
+  goes through `newest_published`.
 - Anchor on labels rather than positions, bound every regex gap, and check
   what can be checked on the card itself: the VMM comfort rule, VIVAQUA's
   supply plus sanitation against its total, the CVA and FSE against the

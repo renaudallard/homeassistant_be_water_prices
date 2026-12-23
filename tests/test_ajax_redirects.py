@@ -63,7 +63,7 @@ async def test_de_watergroep_does_not_carry_the_commune_cookie_through_a_redirec
             patch.object(de_watergroep, "COMMUNE_DETAIL_URL_FMT", url_fmt),
             pytest.raises(ExtractorError, match="HTTP 302"),
         ):
-            await de_watergroep._fetch_commune_ajax(session, "guid-1")
+            await de_watergroep._fetch_commune_ajax(session, "guid-1", 2026)
     assert hits == []
 
 

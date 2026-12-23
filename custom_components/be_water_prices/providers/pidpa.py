@@ -381,35 +381,6 @@ def _find_year_table(soup: BeautifulSoup, *, year: int) -> Tag | None:
     return None
 
 
-_YEAR_TAB_RE = re.compile(r"-tab-(\d{4})$")
-
-
-def _find_latest_year_table(soup: BeautifulSoup, *, before: int) -> tuple[Tag, int] | None:
-    """Return the (table, year) of the highest huishoudelijk year tab up to ``before``.
-
-    Used as a Jan 1 rollover fallback, mirroring the multi-year PDF path,
-    so a per-commune install does not go blank before Pidpa publishes the
-    new-year tab. A tab dated past the year asked for is not a fallback
-    for it: with no tab for this year, next year's card would otherwise
-    be served as this year's.
-    """
-    best: tuple[Tag, int] | None = None
-    for div in soup.find_all("div", class_="tariff-tab-content"):
-        match = _YEAR_TAB_RE.search(str(div.get("id") or ""))
-        if match is None:
-            continue
-        year = int(match.group(1))
-        if year > before or (best is not None and year <= best[1]):
-            continue
-        if not _is_huishoudelijk_year_tab(div, year=year):
-            continue
-        for table in div.find_all("table"):
-            if "Integrale waterprijs" in table.get_text(" ", strip=True):
-                best = (table, year)
-                break
-    return best
-
-
 def parse_commune_tariff(
     html: str,
     *,
@@ -429,22 +400,19 @@ def parse_commune_tariff(
     if table is None and year is None:
         # Production path (year not pinned): the page tops out at the
         # current year, so in the Jan 1 window before Pidpa publishes the
-        # new-year tab, fall back to the latest tab present and serve the
-        # still-in-force prior-year rates -- mirroring the PDF path -- so a
-        # fresh per-commune install does not go blank. An explicitly
-        # requested year that is absent stays an error.
-        fallback = _find_latest_year_table(soup, before=target)
-        if fallback is not None:
-            table, fallback_year = fallback
+        # new-year tab, last year's stands in, so a fresh per-commune
+        # install does not go blank. Only last year's: the page keeps every
+        # tab since 2018, and one cut short would offer those. An
+        # explicitly requested year that is absent stays an error.
+        table = _find_year_table(soup, year=target - 1)
+        if table is not None:
             # The commune is the household's town: the integration
             # scrubs it everywhere it is published, so it does not go
             # into the log either.
             _LOGGER.warning(
-                "Pidpa per-commune page does not list %d; falling back to %d",
-                target,
-                fallback_year,
+                "Pidpa per-commune page does not list %d; falling back to %d", target, target - 1
             )
-            target = fallback_year
+            target -= 1
     if table is None:
         raise ExtractorError(
             f"could not locate Pidpa huishoudelijk {target} table for commune {commune_slug!r}"

@@ -34,7 +34,8 @@ import pytest
 from custom_components.be_water_prices.providers import ExtractorError
 from custom_components.be_water_prices.providers._pdf import extract_pdf_text_layout
 from custom_components.be_water_prices.providers.aquaduin import parse_tariff
-from tests import fixture_bytes
+from custom_components.be_water_prices.providers.base import PageNotFound
+from tests import fixture_bytes, pin_belgian_today
 
 
 @functools.cache
@@ -190,36 +191,42 @@ async def test_transient_error_propagates_not_masked() -> None:
     assert mock.await_count == 1
 
 
-async def test_hard_error_falls_back_to_prior_year() -> None:
+async def test_last_years_card_stands_in_only_while_the_new_page_is_not_up(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from datetime import date
-    from unittest.mock import AsyncMock, patch
+    from unittest.mock import AsyncMock
 
-    from custom_components.be_water_prices.providers import aquaduin
-    from custom_components.be_water_prices.providers.base import belgian_today
+    from custom_components.be_water_prices.providers import _html, aquaduin
 
-    # The fallback fetches last year's URL, so the stand-in has to be last
-    # year's card: it states the year it applies from, and the parser holds
-    # the link's year to it.
-    # Re-dated relative to the fixture's own year, not to the clock: with
-    # the clock at 2027 "last year" is 2026 and the swap became a no-op.
-    prior = belgian_today().year - 1
-    text = _pdf_text().replace(
-        "Overzicht tarieven per 1 januari 2026",
-        f"Overzicht tarieven per 1 januari {prior}",
-    )
-    assert f"per 1 januari {prior}" in text, "the re-dating did not land"
-    with (
-        patch.object(aquaduin, "_discover_pdf_url", new=AsyncMock(return_value="http://x/y.pdf")),
-        patch.object(
-            aquaduin,
-            "fetch_pdf_text_layout",
-            new=AsyncMock(side_effect=[ExtractorError("HTTP 404"), text]),
-        ) as mock,
-    ):
-        tariff = await aquaduin.fetch(session=None)  # type: ignore[arg-type]
-    assert mock.await_count == 2
-    # Prior-year fallback pushes valid_until to March 31 of the target year.
-    assert tariff.valid_until == date(belgian_today().year, 3, 31)
+    pin_belgian_today(monkeypatch, date(2027, 1, 5), aquaduin)
+    page = '<a href="/volumes/x/overzicht-tarieven-2026.pdf?v=1">t</a>'
+    pages = AsyncMock(side_effect=[PageNotFound("HTTP 404"), page])
+    monkeypatch.setattr(_html, "fetch_html", pages)
+    monkeypatch.setattr(aquaduin, "fetch_pdf_text_layout", AsyncMock(return_value=_pdf_text()))
+    tariff = await aquaduin.fetch(None)  # type: ignore[arg-type]
+    assert [call.args[1][-4:] for call in pages.await_args_list] == ["2027", "2026"]
+    assert tariff.valid_from == date(2026, 1, 1)
+    assert tariff.valid_until == date(2027, 3, 31)
+
+
+@pytest.mark.parametrize("card", ["Een heel ander blad", ExtractorError("not a PDF")])
+async def test_a_new_card_that_cannot_be_read_fails(
+    monkeypatch: pytest.MonkeyPatch, card: object
+) -> None:
+    """Last year's in its place hid the broken parser until 31 March."""
+    from datetime import date
+    from unittest.mock import AsyncMock
+
+    from custom_components.be_water_prices.providers import _html, aquaduin
+
+    pin_belgian_today(monkeypatch, date(2027, 1, 5), aquaduin)
+    pages = AsyncMock(return_value='<a href="/volumes/x/overzicht-tarieven-2027.pdf">t</a>')
+    monkeypatch.setattr(_html, "fetch_html", pages)
+    monkeypatch.setattr(aquaduin, "fetch_pdf_text_layout", AsyncMock(side_effect=[card]))
+    with pytest.raises(ExtractorError):
+        await aquaduin.fetch(None)  # type: ignore[arg-type]
+    assert pages.await_count == 1
 
 
 def test_find_pdf_href_accepts_the_cms_dedupe_suffix() -> None:

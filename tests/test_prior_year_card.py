@@ -34,18 +34,21 @@ first day of the year for however long the utility took to publish.
 from __future__ import annotations
 
 import logging
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
 from custom_components.be_water_prices.providers import (
     agso_knokke,
+    base,
     farys,
     pidpa,
 )
 from custom_components.be_water_prices.providers.base import (
+    CardNotPublished,
     WaterTariff,
     carry_prior_year_card,
+    newest_published,
 )
 from tests import fixture_html
 
@@ -74,6 +77,30 @@ def _card(year: int) -> WaterTariff:
 
 def test_a_prior_card_runs_to_the_end_of_march() -> None:
     assert carry_prior_year_card(_card(2026), 2027).valid_until == date(2027, 3, 31)
+
+
+def test_a_card_two_years_old_gets_no_grace() -> None:
+    """No publisher runs a year late: the page has been left behind."""
+    assert carry_prior_year_card(_card(2025), 2027).valid_until == date(2025, 12, 31)
+
+
+@pytest.mark.parametrize(("day", "served"), [(31, 2026), (32, None)])
+async def test_last_years_card_is_served_up_to_31_march(
+    monkeypatch: pytest.MonkeyPatch, day: int, served: int | None
+) -> None:
+    today = date(2027, 3, 1) + timedelta(days=day - 1)
+    monkeypatch.setattr(base, "belgian_today", lambda: today)
+
+    async def read(year: int) -> int:
+        if year == 2027:
+            raise CardNotPublished("not out")
+        return year
+
+    if served is None:
+        with pytest.raises(CardNotPublished):
+            await newest_published("x", read)
+    else:
+        assert await newest_published("x", read) == served
 
 
 def test_the_current_card_is_left_alone() -> None:

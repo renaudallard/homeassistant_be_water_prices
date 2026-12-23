@@ -50,10 +50,8 @@ from custom_components.be_water_prices.diagnostics import async_get_config_entry
 from custom_components.be_water_prices.providers import (
     _pdf,
     aiec,
-    aquaduin,
     farys,
     vivaqua,
-    water_link,
 )
 from custom_components.be_water_prices.providers.base import (
     ExtractorError,
@@ -118,7 +116,6 @@ def test_last_error_ends_where_python_ends_a_line(separator: str) -> None:
 
 
 _MEGABYTE = "x" * 1_000_000
-_OFF_SITE = "https://evil.example/" + _MEGABYTE + ".pdf"
 
 
 def _farys_with_a_long_period() -> None:
@@ -137,24 +134,8 @@ def _farys_with_a_long_period() -> None:
     farys.parse_tariff(json.dumps(commands))
 
 
-async def _off_site_link(*_args: object) -> str:
-    return _OFF_SITE
-
-
 async def _refused(*_args: object) -> Any:
     raise ExtractorError(_MEGABYTE)
-
-
-async def _aquaduin(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(aquaduin, "fetch_and_parse", _off_site_link)
-    with pytest.raises(ExtractorError, match="off-site"):
-        await aquaduin.fetch(None)  # type: ignore[arg-type]
-
-
-async def _water_link(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(water_link, "fetch_and_parse", _off_site_link)
-    with pytest.raises(ExtractorError, match="off-site"):
-        await water_link._fetch_pdf_text(None)  # type: ignore[arg-type]
 
 
 async def _vivaqua(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -183,15 +164,14 @@ async def _aiec_picture(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.parametrize(
     "provider",
-    [_aquaduin, _water_link, _vivaqua, _aiec_page, _aiec_picture],
-    ids=["aquaduin", "water-link", "vivaqua", "aiec page", "aiec picture"],
+    [_vivaqua, _aiec_page, _aiec_picture],
+    ids=["vivaqua", "aiec page", "aiec picture"],
 )
 async def test_a_provider_logs_what_a_page_said_in_a_few_hundred_characters(
     provider: Any, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Aquaduin and Water-link quoted a whole off-site link at INFO, and
-    VIVAQUA and AIEC a whole failure they recover from at WARNING: a
-    megabyte on every fetch, which last_error's cut never reached."""
+    """VIVAQUA and AIEC quoted a whole failure they recover from at WARNING:
+    a megabyte on every fetch, which last_error's cut never reached."""
     caplog.set_level(logging.DEBUG)
     await provider(monkeypatch)
     assert caplog.records

@@ -30,7 +30,13 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from custom_components.be_water_prices.providers import base
+
 if TYPE_CHECKING:
+    from datetime import date
+
+    import pytest
+
     from custom_components.be_water_prices.coordinator import WaterCoordinator
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -52,3 +58,10 @@ def let_the_fetch_interval_pass(coordinator: WaterCoordinator) -> None:
     """Have the coordinator's next refresh fetch, as it does once
     ``MIN_FETCH_INTERVAL``, a quarter of an hour, has passed since the last."""
     coordinator._last_fetch_at = None
+
+
+def pin_belgian_today(monkeypatch: pytest.MonkeyPatch, day: date, *modules: object) -> None:
+    """Have ``providers.base`` and the provider ``modules`` take ``day`` for
+    today's date in Belgium. Each module holds its own name for it."""
+    for module in (base, *modules):
+        monkeypatch.setattr(module, "belgian_today", lambda: day)

@@ -109,13 +109,15 @@ show it or a parser problem, never a commune that levies nothing.
   ```
 
   Both years must agree. Without a readable tab the asked year stands.
-- `_newest_commune_card`: while the new year's endpoint has nothing (it
-  fails, or answers with last year's tab), last year's card is fetched from
-  its own endpoint and stands until 31 March (`carry_prior_year_card`).
-  `tests/test_de_watergroep.py` pins both shapes with the clock at
-  5 January 2027. The step back is logged at info level naming only the
-  kind of failure, since the message can carry the commune id and nothing
-  scrubs that line.
+- `_newest_commune_card` asks for the Belgian clock's year through
+  `newest_published`. While the endpoint has nothing for it, last year's
+  card is fetched from its own endpoint and stands until 31 March
+  (`carry_prior_year_card`). Nothing is a 404 or an answer with no text in
+  it, which is what it gave for 2027 on 23 December 2026: markup and no
+  words. An answer with last year's tab active is last year's card too.
+  `tests/test_de_watergroep.py` pins the three shapes with the clock at
+  5 January 2027. A card that is there and does not parse fails, so the
+  entry keeps the card it holds and the live check reports it.
 
 ### A commune whose page will not show a leg
 
@@ -128,20 +130,18 @@ card, which would stand only until 31 March and then sit there stale.
 up at all before this; for Opglabbeek the default is the figure the bill
 was calculated at.
 
-Only that failure is caught. An omitted row on the current card goes the
-ordinary way through `_newest_commune_card`, last year's card for the same
-commune, and fails when that one does not parse either. For the default
-commune itself an unshowable leg also goes to last year's card, as there
-is no default to swap it for.
+Only that failure is caught. An omitted row on the current card fails, and
+so does an unshowable leg on the default commune itself, as there is no
+default to swap it for.
 
 ## Failures
 
 - `TransientFetchError`: network error, timeout, HTTP 5xx or 429. Never
   answered with last year's card.
-- `ExtractorError`: a 3xx or 4xx answer, an empty body or one without
-  "Basistarief" ("probably an invalid GUID"), no "Basistarief per m³"
-  block, no drinkwater row, a missing leg, an unshowable leg on the
-  default card when last year's will not serve either, a dropdown with no
+- `ExtractorError`: a 3xx or 4xx answer, an empty one when last year's is
+  empty too or after 31 March ("not published, or an invalid GUID"), one
+  without "Basistarief", no "Basistarief per m³" block, no drinkwater row,
+  a missing leg, an unshowable leg on the default card, a dropdown with no
   options.
 
 ## Checks

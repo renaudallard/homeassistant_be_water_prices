@@ -55,8 +55,8 @@ is unavoidable without per-component publication.
 from __future__ import annotations
 
 import asyncio
-import logging
 import re
+from functools import partial
 from urllib.parse import urljoin, urlparse
 
 import aiohttp
@@ -64,18 +64,18 @@ import aiohttp
 from ..const import REGION_FLANDERS
 from ._flanders import build_flanders_tariff
 from ._html import fetch_and_parse, first_href
-from ._pdf import error_text, fetch_pdf_text_layout, first_line, stated_card_year, to_float
+from ._pdf import fetch_pdf_text_layout, stated_card_year, to_float
 from .base import (
+    CardNotPublished,
     ExtractorError,
-    TransientFetchError,
+    PageNotFound,
     WaterExtractor,
     WaterTariff,
     belgian_today,
     carry_prior_year_card,
+    newest_published,
     vat_from_pair,
 )
-
-_LOGGER = logging.getLogger(__name__)
 
 UTILITY_ID = "aquaduin"
 LABEL = "Aquaduin"
@@ -134,8 +134,7 @@ def _find_pdf_href(html: str, year: int) -> str:
 
     Anchored on the stable filename; tolerant of the quote style and of a
     trailing ``?v=`` cache-buster. Raises when the page carries no PDF (the
-    prior-year pages keep the numbers as inline HTML only), which lets the
-    caller fall back a year or surface a real failure.
+    prior-year pages keep the numbers as inline HTML only).
     """
     # A re-uploaded file gets a "_0", "_1", ... suffix from the CMS; a
     # corrected card would arrive that way, so the suffix is accepted.
@@ -156,7 +155,10 @@ async def _discover_pdf_url(session: aiohttp.ClientSession, year: int) -> str:
     wherever it points.
     """
     page_url = SOURCE_URL_FMT.format(year=year)
-    href = await fetch_and_parse(session, page_url, _find_pdf_href, year)
+    try:
+        href = await fetch_and_parse(session, page_url, _find_pdf_href, year)
+    except PageNotFound as err:
+        raise CardNotPublished(f"Aquaduin has no {year} tariff page") from err
     pdf_url = urljoin(page_url, href)
     parsed = urlparse(pdf_url)
     host = (parsed.hostname or "").lower()
@@ -225,8 +227,15 @@ def parse_tariff(text: str, year: int | None = None) -> WaterTariff:
     )
 
 
+async def _card(session: aiohttp.ClientSession, year: int) -> WaterTariff:
+    pdf_url = await _discover_pdf_url(session, year)
+    text = await fetch_pdf_text_layout(session, pdf_url)
+    return await asyncio.to_thread(parse_tariff, text, year=year)
+
+
 async def fetch(session: aiohttp.ClientSession) -> WaterTariff:
-    """This year's card, or last year's until 31 March.
+    """This year's card, or last year's until 31 March while the site has
+    no page for this year.
 
     The fallback reads the PDF link off last year's page, and Aquaduin
     strips that link once a year is over: on 2026-09-07 the 2025 page
@@ -235,27 +244,9 @@ async def fetch(session: aiohttp.ClientSession) -> WaterTariff:
     fails and the coordinator keeps serving the cached card with the
     stale-snapshot Repair up until the new card is published.
     """
-    target = belgian_today().year
-    try:
-        pdf_url = await _discover_pdf_url(session, target)
-        text = await fetch_pdf_text_layout(session, pdf_url)
-        return await asyncio.to_thread(parse_tariff, text, year=target)
-    except ExtractorError as err:
-        if isinstance(err, TransientFetchError):
-            # A transient blip (5xx / 429 / timeout) fetching this year's
-            # page or PDF must propagate so live_check classifies it as
-            # TRANSIENT instead of being masked by serving last year's prices.
-            raise
-        _LOGGER.info(
-            "Aquaduin %d tariff unavailable (%s); trying %d",
-            target,
-            first_line(error_text(err)),
-            target - 1,
-        )
-        pdf_url = await _discover_pdf_url(session, target - 1)
-        text = await fetch_pdf_text_layout(session, pdf_url)
-        prior = await asyncio.to_thread(parse_tariff, text, year=target - 1)
-        return carry_prior_year_card(prior, target)
+    return carry_prior_year_card(
+        await newest_published(LABEL, partial(_card, session)), belgian_today().year
+    )
 
 
 EXTRACTOR = WaterExtractor(

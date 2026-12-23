@@ -38,7 +38,7 @@ from custom_components.be_water_prices.providers.pidpa import (
     parse_commune_tariff,
     parse_tariff,
 )
-from tests import fixture_bytes, fixture_html
+from tests import fixture_bytes, fixture_html, pin_belgian_today
 
 
 @functools.cache
@@ -131,27 +131,26 @@ def test_per_commune_raises_when_year_tab_missing() -> None:
         parse_commune_tariff(html, commune_slug="geel", year=2099)
 
 
-def test_per_commune_falls_back_to_latest_year_on_rollover(
+def test_per_commune_falls_back_to_last_year_on_rollover(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Production path (year not pinned): in the Jan 1 window before Pidpa
-    # publishes the new-year tab, fall back to the latest tab present
-    # rather than going blank, mirroring the PDF path.
+    # publishes the new-year tab, last year's stands in.
     from datetime import date
 
     from custom_components.be_water_prices.providers import pidpa
 
-    class _FakeDate(date):
-        @classmethod
-        def today(cls) -> date:
-            return date(2099, 1, 1)
-
-    monkeypatch.setattr(pidpa, "belgian_today", _FakeDate.today)
     html = fixture_html("pidpa_geel_2026.html")
-    t = parse_commune_tariff(html, commune_slug="geel")  # year=None -> 2099
-    # Fixture tops out at 2026, so the still-in-force 2026 column is served.
+    pin_belgian_today(monkeypatch, date(2027, 1, 1), pidpa)
+    t = parse_commune_tariff(html, commune_slug="geel")
     assert "2026" in t.publication_label
     assert t.valid_from.year == 2026
+    assert t.valid_until == date(2027, 3, 31)
+
+    # The page keeps every tab since 2018. None but last year's stands in.
+    pin_belgian_today(monkeypatch, date(2028, 1, 1), pidpa)
+    with pytest.raises(ExtractorError, match="could not locate"):
+        parse_commune_tariff(html, commune_slug="geel")
 
 
 def test_extractor_advertises_per_commune_support() -> None:

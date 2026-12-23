@@ -68,6 +68,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+from functools import partial
 from urllib.parse import urljoin, urlparse
 
 import aiohttp
@@ -75,15 +76,17 @@ import aiohttp
 from ..const import REGION_FLANDERS
 from ._flanders import build_flanders_tariff, leg_total
 from ._html import fetch_and_parse, first_href
-from ._pdf import error_text, fetch_pdf_text_layout, first_line, stated_card_year, to_float
+from ._pdf import fetch_pdf_text_layout, stated_card_year, to_float
 from .base import (
+    CardNotPublished,
     CommuneOption,
     ExtractorError,
-    TransientFetchError,
+    PageNotFound,
     WaterExtractor,
     WaterTariff,
     belgian_today,
     carry_prior_year_card,
+    newest_published,
     vat_from_pair,
 )
 
@@ -109,6 +112,14 @@ _PDF_HOST = "water-link.be"
 # allowed so that card is found rather than the January template or
 # last year's.
 _PDF_HREF_RE_FMT = r'[^"\'>\s]*{year}(?:%20|[\s_-])?HH(?:_\d+)?\.pdf[^"\'>\s]*'
+
+# A link and its text: a card uploaded under another name is still the one
+# the page calls "Huishoudelijk tarief 2027". The text is a plain run with no
+# tag in it, as on the page.
+_LINK_RE = re.compile(
+    r"""<a\s[^<>]{0,500}?\bhref=["']([^"'<>\s]{1,500})["'][^<>]{0,500}+>([^<]{1,200}+)</a>""",
+    re.IGNORECASE,
+)
 
 # Commune to anchor the rate row on. Antwerpen is the largest customer
 # block; ring communes share the same drinkwater/zuivering numbers but
@@ -242,67 +253,49 @@ def parse_tariff(
     )
 
 
-def _find_pdf_href(html: str, year: int) -> str:
-    """Pull the household tariff PDF link for ``year`` out of the page."""
-    href = first_href(html, re.compile(_PDF_HREF_RE_FMT.format(year=year), re.IGNORECASE))
-    if href is None:
-        raise ExtractorError(f"no {year} household tariff PDF link on the Water-link page")
-    return href
+def _find_pdf_href(html: str, year: int) -> str | None:
+    """The household tariff PDF link for ``year`` on the page, by the file's
+    name, or failing that by what the page calls it. None when it links
+    none, which is the page before the card is out."""
+    named = first_href(html, re.compile(_PDF_HREF_RE_FMT.format(year=year), re.IGNORECASE))
+    if named is not None:
+        return named
+    for anchor in _LINK_RE.finditer(html):
+        if anchor.group(2).split() == ["Huishoudelijk", "tarief", str(year)]:
+            return anchor.group(1)
+    return None
 
 
-async def _pdf_url_for(session: aiohttp.ClientSession, year: int) -> str:
-    """Return the URL of ``year``'s household tariff PDF.
+async def _card_text(session: aiohttp.ClientSession, year: int) -> tuple[str, int, str]:
+    """The text of ``year``'s household tariff PDF, the year and its URL.
 
-    Read off the tariff page so a card uploaded outside January is still
-    found. A page that does not carry the link (the prior-year fallback
-    asks for a year the page no longer lists) falls back to the templated
-    January path, which is where every card has landed so far.
+    The link is read off the tariff page, so a card uploaded outside
+    January is still found. A page that does not carry it (the prior-year
+    fallback asks for a year the page no longer lists) leaves the templated
+    January path, which is where every card has landed so far. Nothing
+    there either is a card that is not out.
     """
-    try:
-        href = await fetch_and_parse(session, TARIFF_PAGE_URL, _find_pdf_href, year)
-    except TransientFetchError:
-        raise
-    except ExtractorError as err:
-        _LOGGER.info(
-            "Water-link %d PDF link not on the tariff page (%s); using the January path",
-            year,
-            first_line(error_text(err)),
-        )
-        return SOURCE_URL_FMT.format(year=year)
+    href = await fetch_and_parse(session, TARIFF_PAGE_URL, _find_pdf_href, year)
+    if href is None:
+        url = SOURCE_URL_FMT.format(year=year)
+        _LOGGER.info("Water-link's page links no %d card; trying %s", year, url)
+        try:
+            return await fetch_pdf_text_layout(session, url), year, url
+        except PageNotFound as err:
+            raise CardNotPublished(f"Water-link has no {year} household tariff") from err
     url = urljoin(TARIFF_PAGE_URL, href)
     host = (urlparse(url).hostname or "").lower()
     if urlparse(url).scheme != "https" or (
         host != _PDF_HOST and not host.endswith(f".{_PDF_HOST}")
     ):
         raise ExtractorError(f"Water-link tariff PDF link points off-site: {url}")
-    return url
+    return await fetch_pdf_text_layout(session, url), year, url
 
 
 async def _fetch_pdf_text(session: aiohttp.ClientSession) -> tuple[str, int, str]:
-    """Fetch this year's PDF, falling back to last year.
-
-    Returns ``(text, year, url)``; the URL is the one actually read, which
-    is not the templated path whenever the card was uploaded outside
-    January.
-    """
-    target = belgian_today().year
-    try:
-        url = await _pdf_url_for(session, target)
-        return await fetch_pdf_text_layout(session, url), target, url
-    except ExtractorError as err:
-        if isinstance(err, TransientFetchError):
-            # A transient blip (5xx / 429 / timeout) on this year's URL must
-            # propagate so live_check classifies it as TRANSIENT instead of
-            # being masked by silently serving last year's prices.
-            raise
-        _LOGGER.info(
-            "Water-link %d PDF unavailable (%s); trying %d",
-            target,
-            first_line(error_text(err)),
-            target - 1,
-        )
-        url = await _pdf_url_for(session, target - 1)
-        return await fetch_pdf_text_layout(session, url), target - 1, url
+    """This year's PDF, or last year's until 31 March while this year's is
+    not out. Returns ``(text, year, url)`` of the one actually read."""
+    return await newest_published(LABEL, partial(_card_text, session))
 
 
 async def fetch(session: aiohttp.ClientSession) -> WaterTariff:

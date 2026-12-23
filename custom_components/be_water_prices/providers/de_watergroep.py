@@ -63,13 +63,16 @@ from ._flanders import build_flanders_tariff
 from ._html import dropdown_options, fetch_html
 from ._pdf import USER_AGENT, _http_error, _read_text_capped, error_text, memoised_text, to_float
 from .base import (
+    CardNotPublished,
     CommuneOption,
     ExtractorError,
+    PageNotFound,
     TransientFetchError,
     WaterExtractor,
     WaterTariff,
     belgian_today,
     carry_prior_year_card,
+    newest_published,
     vat_from_pair,
 )
 
@@ -302,6 +305,9 @@ async def fetch(session: aiohttp.ClientSession) -> WaterTariff:
     return await _newest_commune_card(session, _DEFAULT_COMMUNE_GUID, _DEFAULT_COMMUNE_LABEL)
 
 
+# A tag, to tell an answer that is markup alone from one that says something.
+_TAG_RE = re.compile(r"<[^<>]*+>")
+
 # The year switcher in the answer marks the tab it served, whichever year
 # the URL asked for.
 _SERVED_YEAR_RE = re.compile(
@@ -324,17 +330,17 @@ def _served_year(text: str, asked: int) -> int:
 
 
 async def _fetch_commune_ajax(
-    session: aiohttp.ClientSession, commune: str, year: int | None = None
+    session: aiohttp.ClientSession, commune: str, year: int
 ) -> tuple[str, int]:
     """GET the UpdateDetailTariefJaar AJAX response for ``commune``.
 
     Returns the response body and the year it carries: the one its
-    active tab names, or failing that the one the URL asked for. Raised
-    errors are :class:`ExtractorError`; the caller decides what to
-    label the parsed tariff with.
+    active tab names, or failing that the one the URL asked for. Raises
+    :class:`CardNotPublished` for a year the endpoint has nothing for: a
+    404, or an answer with no text in it, which is what it gave for 2027 in
+    December 2026.
     """
-    target = year or belgian_today().year
-    url = COMMUNE_DETAIL_URL_FMT.format(year=target)
+    url = COMMUNE_DETAIL_URL_FMT.format(year=year)
 
     async def read() -> str:
         try:
@@ -367,55 +373,31 @@ async def _fetch_commune_ajax(
             session.cookie_jar.clear(lambda cookie: cookie.key == "dwg_l")
 
     # The commune is not in the URL, so the memo key carries it.
-    text = await memoised_text(f"{url}#dwg_l={commune}", read)
-    if not text.strip() or "Basistarief" not in text:
-        raise ExtractorError(
-            f"De Watergroep returned an empty body for commune {commune!r} "
-            "(probably an invalid GUID)"
-        )
-    return text, _served_year(text, target)
-
-
-async def _commune_card(
-    session: aiohttp.ClientSession, commune: str, label: str, target: int, year: int | None = None
-) -> WaterTariff:
-    text, served = await _fetch_commune_ajax(session, commune, year)
-    tariff = await asyncio.to_thread(parse_commune_tariff, text, year=served, commune_label=label)
-    return carry_prior_year_card(tariff, target)
+    try:
+        text = await memoised_text(f"{url}#dwg_l={commune}", read)
+    except PageNotFound as err:
+        raise CardNotPublished(f"De Watergroep has no {year} tariff page") from err
+    if "Basistarief" not in text:
+        if not _TAG_RE.sub("", text).strip():
+            raise CardNotPublished(
+                f"De Watergroep has nothing for {year} and commune {commune!r} "
+                "(not published, or an invalid GUID)"
+            )
+        raise ExtractorError(f"De Watergroep's {year} answer for {commune!r} holds no tariff")
+    return text, _served_year(text, year)
 
 
 async def _newest_commune_card(
     session: aiohttp.ClientSession, commune: str, label: str
 ) -> WaterTariff:
-    """This year's card for ``commune``, or last year's until 31 March.
+    """This year's card for ``commune``, or last year's until 31 March while
+    the endpoint has none for this year."""
 
-    In January the endpoint for the new year can fail outright until the
-    card is published; last year's endpoint still answers, and its card
-    stands in like every other utility's prior-year fallback.
-    """
-    target = belgian_today().year
-    try:
-        return await _commune_card(session, commune, label, target)
-    except TransientFetchError:
-        raise
-    except ExtractorError as err:
-        # A commune's current card that will not show a leg goes to
-        # fetch_for_commune, which serves the current default card. Its own
-        # last year's card would stand only until 31 March and then sit
-        # there stale, a retry fetching the same thing. The default commune
-        # has nothing else to fall back to, so it keeps last year's card.
-        if isinstance(err, UnshowableLeg) and commune != _DEFAULT_COMMUNE_GUID:
-            raise
-        # The kind of failure only: the message can name the commune, and
-        # nothing scrubs this line the way the coordinator scrubs what it
-        # logs.
-        _LOGGER.info(
-            "De Watergroep %d card unavailable (%s); trying %d",
-            target,
-            type(err).__name__,
-            target - 1,
-        )
-        return await _commune_card(session, commune, label, target, year=target - 1)
+    async def card(year: int) -> WaterTariff:
+        text, served = await _fetch_commune_ajax(session, commune, year)
+        return await asyncio.to_thread(parse_commune_tariff, text, year=served, commune_label=label)
+
+    return carry_prior_year_card(await newest_published(LABEL, card), belgian_today().year)
 
 
 async def fetch_for_commune(session: aiohttp.ClientSession, commune: str) -> WaterTariff:

@@ -45,6 +45,7 @@ Utilities that publish VAT-incl numbers (VIVAQUA does) divide by
 from __future__ import annotations
 
 import dataclasses
+import logging
 import math
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
@@ -56,6 +57,8 @@ from ..const import DEFAULT_VAT_RATE
 
 if TYPE_CHECKING:
     import aiohttp
+
+_LOGGER = logging.getLogger(__name__)
 
 # Resolved once, at import: the registry is built off the event loop, and
 # the lookup reads the zone file.
@@ -187,6 +190,18 @@ class TransientFetchError(ExtractorError):
     """
 
 
+class PageNotFound(ExtractorError):
+    """The server says there is no such page or file (HTTP 404 or 410)."""
+
+
+class CardNotPublished(ExtractorError):
+    """The operator has put up no card for the year asked for.
+
+    Told apart from a card that is there and cannot be read: only the first
+    is what last year's card stands in for, see :func:`newest_published`.
+    """
+
+
 # The most a VAT rate a card gives can be. Belgium's standard rate is 21 %;
 # anything above is a misread, and a rate of zero is not a rate.
 _MAX_VAT_RATE = 0.25
@@ -271,11 +286,37 @@ def carry_prior_year_card(tariff: WaterTariff, target_year: int) -> WaterTariff:
     prior card in that window rather than going blank. Served with its
     own 31 December it counted as stale from the first day of the year,
     so the Repair card stood for however long the utility took. The
-    grace period ends on 31 March, after which staleness is real.
+    grace period ends on 31 March, after which staleness is real. An
+    older card gets none: that is no publisher running late.
     """
-    if tariff.valid_from.year >= target_year:
+    if tariff.valid_from.year != target_year - 1:
         return tariff
-    return dataclasses.replace(tariff, valid_until=date(target_year, 3, 31))
+    return dataclasses.replace(tariff, valid_until=_grace_end(target_year))
+
+
+def _grace_end(year: int) -> date:
+    return date(year, 3, 31)
+
+
+async def newest_published[T](label: str, read: Callable[[int], Awaitable[T]]) -> T:
+    """What ``read`` makes of this year's card, or of last year's until 31
+    March while this year's is not out.
+
+    ``read`` raises :class:`CardNotPublished` for a year with no card. Any
+    other failure is raised as it is: a card that is up and does not parse
+    is a parser to fix, and last year's in its place kept every sensor, the
+    Repair and the live check quiet about it for three months. The entry
+    keeps the card it holds either way. After 31 March last year's card is
+    no answer to anything.
+    """
+    today = belgian_today()
+    try:
+        return await read(today.year)
+    except CardNotPublished:
+        if today > _grace_end(today.year):
+            raise
+        _LOGGER.info("%s has no %d card yet; trying %d", label, today.year, today.year - 1)
+    return await read(today.year - 1)
 
 
 def in_force_on(tariff: WaterTariff, day: date) -> bool:

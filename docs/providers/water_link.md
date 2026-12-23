@@ -109,12 +109,14 @@ afvoer, zuivering, total ex-VAT and total with VAT.
 
 ### Last year's card
 
-`_fetch_pdf_text` asks for the Belgian clock's year. A non-transient
-`ExtractorError` on this year's card (the PDF missing, a link off-site, an
-answer that is not a PDF) sends it to last year's link, read the same way
-and served until 31 March (`carry_prior_year_card`). The parse runs after
-that choice, so a card that downloads but will not parse, or states
-another year than its link, fails rather than falling back.
+`_fetch_pdf_text` asks for the Belgian clock's year through
+`newest_published`. When the page links no card for that year and there is
+nothing at the January path either (HTTP 404), the card is not out, and
+until 31 March last year's is read the same way and served
+(`carry_prior_year_card`). A card that is there and cannot be read, a link
+that leads nowhere or off-site, and a card stating another year than its
+link all fail: the entry keeps the card it holds and the live check
+reports it.
 
 ## Failures
 
@@ -124,7 +126,7 @@ another year than its link, fails rather than falling back.
 - `ExtractorError`: a commune with no basis or comfort row, legs that do
   not make the total, a comfort rate that is not twice the basis, a card
   stating another year, no BASISTARIEF block or no commune rows (for the
-  commune list), last year's card unreadable too.
+  commune list), no card out after 31 March.
 
 ## Checks
 

@@ -33,7 +33,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from custom_components.be_water_prices.providers import ExtractorError
-from tests import fixture_html
+from tests import fixture_html, pin_belgian_today
 
 
 class _FakeResp:
@@ -85,7 +85,7 @@ async def test_fetch_commune_ajax_maps_5xx_to_transient() -> None:
 
     with pytest.raises(TransientFetchError):
         await de_watergroep._fetch_commune_ajax(  # type: ignore[arg-type]
-            _FakeGetSession(status=503), "{guid}"
+            _FakeGetSession(status=503), "{guid}", 2026
         )
 
 
@@ -99,7 +99,7 @@ async def test_fetch_commune_ajax_maps_network_errors_to_transient_with_a_messag
     for exc in (TimeoutError(), aiohttp.ClientConnectionError()):
         with pytest.raises(TransientFetchError, match=f"endpoint: {type(exc).__name__}"):
             await de_watergroep._fetch_commune_ajax(  # type: ignore[arg-type]
-                _FakeGetSession(exc=exc), "{guid}"
+                _FakeGetSession(exc=exc), "{guid}", 2026
             )
 
 
@@ -109,7 +109,7 @@ async def test_fetch_commune_ajax_3xx_is_a_moved_endpoint() -> None:
 
     with pytest.raises(ExtractorError, match="HTTP 302") as exc:
         await de_watergroep._fetch_commune_ajax(  # type: ignore[arg-type]
-            _FakeGetSession(status=302), "{guid}"
+            _FakeGetSession(status=302), "{guid}", 2026
         )
     assert not isinstance(exc.value, TransientFetchError)
 
@@ -163,9 +163,13 @@ def test_the_served_year_is_read_off_the_active_tab() -> None:
     assert _served_year("<p>Basistarief</p>", 2027) == 2027
 
 
-@pytest.mark.parametrize("clamped", [True, False])
+# What the endpoint answered for 2027 on 23 December 2026: no text at all.
+_NOTHING_YET = '\n<div class="collapse" data-component="Dwg.PartialUpdate"></div>\n'
+
+
+@pytest.mark.parametrize("answer", ["clamped", "404", "empty"])
 async def test_in_january_last_years_commune_card_stands_until_31_march(
-    monkeypatch: pytest.MonkeyPatch, clamped: bool
+    monkeypatch: pytest.MonkeyPatch, answer: str
 ) -> None:
     """Asked for a year it has not published, the endpoint either answers with
     the newest card it has or fails; both used to end as this year's card or
@@ -174,16 +178,15 @@ async def test_in_january_last_years_commune_card_stands_until_31_march(
 
     from custom_components.be_water_prices.providers import _html, de_watergroep
 
-    class _FakeDate(date):
-        @classmethod
-        def today(cls) -> date:
-            return date(2027, 1, 5)
-
-    monkeypatch.setattr(de_watergroep, "belgian_today", _FakeDate.today)
+    pin_belgian_today(monkeypatch, date(2027, 1, 5), de_watergroep)
     monkeypatch.setattr(_html, "fetch_html", AsyncMock(side_effect=AssertionError("news ladder")))
     card = fixture_html("dewatergroep_halle_2026.html")
     answers = {
-        2027: _FakeBodyResp(card) if clamped else _FakeBodyResp(status=404),
+        2027: {
+            "clamped": _FakeBodyResp(card),
+            "404": _FakeBodyResp(status=404),
+            "empty": _FakeBodyResp(_NOTHING_YET),
+        }[answer],
         2026: _FakeBodyResp(card),
     }
     for fetch in (
@@ -196,7 +199,31 @@ async def test_in_january_last_years_commune_card_stands_until_31_march(
         assert tariff.valid_until == date(2027, 3, 31)
         assert "tarieven 2026" in tariff.publication_label
         assert tariff.sanering_gemeentelijk_eur_per_m3 > 0
-        assert session.asked == ([2027] if clamped else [2027, 2026])
+        assert session.asked == ([2027] if answer == "clamped" else [2027, 2026])
+
+
+async def test_a_new_commune_card_that_cannot_be_read_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Last year's in its place hid the broken parser until 31 March, and an
+    answer with nothing in it is no reason to go back to last year's in June."""
+    from datetime import date
+
+    from custom_components.be_water_prices.providers import de_watergroep
+
+    pin_belgian_today(monkeypatch, date(2027, 1, 5), de_watergroep)
+    card = fixture_html("dewatergroep_halle_2026.html")
+    for body in (card.replace("Waterverbruik drinkwater", "Drinkwater"), "<p>Onderhoud</p>"):
+        session = _YearSession({2027: _FakeBodyResp(body), 2026: _FakeBodyResp(card)})
+        with pytest.raises(ExtractorError):
+            await de_watergroep.fetch(session)  # type: ignore[arg-type]
+        assert session.asked == [2027]
+
+    pin_belgian_today(monkeypatch, date(2027, 6, 1), de_watergroep)
+    session = _YearSession({2027: _FakeBodyResp(_NOTHING_YET), 2026: _FakeBodyResp(card)})
+    with pytest.raises(ExtractorError):
+        await de_watergroep.fetch(session)  # type: ignore[arg-type]
+    assert session.asked == [2027]
 
 
 def test_an_unshowable_leg_is_refused_rather_than_billed_as_free() -> None:
@@ -341,7 +368,7 @@ async def test_a_commune_that_cannot_show_a_leg_is_served_the_default_card(
     from custom_components.be_water_prices.providers import de_watergroep as dwg
     from custom_components.be_water_prices.providers._pdf import memoise_text_fetches
 
-    monkeypatch.setattr(dwg, "belgian_today", lambda: date(2026, 6, 1))
+    pin_belgian_today(monkeypatch, date(2026, 6, 1), dwg)
     halle = fixture_html("dewatergroep_halle_2026.html")
     commune = "{SOME-OTHER-GUID}"
     url = dwg.COMMUNE_DETAIL_URL_FMT.format
@@ -360,21 +387,19 @@ async def test_a_commune_that_cannot_show_a_leg_is_served_the_default_card(
 
 
 @pytest.mark.asyncio
-async def test_the_default_card_still_falls_back_to_last_year(
+async def test_the_default_card_that_cannot_show_a_leg_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The default commune has no default of its own to be swapped for.
-
-    When its current card will not show a leg, last year's card stands in
-    until 31 March, as it does for every utility, rather than leaving the
-    entries without a commune with nothing.
+    """The default commune has no default of its own to be swapped for, and
+    its card is out, so last year's does not stand in for it either: the
+    entry keeps the card it holds.
     """
     from datetime import date
 
     from custom_components.be_water_prices.providers import de_watergroep as dwg
     from custom_components.be_water_prices.providers._pdf import memoise_text_fetches
 
-    monkeypatch.setattr(dwg, "belgian_today", lambda: date(2026, 2, 1))
+    pin_belgian_today(monkeypatch, date(2026, 2, 1), dwg)
     url = dwg.COMMUNE_DETAIL_URL_FMT.format
     store = {
         f"{url(year=2026)}#dwg_l={dwg._DEFAULT_COMMUNE_GUID}": fixture_html(
@@ -382,18 +407,15 @@ async def test_the_default_card_still_falls_back_to_last_year(
         ),
         f"{url(year=2025)}#dwg_l={dwg._DEFAULT_COMMUNE_GUID}": _halle_2025(),
     }
-    with memoise_text_fetches(store):
-        tariff = await dwg.fetch(None)  # type: ignore[arg-type]
-
-    assert tariff.publication_label == f"De Watergroep tarieven 2025 ({dwg._DEFAULT_COMMUNE_LABEL})"
-    assert tariff.valid_until == date(2026, 3, 31)
+    with memoise_text_fetches(store), pytest.raises(dwg.UnshowableLeg):
+        await dwg.fetch(None)  # type: ignore[arg-type]
 
 
 @pytest.mark.asyncio
 async def test_the_fall_back_to_last_year_logs_no_commune(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """The failure names the commune, and the INFO line quoted it as it was;
+    """The failure names the commune, and the INFO line quoted it once;
     users turn INFO on when they file an issue."""
     import logging
     from datetime import date
@@ -401,15 +423,15 @@ async def test_the_fall_back_to_last_year_logs_no_commune(
     from custom_components.be_water_prices.providers import de_watergroep as dwg
     from custom_components.be_water_prices.providers._pdf import memoise_text_fetches
 
-    monkeypatch.setattr(dwg, "belgian_today", lambda: date(2026, 2, 1))
+    pin_belgian_today(monkeypatch, date(2026, 2, 1), dwg)
     guid = "{0D1E8F6A-1234-4ABC-9DEF-00112233AABB}"
     url = dwg.COMMUNE_DETAIL_URL_FMT.format
     store = {f"{url(year=2026)}#dwg_l={guid}": "", f"{url(year=2025)}#dwg_l={guid}": _halle_2025()}
-    caplog.set_level(logging.INFO, logger=dwg.__name__)
+    caplog.set_level(logging.INFO)
     with memoise_text_fetches(store):
         await dwg.fetch_for_commune(None, guid)  # type: ignore[arg-type]
 
-    assert "2026 card unavailable (ExtractorError); trying 2025" in caplog.text
+    assert "De Watergroep has no 2026 card yet; trying 2025" in caplog.text
     assert guid not in caplog.text
 
 

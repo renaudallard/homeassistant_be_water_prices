@@ -55,7 +55,7 @@ from yarl import URL
 
 from ..const import FETCH_BUDGET_S, INTEGRATION_VERSION
 from . import _pdf_guard
-from .base import ExtractorError, TransientFetchError
+from .base import ExtractorError, PageNotFound, TransientFetchError
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -98,6 +98,8 @@ def _http_error(url: str, status: int) -> ExtractorError:
     message = f"HTTP {status} fetching {url}"
     if status >= 500 or status == 429:
         return TransientFetchError(message)
+    if status in (404, 410):
+        return PageNotFound(message)
     return ExtractorError(message)
 
 

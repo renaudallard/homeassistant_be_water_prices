@@ -93,10 +93,10 @@ Two paths; only the first one serves a card:
   a rate of zero or less, a rate outside 0.5 to 20 EUR/m³, and a negative
   sanering.
 - Year: the Belgian clock's year. When the page has no tab for it (the
-  1 January window before Pidpa publishes the new tab), the newest
-  household tab up to that year is used, logged as a warning, and the
-  card stands until 31 March (`carry_prior_year_card`). A tab dated past
-  the year asked for is never a fallback. An explicitly asked year that is
+  1 January window before Pidpa publishes the new tab), last year's
+  household tab is used, logged as a warning, and the card stands until
+  31 March (`carry_prior_year_card`). No other tab stands in: the page
+  keeps every year since 2018. An explicitly asked year that is
   missing raises.
 - Label: "Pidpa per-commune tarieven `<year>` (`<commune>`)"; `source_url`
   is the commune page.

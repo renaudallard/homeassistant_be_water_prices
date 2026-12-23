@@ -74,11 +74,13 @@ Comforttarief > Basisverbruik (pro rata verrekend) 11,9816 euro/m³ 12
 
 ### Last year's card
 
-`fetch` asks for the Belgian clock's year. Any `ExtractorError` that is not
-transient (no PDF link on the page, an off-site link, a 404, an answer that
-is not a PDF, a card that will not parse or states another year) sends it
-to last year's page and PDF, parsed for last year and served until 31 March
-(`carry_prior_year_card`).
+`fetch` asks for the Belgian clock's year through `newest_published`. When
+the site has no page for that year (HTTP 404) the card is not out, and
+until 31 March last year's page and PDF are read for last year and served
+(`carry_prior_year_card`). A page that is up and cannot be read (no PDF
+link on it, an off-site link, an answer that is not a PDF, a card that will
+not parse or states another year) fails: the entry keeps the card it holds
+and the live check reports it.
 
 This only helps while last year's page still links its card, and Aquaduin
 strips that link once a year is over: on 2026-09-07 the 2025 page carried
@@ -91,7 +93,8 @@ published.
 
 - `TransientFetchError` (network error, timeout, HTTP 5xx or 429) on this
   year's page or PDF is raised as it is, not masked by last year's card.
-- `ExtractorError` when last year's card cannot be read either.
+- `ExtractorError` when the page is up and its card cannot be read, or when
+  last year's page no longer links its card.
 - PDF reading is bounded: a response over 16 MiB, streams inflating past
   64 MiB, or a parse past `PDF_READER_TIMEOUT_S` raise `ExtractorError`
   (`providers/_pdf.py`).

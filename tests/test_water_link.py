@@ -33,8 +33,9 @@ import pytest
 
 from custom_components.be_water_prices.providers import ExtractorError
 from custom_components.be_water_prices.providers._pdf import extract_pdf_text_layout
+from custom_components.be_water_prices.providers.base import CardNotPublished, PageNotFound
 from custom_components.be_water_prices.providers.water_link import EXTRACTOR, parse_tariff
-from tests import fixture_bytes
+from tests import fixture_bytes, pin_belgian_today
 
 
 @functools.cache
@@ -127,9 +128,8 @@ def test_find_pdf_href_ignores_the_year_in_the_upload_directory() -> None:
     from custom_components.be_water_prices.providers.water_link import _find_pdf_href
 
     page = '<a href="https://water-link.be/sites/default/files/2026-12/2027%20HH.pdf">2027</a>'
-    with pytest.raises(ExtractorError):
-        _find_pdf_href(page, 2026)
-    assert _find_pdf_href(page, 2027).endswith("2027%20HH.pdf")
+    assert _find_pdf_href(page, 2026) is None
+    assert _find_pdf_href(page, 2027) == page.split('"')[1]
 
 
 @pytest.mark.timeout(5)
@@ -150,51 +150,82 @@ def test_find_pdf_href_reads_a_name_with_a_space_before_hh() -> None:
     assert _find_pdf_href('<a href="/files/2026 HH.pdf">x</a>', 2026) == "/files/2026 HH.pdf"
 
 
-def test_find_pdf_href_raises_when_year_absent() -> None:
+def test_find_pdf_href_finds_nothing_for_a_year_the_page_does_not_link() -> None:
     from custom_components.be_water_prices.providers.water_link import _find_pdf_href
 
-    with pytest.raises(ExtractorError):
-        _find_pdf_href(_tariff_page(2026), 2027)
+    assert _find_pdf_href(_tariff_page(2026), 2027) is None
 
 
-async def test_pdf_url_is_discovered_from_the_page() -> None:
+def test_find_pdf_href_goes_by_the_link_text_when_the_file_is_renamed() -> None:
+    from custom_components.be_water_prices.providers.water_link import _find_pdf_href
+
+    page = (
+        '<a href="/files/nhh27.pdf" target="_blank">Niet-huishoudelijk tarief 2027</a>'
+        '<a class="x" href="/files/tarief27.pdf" target="_blank"> Huishoudelijk  tarief 2027 </a>'
+    )
+    assert _find_pdf_href(page, 2027) == "/files/tarief27.pdf"
+    assert _find_pdf_href(page, 2026) is None
+
+
+@pytest.mark.timeout(10)
+@pytest.mark.parametrize(
+    "piece", ["<a ", "<a href=", "<a href='x' ", ' href="x"', "<a href='x'>", " "]
+)
+def test_the_link_text_scan_stays_linear(piece: str) -> None:
+    from custom_components.be_water_prices.providers.water_link import _find_pdf_href
+
+    assert _find_pdf_href("<a " + piece * (400_000 // len(piece)), 2027) is None
+
+
+async def _card_url(
+    monkeypatch: pytest.MonkeyPatch, page: str, year: int, answer: object = "text"
+) -> str:
+    """The URL the card of ``year`` is read at, ``answer`` being what is there."""
+    from unittest.mock import AsyncMock
+
+    from custom_components.be_water_prices.providers import _html, water_link
+
+    monkeypatch.setattr(_html, "fetch_html", AsyncMock(return_value=page))
+    pdf = AsyncMock(side_effect=[answer])
+    monkeypatch.setattr(water_link, "fetch_pdf_text_layout", pdf)
+    _text, of_year, url = await water_link._card_text(None, year)  # type: ignore[arg-type]
+    assert of_year == year
+    assert pdf.await_args.args[1] == url
+    return url
+
+
+async def test_pdf_url_is_discovered_from_the_page(monkeypatch: pytest.MonkeyPatch) -> None:
     """A card uploaded outside January must still be found.
 
     The upload directory carries the publication month, so the templated
     "-01" path 404s whenever a card lands in another month.
     """
-    from unittest.mock import AsyncMock, patch
-
-    from custom_components.be_water_prices.providers import _html, water_link
-
     page = _tariff_page(2026).replace("2026-01", "2026-02")
-    with patch.object(_html, "fetch_html", new=AsyncMock(return_value=page)):
-        url = await water_link._pdf_url_for(None, 2026)  # type: ignore[arg-type]
+    url = await _card_url(monkeypatch, page, 2026)
     assert url == "https://water-link.be/sites/default/files/2026-02/2026%20HH.pdf"
 
 
-async def test_pdf_url_falls_back_to_the_january_path() -> None:
-    """A page without the link keeps the behaviour that works today."""
-    from unittest.mock import AsyncMock, patch
+async def test_pdf_url_falls_back_to_the_january_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    from custom_components.be_water_prices.providers import water_link
 
-    from custom_components.be_water_prices.providers import _html, water_link
-
-    with patch.object(_html, "fetch_html", new=AsyncMock(return_value="<p>geen pdf</p>")):
-        url = await water_link._pdf_url_for(None, 2025)  # type: ignore[arg-type]
+    url = await _card_url(monkeypatch, "<p>geen pdf</p>", 2025)
     assert url == water_link.SOURCE_URL_FMT.format(year=2025)
 
 
-async def test_pdf_url_rejects_an_off_site_link() -> None:
-    from unittest.mock import AsyncMock, patch
-
-    from custom_components.be_water_prices.providers import _html, water_link
-
+async def test_pdf_url_rejects_an_off_site_link(monkeypatch: pytest.MonkeyPatch) -> None:
     page = '<a href="https://evil.test/2026%20HH.pdf">huishoudelijk</a>'
-    with (
-        patch.object(_html, "fetch_html", new=AsyncMock(return_value=page)),
-        pytest.raises(ExtractorError, match="off-site"),
-    ):
-        await water_link._pdf_url_for(None, 2026)  # type: ignore[arg-type]
+    with pytest.raises(ExtractorError, match="off-site"):
+        await _card_url(monkeypatch, page, 2026)
+
+
+async def test_a_card_neither_linked_nor_at_the_january_path_is_not_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with pytest.raises(CardNotPublished):
+        await _card_url(monkeypatch, _tariff_page(2026), 2027, PageNotFound("HTTP 404"))
+    # A link that leads nowhere is a broken page, not a card still to come.
+    with pytest.raises(PageNotFound):
+        await _card_url(monkeypatch, _tariff_page(2027), 2027, PageNotFound("HTTP 404"))
 
 
 async def test_transient_error_propagates_not_masked() -> None:
@@ -233,26 +264,31 @@ async def test_transient_error_on_the_tariff_page_propagates() -> None:
         await water_link._fetch_pdf_text(session=None)  # type: ignore[arg-type]
 
 
-async def test_hard_error_falls_back_to_prior_year() -> None:
-    from unittest.mock import AsyncMock, patch
+async def test_last_years_card_stands_in_only_while_the_new_one_is_not_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from datetime import date
+    from unittest.mock import AsyncMock
 
     from custom_components.be_water_prices.providers import _html, water_link
 
-    text = _pdf_text()
-    with (
-        patch.object(_html, "fetch_html", new=AsyncMock(return_value=_tariff_page(2026))),
-        patch.object(
-            water_link,
-            "fetch_pdf_text_layout",
-            new=AsyncMock(side_effect=[ExtractorError("HTTP 404"), text]),
-        ) as mock,
-    ):
-        _out, year, _url = await water_link._fetch_pdf_text(session=None)  # type: ignore[arg-type]
-    assert mock.await_count == 2
-    assert year == water_link.belgian_today().year - 1
+    pin_belgian_today(monkeypatch, date(2027, 1, 5), water_link)
+    page = AsyncMock(return_value=_tariff_page(2026))
+    monkeypatch.setattr(_html, "fetch_html", page)
+    pdf = AsyncMock(side_effect=[PageNotFound("HTTP 404"), _pdf_text()])
+    monkeypatch.setattr(water_link, "fetch_pdf_text_layout", pdf)
+    tariff = await water_link.fetch(None)  # type: ignore[arg-type]
+    assert tariff.valid_from == date(2026, 1, 1)
+    assert tariff.valid_until == date(2027, 3, 31)
+
+    # Up, and not the card we know: last year's hid that until 31 March.
+    page.return_value = _tariff_page(2027)
+    pdf.side_effect = ["Een heel ander blad"]
+    with pytest.raises(ExtractorError):
+        await water_link.fetch(None)  # type: ignore[arg-type]
 
 
-async def test_tariff_cites_the_pdf_it_actually_read() -> None:
+async def test_tariff_cites_the_pdf_it_actually_read(monkeypatch: pytest.MonkeyPatch) -> None:
     """The source_url attribute must point at the card that was parsed.
 
     The link is discovered rather than templated, so a card uploaded
@@ -266,14 +302,9 @@ async def test_tariff_cites_the_pdf_it_actually_read() -> None:
 
     # The page links the 2026 card only, so the fetch has to ask for 2026
     # whatever year the test runs in.
-    class _FakeDate(date):
-        @classmethod
-        def today(cls) -> date:
-            return date(2026, 9, 6)
-
+    pin_belgian_today(monkeypatch, date(2026, 9, 6), water_link)
     page = _tariff_page(2026).replace("2026-01", "2026-02")
     with (
-        patch.object(water_link, "belgian_today", _FakeDate.today),
         patch.object(_html, "fetch_html", new=AsyncMock(return_value=page)),
         patch.object(water_link, "fetch_pdf_text_layout", new=AsyncMock(return_value=_pdf_text())),
     ):
@@ -321,8 +352,8 @@ def test_find_pdf_href_accepts_the_cms_dedupe_suffix() -> None:
     href = "/sites/default/files/2026-02/2026%20HH_0.pdf"
     assert _find_pdf_href(f'<a href="{href}">x</a>', 2026) == href
     # The non-household card carries the same suffix and stays excluded.
-    with pytest.raises(ExtractorError):
-        _find_pdf_href('<a href="/sites/default/files/2026-01/2026%20NHH_0.pdf">x</a>', 2026)
+    other = '<a href="/sites/default/files/2026-01/2026%20NHH_0.pdf">x</a>'
+    assert _find_pdf_href(other, 2026) is None
 
 
 def test_a_card_dated_for_another_year_is_refused() -> None:
