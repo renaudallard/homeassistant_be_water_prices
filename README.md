@@ -128,7 +128,9 @@ dominant operator for that area:
 | 2099, 2100, 2140, 2150, 2170, 2180, 2600, 2610, 2660 | the city of Antwerp's other districts (Deurne, Borgerhout, Borsbeek, Merksem, Ekeren, Berchem, Wilrijk, Hoboken) | Water-link |
 | 2540, 2640, 2650 | Hove, Mortsel, Edegem: ring communes with a billing row of their own on Water-link's card | Water-link |
 | 2100-2999 (rest) | rest of Antwerp province | Pidpa *(Water-link is also active in Ranst 2520, Hemiksem 2620 and Schoten 2900 but bills none of them, and Pidpa lists all three, so those stay Pidpa)* |
-| 1300-1499, 4000-7999 | Brabant Wallon + Wallonia | per-postcode table from the **Géoportail Wallonie ZDE** (541 postcodes mapped to SWDE / CILE / inBW / INASEP / AIEC / AIEM / CIESAC / IDEN / IEG / Saint-Léger; postcodes served by régies communales we don't ship return *unresolved* and drop into the manual picker rather than mis-defaulting to SWDE) |
+| 1300-1499, 4000-7999 | Brabant Wallon + Wallonia | per-postcode table from the **Géoportail Wallonie ZDE** (541 postcodes mapped to SWDE / CILE / inBW / INASEP / AIEC / AIEM / CIESAC / IDEN / IEG / Saint-Léger), corrected where the region's address register shows another operator serves the postcode (Trooz 4870 is CILE, Hastière 5540 INASEP, Ghlin 7011 SWDE; postcodes served by régies communales we don't ship return *unresolved* and drop into the manual picker rather than mis-defaulting to SWDE) |
+| 1440, 4557, 4590, 5070, 5360, 5370, 5542, 5560, 5570, 5590, 5630, 5650, 5660, 5670, 6210 | Walloon postcodes where a second supported operator has at least a tenth of the addresses (e.g. Ciney 5590, half AIEC and half SWDE) | **Multi-choice**, as for the Flemish ones below |
+| 1360, 4950, 7331 | Perwez, Waimes, Baudour: shared with a régie communale that has no extractor | manual picker |
 | 8300, 8301 | Knokke-Heist | AGSO Knokke-Heist |
 | 8620, 8630, 8660, 8670, 8690, 8691 | Westkust (Aquaduin communes) | Aquaduin |
 | 8000-9999 (122 DWG-served postcodes) | Kortrijk, Harelbeke, Roeselare, Waregem, Ieper, Sint-Niklaas outer parishes, Eeklo, Maldegem, etc. | De Watergroep |
@@ -348,10 +350,9 @@ auto-resolves cleanly.
    and 4000-7999) per the regulator's distribution zones. A postcode no
    supported operator serves falls through to step 2.
 2. **Utility** *(only if step 1 didn't resolve)* — pick from the dropdown
-   of registered utilities. For the seven postcodes genuinely split
-   between two operators at street level (1770 Liedekerke,
-   8020 Oostkamp, 8400 Oostende, 8490 Jabbeke, 9080 Lochristi, 9550
-   Herzele, 9570 Lierde), the picker is pre-narrowed
+   of registered utilities. For the 22 postcodes genuinely split
+   between operators at street level (seven Flemish, 15 Walloon, see
+   [Postcode auto-resolution](#postcode-auto-resolution)), the picker is pre-narrowed
    to just the candidate operators so you only see the choices that
    actually serve your address.
 3. **Options** — annual consumption (m³/yr, default 80). Flemish

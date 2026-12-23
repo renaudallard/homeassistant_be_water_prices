@@ -23,7 +23,8 @@ Association Intercommunale des Eaux de la Molignée: about 12 k connections
 
 - Wallonia. The postcode resolver's ZDE-derived table (`_PER_POSTCODE` in
   `providers/_postcodes.py`) maps 5520, 5521, 5522, 5523, 5524, 5537, 5640,
-  5641, 5644 and 5646 to `aiem`.
+  5641, 5644 and 5646 to `aiem`. 5070 (Fosses-la-Ville) is shared with
+  INASEP and put to the user.
 - One card for the whole area, no commune picker.
 
 ## How each figure is read

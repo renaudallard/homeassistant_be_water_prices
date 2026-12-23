@@ -141,9 +141,9 @@ price sensor has rows before a date); see [entities.md](entities.md).
 
 `providers/_postcodes.py` maps a postcode to the utilities serving it.
 `resolve_candidates` accepts exactly four ASCII digits and returns an
-empty tuple for an unknown postcode, one utility for most, and two for the
-seven postcodes split between operators at street level
-(`_SPLIT_POSTCODES`: 1770, 8020, 8400, 8490, 9080, 9550, 9570), where the
+empty tuple for an unknown postcode, one utility for most, and two or
+three for the 22 postcodes split between operators at street level
+(`_SPLIT_POSTCODES`, seven Flemish and 15 Walloon), where the
 config flow asks the household to pick. `resolve` returns the first
 candidate. The rules, in order:
 
@@ -154,7 +154,8 @@ candidate. The rules, in order:
    Hove, Mortsel, Edegem): Water-link; the rest of 2000 to 2999: Pidpa.
 4. `_FARYS_POSTCODES_VLAAMS_BRABANT` (17): Farys; the rest of 1500 to 1999
    and 3000 to 3999: De Watergroep.
-5. 1300 to 1499 and 4000 to 7999: `_PER_POSTCODE` (541 postcodes), with
+5. 1300 to 1499 and 4000 to 7999: `_COUNTED_POSTCODES`, six corrections,
+   then `_PER_POSTCODE` (541 postcodes), with
    no fallback, so a postcode served by a régie communale without an
    extractor is unresolved and goes to the manual picker.
 6. 8300 and 8301: AGSO Knokke-Heist; `_AQUADUIN_POSTCODES` (6): Aquaduin;
@@ -178,6 +179,15 @@ prints them to stdout for pasting:
   postcodes in De Watergroep's tariff page dropdown and not in Farys's
   (8000 to 9999), and the reverse (1500 to 1999), with Farys's phantom
   labels filtered first and the Aquaduin and split postcodes left out.
+
+The centroid decides for the whole postcode, so a postcode of several
+villages can land on the wrong operator. The Walloon half of
+`_SPLIT_POSTCODES` and `_COUNTED_POSTCODES` correct that by hand from a count
+of the region's address register in the distribution zones, made on
+22 December 2026: an operator with at least a tenth of the addresses is
+offered, and a postcode where a régie without an extractor has that many
+goes to the manual picker. Both win over the generated table, so a
+regeneration leaves them alone.
 
 It aborts rather than print a short result: a ZDE query failing three
 times, fewer than 400 Walloon postcodes, or fewer than 100 postcodes in

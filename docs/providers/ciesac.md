@@ -25,8 +25,8 @@ Clavier, and parts of Durbuy (Bende, Jenneret), Ouffet (Warzée) and Tinlot
 
 ## Region and communes
 
-- Wallonia. In the resolver's ZDE-derived table (`_PER_POSTCODE` in
-  `providers/_postcodes.py`) only 4560 maps to `ciesac`.
+- Wallonia. The resolver (`providers/_postcodes.py`) maps 4560 to
+  `ciesac` and offers it as a choice for 4557 (Tinlot) and 4590 (Ouffet).
 - One card, no commune picker.
 
 ## How each figure is read

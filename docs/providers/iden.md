@@ -29,7 +29,8 @@ communes (Nandrin, Tinlot, Modave), small population.
 ## Region and communes
 
 - Wallonia. The resolver's ZDE-derived table (`_PER_POSTCODE` in
-  `providers/_postcodes.py`) maps only 4550 to `iden`.
+  `providers/_postcodes.py`) maps 4550 to `iden`, and 4557 (Tinlot) offers it
+  as a choice.
 - One card, no commune picker.
 
 ## How each figure is read

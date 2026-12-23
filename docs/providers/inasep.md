@@ -27,9 +27,10 @@ docstring).
 ## Region and communes
 
 - Wallonia. The resolver's ZDE-derived table (`_PER_POSTCODE` in
-  `providers/_postcodes.py`) maps 18 postcodes to `inasep`: 5070, 5542,
-  5543, 5544, 5563, 5564, 5572, 5573, 5574, 5576, 5600, 5620, 5621, 5630,
-  5650, 5651, 5660 and 5670.
+  `providers/_postcodes.py`) and the counted corrections over it map 13
+  postcodes to `inasep`: 5540, 5543, 5544, 5563, 5564, 5572, 5573, 5574,
+  5576, 5600, 5620, 5621 and 5651. 5070, 5542, 5560, 5570, 5630, 5650, 5660
+  and 5670 are shared and put to the user.
 - One card, no commune picker.
 
 ## How each figure is read

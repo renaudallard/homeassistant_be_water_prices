@@ -134,8 +134,9 @@ label.
 ## Region and communes
 
 - Wallonia. The resolver's ZDE-derived table (`_PER_POSTCODE` in
-  `providers/_postcodes.py`) maps 5360, 5361, 5362, 5363, 5370, 5372, 5374,
-  5376, 5377, 5590 and 6990 to `aiec`.
+  `providers/_postcodes.py`) maps 5361, 5362, 5363, 5372, 5374, 5376, 5377 and
+  6990 to `aiec`. 5360 (Hamois), 5370 (Havelange) and 5590 (Ciney) are
+  shared with SWDE and put to the user.
 - One card, no commune picker.
 
 ## The cards

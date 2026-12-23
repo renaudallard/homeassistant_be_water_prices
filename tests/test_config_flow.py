@@ -128,9 +128,9 @@ def test_liege_core_resolves_to_cile() -> None:
 def test_walloon_per_postcode_table_resolves_small_intercommunales() -> None:
     # The ZDE table assigns each Walloon postcode to its actual operator.
     # These spot-check the small intercommunales we have extractors for.
-    assert _resolve_postcode("5070") == "inasep"  # Fosses-la-Ville
+    assert _resolve_postcode("5600") == "inasep"  # Philippeville
     assert _resolve_postcode("5640") == "aiem"  # Mettet
-    assert _resolve_postcode("5360") == "aiec"  # Hamois
+    assert _resolve_postcode("5361") == "aiec"  # Mohiville
     assert _resolve_postcode("7700") == "ieg"  # Mouscron
     # Régies-served postcode (e.g. Bouillon 6830) returns None so the user
     # picks manually rather than getting a wrong-default to SWDE.
@@ -289,7 +289,7 @@ def test_resolve_candidates_empty_for_invalid() -> None:
 
 
 def test_split_postcodes_first_candidate_matches_legacy_resolution() -> None:
-    """The first entry in every _SPLIT_POSTCODES tuple is documented
+    """The first entry in every Flemish _SPLIT_POSTCODES tuple is documented
     as the operator the legacy range-rule resolver would have picked
     -- i.e., what _resolve_single returns for that postcode. The two
     tables are hand-maintained; without this assertion a future
@@ -298,16 +298,32 @@ def test_split_postcodes_first_candidate_matches_legacy_resolution() -> None:
     still hard-codes the old dominant operator.
     """
     from custom_components.be_water_prices.providers._postcodes import (
+        _PER_POSTCODE,
         _SPLIT_POSTCODES,
         _resolve_single,
     )
 
     for pc, candidates in _SPLIT_POSTCODES.items():
+        if _PER_POSTCODE.get(pc):
+            continue  # Walloon: counted, and the table is what it corrects
         legacy = _resolve_single(int(pc))
         assert candidates[0] == legacy, (
             f"_SPLIT_POSTCODES[{pc!r}][0] is {candidates[0]!r} "
             f"but _resolve_single({pc}) returns {legacy!r}"
         )
+
+
+def test_a_walloon_postcode_goes_to_the_operator_of_its_addresses() -> None:
+    """The table asked about one point per postcode, so one village decided."""
+    assert _resolve_candidates("4870") == ("cile",)  # Trooz, 95 % of it
+    assert _resolve_candidates("5540") == ("inasep",)  # Hastière, 99 %
+    assert _resolve_candidates("7011") == ("swde",)  # Ghlin, 96 %
+    # Shared, the largest first.
+    assert _resolve_candidates("5360") == ("swde", "aiec")
+    assert _resolve_candidates("4557") == ("iden", "cile", "ciesac")
+    # Shared with a régie that has no extractor: the household picks.
+    for shared in ("1360", "4950", "7331"):
+        assert _resolve_candidates(shared) == ()
 
 
 def test_every_table_answer_is_a_registered_extractor() -> None:

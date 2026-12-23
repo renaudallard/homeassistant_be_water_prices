@@ -57,7 +57,8 @@ off, which let anyone on the path answer for inBW.
 
 - Wallonia. The resolver's ZDE-derived table (`_PER_POSTCODE` in
   `providers/_postcodes.py`) maps 20 postcodes to `inbw`, from 1300 to
-  1495.
+  1495. 1440 (Braine-le-Château) and 6210 (Les Bons Villers) are shared
+  with SWDE and put to the user.
 - One card, no commune picker.
 
 ## How each figure is read

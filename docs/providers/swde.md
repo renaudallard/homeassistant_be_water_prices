@@ -31,8 +31,8 @@ inhabitants across about 200 communes.
 ## Region and communes
 
 - Wallonia. The resolver's ZDE-derived table (`_PER_POSTCODE` in
-  `providers/_postcodes.py`) maps 427 of its 540 Walloon postcodes to
-  `swde`.
+  `providers/_postcodes.py`) and the counted corrections over it map 419
+  postcodes to `swde`. Twelve more are shared and put to the user.
 - One card for the whole area, no commune picker.
 
 ## How each figure is read

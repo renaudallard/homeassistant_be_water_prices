@@ -28,8 +28,9 @@ after SWDE.
 ## Region and communes
 
 - Wallonia. The resolver's ZDE-derived table (`_PER_POSTCODE` in
-  `providers/_postcodes.py`) maps 50 postcodes to `cile`, from 4000 to
-  4672.
+  `providers/_postcodes.py`) and the counted corrections over it map 49
+  postcodes to `cile`, from 4000 to 4870. 4557 (Tinlot) and 4590 (Ouffet)
+  are shared and put to the user.
 - One card, no commune picker.
 
 ## How each figure is read
