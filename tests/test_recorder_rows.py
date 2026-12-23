@@ -433,6 +433,8 @@ async def test_a_counter_that_restarts_within_a_week_loses_no_days() -> None:
     [
         # Once, and a day in the garden takes it past where it stood.
         (1.0, [(1.2,), (1.5,), (1.6, 0.0, 0.1), (0.3,), (1.7,), (1.9,)]),
+        # Or sixteen days without a reading do.
+        (3.5, [(3.8,), (4.0,), (4.1, 0.0, 0.1), (0.35,), *[()] * 16, (4.6,), (4.8,)]),
         # A pool filled in a day, after the second time.
         (
             2.6,
@@ -664,6 +666,26 @@ async def test_a_new_meter_that_reads_0_counts_only_its_climb() -> None:
 
 
 @pytest.mark.parametrize(
+    ("old", "counted"),
+    [
+        ([(800.3,)], False),
+        ([(800.3,), ()], True),
+        ([(800.3,), *[()] * 9], True),
+        # An entity that keeps the old reading until the new meter is set up.
+        ([(800.3,), (800.3,)], True),
+        ([(800.0,), (800.0,)], True),
+    ],
+)
+async def test_a_replaced_meter_counts_what_its_days_could_have_drawn(
+    old: list[tuple[float, ...]], counted: bool
+) -> None:
+    """2.9 m3 on the new one is more than a day's water, not than two days'."""
+    rows = _compiled(date(2026, 6, 1), [*old, (2.9,), (3.2,)], stood=800.0)
+    total, *_ = await _year_to_date(rows, date(2026, 6, 20))
+    assert total == pytest.approx(old[0][0] - 800.0 + (2.9 if counted else 0.0) + 0.3)
+
+
+@pytest.mark.parametrize(
     ("stood", "days", "water"),
     [
         # A replaced meter that climbs past where the old one stood, a day's
@@ -705,6 +727,11 @@ async def test_a_new_meter_that_reads_0_counts_only_its_climb() -> None:
         (46.8, [(47.1,), (47.2, 0.0, 0.2), (1.4,), (2.6,), (3.8, 92.9), (4.1,), (4.3,)], 4.7),
         # At 0 for days, with no water on record for any of them.
         (800.0, [(800.3,), (0.0,), (0.0,), (0.0,), (0.0,), (804.0,), (804.3,)], 4.3),
+        # At 0 on the day it is heard of again.
+        (500.0, [(500.3,), *[()] * 9, (0.0,), (505.1,), (505.3,)], 5.3),
+        (500.0, [(500.3,), *[(500.3,)] * 9, (0.0,), (505.1,), (505.3,)], 5.3),
+        # Its tens lost on that day and the next, as if it had started again.
+        (28.0, [(28.3,), *[(28.3,)] * 5, (1.2,), (1.5,), (31.8,), (32.0,)], 4.0),
         # At 0 at midnight between two days that drew more than most.
         (1529.5, [(1529.8,), (1531.4, 0.0), (1533.1,), (1533.4,)], 3.9),
         # Its first digits lost: what is left of them is no water.
@@ -750,6 +777,13 @@ async def test_what_a_register_that_fell_says_of_the_water(
     rows = _compiled(date(2026, 6, 1), days, stood=stood)
     total, *_ = await _year_to_date(rows, date(2026, 6, 30))
     assert total == pytest.approx(water)
+
+
+async def test_a_meter_replaced_while_away_is_not_given_the_days_since_new_year() -> None:
+    """Nothing says how long it was away, nor that it drew that much since."""
+    rows = _compiled(date(2026, 3, 1), [(53.3,), (53.6,)], stood=742.0)
+    total, *_ = await _year_to_date(rows, date(2026, 3, 2))
+    assert total == pytest.approx(0.3)
 
 
 async def test_a_reading_a_little_low_on_a_young_meter_is_not_water() -> None:

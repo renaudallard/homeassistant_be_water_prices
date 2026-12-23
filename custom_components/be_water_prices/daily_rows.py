@@ -89,6 +89,8 @@ class _Fall(NamedTuple):
     low: float
     bucket: float | None
     admitted: int
+    # The last bucket it had moved in until then.
+    moved: float
     # Whether it may be a counter that started again from 0: one that climbs
     # on from there is.
     near_0: bool
@@ -180,6 +182,10 @@ def _read_registers(
     # bucket of their own sit between this and the next one, and their
     # water is in whichever bucket comes next.
     previous = dt_util.start_of_local_day(start).timestamp() - _SECONDS_PER_DAY
+    # The last bucket the register moved in. An entity keeps its old reading
+    # on some days and has none to show on others, and the water of both is
+    # in the bucket the register moves in again.
+    moved = math.inf
     for index, row in enumerate(rows):
         before = register
         state = row.get("state")
@@ -190,10 +196,11 @@ def _read_registers(
         bucket = row.get("start")
         if bucket is not None and bucket >= after_end:
             continue
-        gap_days = 0.0
+        gap_days, last_moved = _days_between(previous, bucket), moved
         if bucket is not None:
-            gap_days = max(0.0, (bucket - previous) / _SECONDS_PER_DAY - 1.0)
             previous = bucket
+            if delta != 0.0 or before is None:
+                moved = bucket
         if index == 0 and _change_is_the_whole_register(row):
             # The recorder builds ``change`` by subtracting the sum it
             # finds immediately before the window, and falls back to zero
@@ -216,6 +223,8 @@ def _read_registers(
             continue
         judged += 1
         exceeds = _change_exceeds_the_register(row)
+        # What can have been drawn since the register last moved.
+        room = _DAYS_WATER_M3 + _days_between(last_moved, bucket) * _AWAY_M3_PER_DAY
         # A register that fell this far is a meter that started again to Home
         # Assistant. At near 0 it may be a counter that did.
         reset = before is not None and register is not None and register < _RESET_SHARE * before
@@ -228,7 +237,7 @@ def _read_registers(
         )
         low: _Fall | None = None
         if before is not None and register is not None:
-            low = _low_reading_ended(falls, restarts, days, before, register, bucket)
+            low = _low_reading_ended(falls, restarts, days, before, register, bucket, room)
         if low is not None:
             restarts = [fall for fall in restarts if fall.admitted < low.admitted]
         elif not counter and (delta < 0 or exceeds):
@@ -242,7 +251,7 @@ def _read_registers(
                 continue
         if before is not None and register is not None:
             if register < before and before > counter_up_to:
-                falls.append(_Fall(before, register, bucket, len(days), near_0))
+                falls.append(_Fall(before, register, bucket, len(days), last_moved, near_0))
             if register > 0 and falls and falls[-1].near_0 and falls[-1] not in restarts:
                 restarts.append(falls[-1])
         if counter and reset and delta < 0 and register is not None:
@@ -281,11 +290,11 @@ def _read_registers(
             # of 0 is the dip itself rather than a reading to climb from,
             # and one above this bucket's is a different register: a meter
             # just replaced, or a counter that started again from 0. Its
-            # change is water when a day can have drawn that much, and is
-            # refused when it cannot.
+            # change is water when the days it holds can have drawn that
+            # much, and is refused when they cannot.
             if register is not None and before is not None and before != 0.0 and before <= register:
                 m3, kind, span = register - before, "recovered", (before, register)
-            elif delta <= _DAYS_WATER_M3:
+            elif delta <= room:
                 m3, kind = delta, "single"
             else:
                 _LOGGER.debug(
@@ -318,6 +327,11 @@ def _read_registers(
     return ([(day.start, day.m3) for day in days], judged - len(days), taken_back), restarts
 
 
+def _days_between(earlier: float, later: float | None) -> float:
+    """How many days lie between two buckets."""
+    return 0.0 if later is None else max(0.0, (later - earlier) / _SECONDS_PER_DAY - 1.0)
+
+
 def _low_reading_ended(
     falls: list[_Fall],
     restarts: list[_Fall],
@@ -325,6 +339,7 @@ def _low_reading_ended(
     before: float,
     register: float,
     bucket: float | None,
+    room: float,
 ) -> _Fall | None:
     """The fall that led to a low reading ``register`` shows to be over, if any.
 
@@ -341,7 +356,7 @@ def _low_reading_ended(
         if climbed < fall.stood - fall.low - _SUM_NOISE_M3:
             continue
         climbed_on = fall in restarts
-        if climbed_on and (fall.stood <= _reach(restarts) or fall.stood - fall.low <= _DAYS_WATER_M3):
+        if climbed_on and (fall.stood <= _reach(restarts) or fall.stood - fall.low <= room):
             # A counter's own water takes it that far.
             continue
         if (climbed_on or climbed > _IMPLAUSIBLE_JUMP_M3) and not _is_the_water_since(
@@ -353,16 +368,15 @@ def _low_reading_ended(
 
 
 def _is_the_water_since(water: float, days: list[_Day], fall: _Fall, bucket: float | None) -> bool:
-    """Whether the days since ``fall`` can have drawn ``water``: no more than
-    they can add to what is on record for them, and no less than that, as a
-    counter that started again since has drawn more than it shows."""
+    """Whether the days since ``fall``, and those the register had stood still
+    before it, can have drawn ``water``: no more than they can add to what is
+    on record for them, and no less than that, as a counter that started
+    again since has drawn more than it shows."""
     since = days[fall.admitted :]
     after = [day.m3 for day in since if day.m3 > 0.0 and day.start != fall.bucket]
     # The day it fell holds what it drew until then, and the low reading.
     until = sum(day.m3 for day in since if day.start == fall.bucket) - fall.low
-    silent = 0.0
-    if bucket is not None and fall.bucket is not None:
-        silent = max(0.0, (bucket - fall.bucket) / _SECONDS_PER_DAY - len(after))
+    silent = max(0.0, _days_between(fall.moved, bucket) - len(after))
     least = max(0.0, until) + sum(after)
     most = least + _DAYS_WATER_M3 + silent * _AWAY_M3_PER_DAY
     return least - _SUM_NOISE_M3 <= water <= most

@@ -282,8 +282,10 @@ register did:
   `_SUM_NOISE_M3`, holds a fall Home Assistant took for a restart (a
   register below zero, as imported history leaves it, is not measured
   against). It counts the climb from the register before. When it ends
-  below that one, or none is known, it counts its change if that is no more
-  than a day's water, 2 m³, and is refused if it is.
+  below that one, or none is known, it counts its change if the days since
+  the register last moved can have drawn as much, 2 m³ and 1 m³ more for
+  each one in between, and is refused if they cannot. An entity keeps its
+  old reading on some of those days, and on others has none and no bucket.
 - A register that came down is remembered (`_Fall`) until it is back where
   it stood. Back by a jump no smaller than the fall, however long after, it
   was a low reading (`_low_reading_ended`): the climb from where it stood
@@ -291,8 +293,9 @@ register did:
   than 100 m³, or one from a register that had climbed on from near 0, it
   also has to stand where the water since can have taken it
   (`_is_the_water_since`: at least what the day of the fall drew until then
-  and the days since count, at most 2 m³ more and 1 m³ for each of those
-  that counts none), or it was a replaced meter that now misreads.
+  and the days since count, at most 2 m³ more and 1 m³ for each day that
+  counts none, those the register had stood still before it fell included),
+  or it was a replaced meter that now misreads.
 - A bucket a later register shows was a misread keeps only its climb
   (`_took_back_a_spike`: the last admitted one, or one up to
   `_MISREAD_DAYS` (7) back). When days came after it, or the register is
