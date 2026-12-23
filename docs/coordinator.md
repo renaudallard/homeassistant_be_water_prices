@@ -281,25 +281,38 @@ register did:
 - A bucket whose change is at least its own register, to within
   `_SUM_NOISE_M3`, holds a fall Home Assistant took for a restart (a
   register below zero, as imported history leaves it, is not measured
-  against). It counts its change when that is 2 m³ at most, which a counter
-  that restarted from 0 drew, and otherwise the climb from the register
-  before. It is refused when it ends below that one or none is known.
+  against). It counts the climb from the register before. When it ends
+  below that one, or none is known, it counts its change if that is no more
+  than a day's water, 2 m³, and is refused if it is.
 - A register that came down is remembered (`_Fall`) until it is back where
   it stood. Back by a jump no smaller than the fall, however long after, it
   was a low reading (`_low_reading_ended`): the climb from where it stood
   is the water, and the days in between count nothing. After a jump of more
-  than 100 m³ it also has to stand where the water since can have taken it
+  than 100 m³, or one from a register that had climbed on from near 0, it
+  also has to stand where the water since can have taken it
   (`_is_the_water_since`: at least what the day of the fall drew until then
   and the days since count, at most 2 m³ more and 1 m³ for each of those
-  that counts none), or it was a replaced meter that now misreads. A counter
-  that restarted passes where it stood as well, so a fall of 2 m³ at most to
-  2 m³ at most is no low reading.
+  that counts none), or it was a replaced meter that now misreads.
 - A bucket a later register shows was a misread keeps only its climb
   (`_took_back_a_spike`: the last admitted one, or one up to
-  `_MISREAD_DAYS` (7) back). When days came after it, only for a jump more
-  than 2 m³ above all the water of those days, more than 2 m³ of which goes.
+  `_MISREAD_DAYS` (7) back). When days came after it, or the register is
+  back near 0 where a counter that started again stands too, only for a
+  jump more than 2 m³ above all the water of those days, more than 2 m³ of
+  which goes.
 - A bucket claiming more than `_IMPLAUSIBLE_JUMP_M3` (100 m³) plus 1 m³ per
   day without a bucket is refused (`_exceeds_a_day`).
+
+A counter that starts again from 0 every so often without saying so looks
+like a meter replaced each time. `_read_registers` notes every fall to
+near 0, 2 m³ or less, that the register climbs on from, and drops those
+that turn out to be part of a misread. A day's water, or its `_reach` once
+it has restarted twice, can take a counter past where it stood, and that is
+no low reading that ended. With two or more left the rows are gone through
+again, and a bucket's change is taken as it comes while its register is
+within `_reach`, twice the second highest level the counter restarted from
+and 2 m³ more, and the one before was too or it has just fallen to near 0.
+The sum of a `total` sensor follows such a counter down, so there a fall of
+more than a tenth counts the register it ends on.
 
 `_recorder_ytd_m3` sums what was admitted and returns it with the amount
 taken back and the start of the first bucket; a year whose buckets were all

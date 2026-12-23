@@ -29,6 +29,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from datetime import date, timedelta
+from itertools import pairwise
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -79,20 +80,22 @@ def _year_rows(
 
 
 def _compiled(
-    first: date, days: Iterable[Sequence[float]], *, stood: float
+    first: date, days: Iterable[Sequence[float]], *, stood: float, increasing: bool = True
 ) -> list[dict[str, Any]]:
     """The rows Home Assistant compiles for a total_increasing meter that
     reads ``days`` from ``first`` on, one day's readings in each.
 
     Less than nine tenths of the reading before, ``stood`` ahead of the
     first, is a meter that started again, and all it then reads is added to
-    the sum. A day without a reading has no row.
+    the sum. That of a total sensor, not ``increasing``, follows it down. A
+    day without a reading has no row.
     """
     rows, total = [], 5000.0
     for offset, readings in enumerate(days):
         was = total
         for reading in readings:
-            total += reading if reading < 0.9 * stood else reading - stood
+            restarts = increasing and reading < 0.9 * stood
+            total += reading if restarts else reading - stood
             stood = reading
         if readings:
             day = first + timedelta(days=offset)
@@ -419,33 +422,108 @@ async def test_a_counter_that_restarts_within_a_week_loses_no_days() -> None:
             None, "sensor.m", date(2026, 1, 1), date(2026, 6, 8)
         )  # type: ignore[arg-type,misc]
     assert back == 0.0
-    # The first day has none before it, and the two that close below the
-    # water they claim are refused.
-    assert total == pytest.approx(16.8)
+    # One restart does not tell it from a meter that was replaced, and 2.8 m3
+    # is more than a day's water on the one it restarted on. The first has
+    # none before it to say how many days it holds.
+    assert total == pytest.approx(6 * 2.8)
 
 
-async def test_a_counter_that_passes_where_it_restarted_keeps_every_day() -> None:
-    rows = [
-        _row(date(2026, 6, 1), change=0.5, state=2.0, total=100.0),
-        _row(date(2026, 6, 2), change=1.6, state=0.8, total=101.6),
-        _row(date(2026, 6, 3), change=1.6, state=2.4, total=103.2),
+@pytest.mark.parametrize(
+    ("stood", "days"),
+    [
+        # Once, and a day in the garden takes it past where it stood.
+        (1.0, [(1.2,), (1.5,), (1.6, 0.0, 0.1), (0.3,), (1.7,), (1.9,)]),
+        # A pool filled in a day, after the second time.
+        (
+            2.6,
+            [
+                *[(2.8,), (3.0,), (3.1, 0.0, 0.1), (1.5,), (2.8,)],
+                *[(4.0,), (0.0, 0.2), (0.5,), (5.5,), (5.8,)],
+            ],
+        ),
+        # Or before it.
+        (
+            2.6,
+            [
+                *[(2.8,), (3.0,), (3.1, 0.0, 0.1), (0.4,), (4.9,), (5.1,)],
+                *[(5.2, 0.0, 0.2), (0.5,), (3.6,), (4.2,), (4.3, 0.0, 0.1), (0.4,)],
+            ],
+        ),
+        # Or once it is past the highest it has stood, having drawn more since
+        # than it shows.
+        (
+            8.7,
+            [
+                *[(9.0,), (9.1, 0.0, 0.2), (1.6,), (3.0,)],
+                *[(3.1, 0.0, 0.2), (0.5,), (9.8,), (10.1,)],
+            ],
+        ),
+        # From higher than it was known to climb, on a day that drew a lot.
+        (
+            2.7,
+            [
+                *[(3.0,), (3.1, 0.0, 0.2), (1.4,), (2.9,), (3.0, 0.0, 0.3)],
+                *[(6.3,), (9.3,), (12.0,), (13.5, 0.0, 1.0), (1.3,)],
+            ],
+        ),
+        # Now and then, whatever hour of the day.
+        (0.1, [(0.8,), (1.3,), (1.7, 0.0, 0.2), (0.9,), (1.1, 0.0, 0.0), (0.4,), (2.0, 0.0, 0.1)]),
+        # On the day after the third it passes where it restarted from.
+        (0.1, [(2.0,), (2.3, 0.0, 0.8), (2.4,), (2.6, 0.0, 0.3), (0.9,), (1.6, 0.0, 0.2), (0.6,)]),
+        # At midnight, without saying it resets as a utility meter does.
+        (0.1, [(0.2,), *[(0.0, 0.1, m3) for m3 in (0.3, 0.25, 0.28, 0.26, 0.3, 0.27, 0.29)]]),
+        # Just before midnight.
+        (0.1, [(0.2, 0.0), (0.4, 0.0), (0.1, 0.0), (0.3, 0.0), (1.9, 0.0)]),
+        # On days that draw more than one does.
+        (
+            0.1,
+            [
+                *[(2.8,), (5.9,), (6.4, 0.0, 1.1), (1.6,), (3.9,)],
+                *[(6.2, 0.0, 0.3), (3.6,), (7.0, 0.0, 3.1)],
+            ],
+        ),
+    ],
+)
+async def test_a_counter_that_starts_again_from_0_keeps_every_day(
+    stood: float, days: list[tuple[float, ...]]
+) -> None:
+    """It falls to near 0 and climbs on from there, and all Home Assistant
+    adds is its water. A misread that ends jumps back to where it stood."""
+    readings = [stood, *(reading for day in days for reading in day)]
+    drawn = sum(max(0.0, new - old) for old, new in pairwise(readings))
+    rows = _compiled(date(2026, 6, 1), days, stood=stood)
+    total, back, _since = await _year_to_date(rows, date(2026, 6, 30))
+    assert total == pytest.approx(drawn)
+    assert back == 0.0
+
+
+async def test_a_total_sensor_that_starts_again_from_0_loses_only_the_water_before_it() -> None:
+    """Its sum comes down with it, where that of a total_increasing one adds
+    what it shows since. What it drew that day until then shows nowhere."""
+    days = [
+        *[(0.8,), (1.3,), (1.7, 0.0, 0.2), (0.9,), (1.1, 0.0, 0.3)],
+        # A reading a little lower is no restart, but costs the day after it.
+        *[(2.6,), (2.5,), (2.9,), (3.1, 0.0, 2.2), (2.1,), (2.15,), (2.4,)],
     ]
-    with patch(_ROWS, new=AsyncMock(return_value=rows)):
-        total, *_ = await co._recorder_ytd_m3(None, "sensor.m", date(2026, 1, 1), date(2026, 6, 3))  # type: ignore[arg-type]
-    assert total == pytest.approx(3.7)  # not what it climbed past 2.0
+    rows = _compiled(date(2026, 6, 1), days, stood=0.3, increasing=False)
+    total, *_ = await _year_to_date(rows, date(2026, 6, 30))
+    assert total == pytest.approx((1.3 - 0.3) + 0.9 + 2.9 + 2.2 + (2.4 - 2.15))
 
 
-@pytest.mark.parametrize("closes_at_0", [False, True])
-async def test_a_counter_that_goes_back_to_0_every_day_keeps_its_water(closes_at_0: bool) -> None:
-    """Around midnight, without saying it resets as a utility meter does."""
-    rows, total = [], 100.0
-    for day, m3 in enumerate((0.2, 0.4, 0.1, 0.3, 0.3, 1.9), start=1):
-        total += m3
-        state = 0.0 if closes_at_0 else m3
-        rows.append(_row(date(2026, 6, day), change=m3, state=state, total=total))
-    with patch(_ROWS, new=AsyncMock(return_value=rows)):
-        total, *_ = await co._recorder_ytd_m3(None, "sensor.m", date(2026, 1, 1), date(2026, 6, 6))  # type: ignore[arg-type]
-    assert total == pytest.approx(3.2)
+async def test_a_counter_given_the_meters_reading_is_a_meter_from_then_on() -> None:
+    """Being set up it starts again from 0 a few times. On the meter's own
+    reading, 0 is a moment without one."""
+    set_up = [(0.3,), (0.5,), (0.6, 0.0, 0.1), (0.3,), (0.4,), (0.0, 0.2), (0.3,)]
+    days = [*set_up, (45.3,), (45.5, 0.0), (45.9,)]
+    rows = _compiled(date(2026, 6, 1), days, stood=0.1)
+    total, *_ = await _year_to_date(rows, date(2026, 6, 10))
+    # The 45 m3 it was given pass for a day's water, the way back from 0 does not.
+    assert total == pytest.approx(1.2 + 45.0 + 0.6)
+
+    # Nor is a night that reads as low as the counter once did its water.
+    rows = _compiled(date(2026, 6, 1), [*set_up, (845.3,), (845.5,), (2.6,)], stood=0.1)
+    total, *_ = await _year_to_date(rows, date(2026, 6, 10))
+    assert total == pytest.approx(1.2 + 0.2)
 
 
 async def test_a_young_meter_that_misread_does_not_pass_for_a_restart() -> None:
@@ -567,6 +645,24 @@ async def test_a_register_read_too_low_for_days_is_taken_back(
     assert back == pytest.approx(sum(earlier[-2][:2]) - 0.3)
 
 
+async def test_a_meter_that_reads_too_low_twice_is_no_counter() -> None:
+    """It falls to near 0 and climbs on from there both times, and is a
+    meter again each time it jumps back to where it stood."""
+    days = [(400.3,), (0.2,), (0.4,), (401.0,), (401.2,), (0.1,), (0.5,), (402.0,)]
+    rows = _compiled(date(2026, 3, 1), days, stood=400.0)
+    total, *_ = await _year_to_date(rows, date(2026, 3, 8))
+    assert total == pytest.approx(2.0)
+
+
+async def test_a_new_meter_that_reads_0_counts_only_its_climb() -> None:
+    """Back at a register no higher than a day's water, all of which would
+    pass for drawn that day."""
+    days = [(1.0,), (1.2, 0.0), (1.4,), (1.5, 0.0), (0.0,), (0.0, 1.8), (1.9, 0.0), (0.0,), (2.1,)]
+    rows = _compiled(date(2026, 6, 1), days, stood=0.8)
+    total, *_ = await _year_to_date(rows, date(2026, 6, 9))
+    assert total == pytest.approx(1.3)  # 0.8 -> 2.1
+
+
 @pytest.mark.parametrize(
     ("stood", "days", "water"),
     [
@@ -605,6 +701,8 @@ async def test_a_register_read_too_low_for_days_is_taken_back(
         (742.0, [(742.3,), (742.4, 0.0, 0.2), (1.4,), (2.6,), (3.8, 805.6), (4.1,), (4.3,)], 3.2),
         # Nor does one that had run before, refused on the day it came as well.
         (742.0, [(742.3,), (3.5,), (4.7,), (5.9,), (805.6,), (7.1,), (7.3,)], 2.9),
+        # As much as a day could hold, it is taken back once it is over.
+        (46.8, [(47.1,), (47.2, 0.0, 0.2), (1.4,), (2.6,), (3.8, 92.9), (4.1,), (4.3,)], 4.7),
         # At 0 for days, with no water on record for any of them.
         (800.0, [(800.3,), (0.0,), (0.0,), (0.0,), (0.0,), (804.0,), (804.3,)], 4.3),
         # At 0 at midnight between two days that drew more than most.
@@ -631,6 +729,19 @@ async def test_a_register_read_too_low_for_days_is_taken_back(
         ),
         # Put right too low, and right only after a moment at 0.
         (400.0, [(400.3,), (430.3,), (399.0,), (0.0, 400.9), (401.2,)], 1.2),
+        # A reading that wavers near 0 is no counter's, nor is its moment at 0.
+        (
+            0.9,
+            [(1.0,), (1.02,), (0.97,), (0.99,), (0.96,), (0.98,), (1.2, 0.0), (1.5,)],
+            0.6,
+        ),
+        # A counter in the place of a meter that read 0 for a night: known by
+        # where it restarted itself, not by where the meter stood.
+        (
+            799.8,
+            [(800.0,), (800.3, 0.0), (800.6,), (0.2,), (0.5,), (0.9, 0.0, 0.1), (0.4,), (0.8,)],
+            2.5,
+        ),
     ],
 )
 async def test_what_a_register_that_fell_says_of_the_water(

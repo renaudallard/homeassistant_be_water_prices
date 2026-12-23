@@ -170,6 +170,28 @@ async def test_the_full_year_reader_warns_without_the_entity(
     assert _METER not in caplog.text
 
 
+async def test_a_counter_read_twice_is_warned_about_once(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Its rows are gone through again once it is known to start from 0."""
+    days = [(0.9, 0.9), (0.2, 0.1), (0.3, 0.4), (0.4, 0.05), (0.25, 0.3), (999.0, 999.3)]
+    rows = [
+        {
+            "start": dt_util.start_of_local_day(date(2026, 6, day)).timestamp(),
+            "change": change,
+            "state": state,
+        }
+        for day, (change, state) in enumerate(days, start=1)
+    ]
+    with (
+        patch.object(module, "_recorder_daily_rows", new=AsyncMock(return_value=rows)),
+        caplog.at_level(logging.WARNING),
+    ):
+        read = await _recorder_ytd_m3(hass, _METER, date(2026, 1, 1), date(2026, 6, 6))
+    assert read is not None and read[0] == pytest.approx(2.05)
+    assert len(caplog.records) == 1 and "ignoring a" in caplog.text
+
+
 async def test_a_quiet_refusal_still_names_the_meter(
     hass: HomeAssistant, caplog: pytest.LogCaptureFixture
 ) -> None:
