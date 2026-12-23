@@ -114,7 +114,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: WaterConfigEntry) -> boo
     from homeassistant.helpers import issue_registry as ir
     from homeassistant.util import dt as dt_util
 
-    from .const import CONF_UTILITY
+    from .const import CONF_UTILITY, CONF_WATER_METER_SENSOR
     from .coordinator import WaterCoordinator
     from .providers import async_load as async_load_providers
     from .providers import get as get_extractor
@@ -169,12 +169,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: WaterConfigEntry) -> boo
         # operator's before a reconfigure, and disabling the entry between
         # two attempts would leave it standing. The card about several
         # water meters turns on no operator, and one the user ignored would
-        # be back once the site is.
-        for issue_id in (
+        # be back once the site is, so it goes only once a meter is picked.
+        gone = [
             coordinator.stale_issue_id,
             coordinator.projection_issue_id,
             coordinator.operator_issue_id,
-        ):
+        ]
+        if entry.options.get(CONF_WATER_METER_SENSOR):
+            gone.append(coordinator.several_meters_issue_id)
+        for issue_id in gone:
             ir.async_delete_issue(hass, DOMAIN, issue_id)
         # Not over what was saved meanwhile.
         if options_changed and entry.options == options:

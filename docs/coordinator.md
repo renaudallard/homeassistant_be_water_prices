@@ -344,7 +344,9 @@ an unload and a setup, and saving the options is a reload, so a card
 deleted there lost the user's choice to ignore it and the first refresh
 raised it afresh. That refresh deletes the ones that no longer hold
 instead, the postcode card on a refresh that serves the held card too
-and the projection card once no meter resolves. Where no setup follows
+and the projection card once no meter resolves. One that fails with
+nothing to serve deletes them all, the several-meters card only once a
+meter is set. Where no setup follows
 they go with the entry: `_forget_coordinator` in `__init__.py` deletes
 them when the entry is disabled or a setup fails past the first refresh,
 and `async_remove_entry` when it is removed (`_clear_repair_cards`).

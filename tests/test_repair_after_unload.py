@@ -624,12 +624,14 @@ async def test_a_postcode_card_a_reconfigure_answered_goes_while_the_utility_is_
 _OF_THE_OPERATOR = ("snapshot_stale", "projection_outdated", "operator_moved")
 
 
+@pytest.mark.parametrize("picked", [None, "sensor.water_meter"])
 async def test_a_first_refresh_that_fails_takes_the_old_operators_cards_down(
-    hass: HomeAssistant,
+    hass: HomeAssistant, picked: str | None
 ) -> None:
     """A reconfigure reloads the entry, and the unload leaves the cards for the
     next first refresh. With the new operator's site down none came. The one
-    about several meters is about no operator, and may have been ignored."""
+    about several meters is about no operator, and may have been ignored: only
+    picking the meter answers it."""
 
     async def _down(_session: Any) -> WaterTariff:
         raise ExtractorError("HTTP 503 fetching the tariff page")
@@ -638,12 +640,17 @@ async def test_a_first_refresh_that_fails_takes_the_old_operators_cards_down(
         domain=DOMAIN,
         title="VIVAQUA",
         data={CONF_UTILITY: "vivaqua"},
-        options={CONF_CONSUMPTION_M3_PER_YEAR: 80, CONF_CARD_ARCHIVE: False},
+        options={
+            CONF_CONSUMPTION_M3_PER_YEAR: 80,
+            CONF_CARD_ARCHIVE: False,
+            CONF_WATER_METER_SENSOR: picked,
+        },
         unique_id=f"{DOMAIN}_vivaqua",
     )
     entry.add_to_hass(hass)
     gone = [f"{key}_{entry.entry_id}" for key in _OF_THE_OPERATOR]
-    kept = ["snapshot_stale_another", f"several_water_meters_{entry.entry_id}"]
+    kept = ["snapshot_stale_another"]
+    (gone if picked else kept).append(f"several_water_meters_{entry.entry_id}")
     for issue_id in (*gone, *kept):
         ir.async_create_issue(
             hass,
