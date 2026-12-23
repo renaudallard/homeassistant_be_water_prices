@@ -181,7 +181,7 @@
       "fields": {
         "entry_id": {
           "name": "Konfigurationseintrag",
-          "description": "Optional. Der zu nachladende Konfigurationseintrag. Leer lassen, um jeden geladenen Eintrag zu nachladen. Erforderlich, wenn Vor dem Import löschen aktiv ist."
+          "description": "Optional. Der nachzuladende Konfigurationseintrag. Leer lassen, um jeden geladenen Eintrag nachzuladen. Erforderlich, wenn Vor dem Import löschen aktiv ist."
         },
         "start_date": {
           "name": "Startdatum",
