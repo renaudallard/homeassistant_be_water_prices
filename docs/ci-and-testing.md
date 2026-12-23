@@ -409,7 +409,9 @@ with gh, jq and git alone, taking only files named as the walk names them
 (`water-<YYYY-MM>/<sha256>.pdf`, `.jpg` or `.png`). `index` rewrites the
 sheets with the integration's code and no token. `push` holds the cards
 token, and only clones, lays the indexed files over the clone as plain
-files, with any `.git` entry dropped, and pushes. `token` warns of the
+files, with any `.git` entry dropped, and pushes. It stops first when
+`water/` is no longer the tree the walk started from: a row corrected by
+hand in the meantime would be reverted. `token` warns of the
 cards token's expiry, and `ocr` and `report` file issues with
 `github.token` alone. No job can write this repository: the workflow's
 own token is read only everywhere, so nothing the walk could leave behind

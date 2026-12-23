@@ -1167,6 +1167,11 @@ def _cards_origin(tmp_path: Path, files: dict[str, str]) -> Path:
     return origin
 
 
+def _water_tree(origin: Path) -> str:
+    held = _git("ls-tree", "-d", "main", "water", cwd=origin).split()
+    return held[2] if held else "none"
+
+
 def _cards_env(origin: Path, token: str) -> dict[str, str]:
     """The environment a step talking to the cards repository runs in, its
     GitHub URL being the local origin."""
@@ -1182,12 +1187,21 @@ def _cards_env(origin: Path, token: str) -> dict[str, str]:
     }
 
 
-def _push_job(work: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+def _push_job(
+    work: Path, env: dict[str, str], walked: str | None = None
+) -> subprocess.CompletedProcess[str]:
     """The push job's steps after its download, run in ``work``, stopping
-    at the first that fails."""
+    at the first that fails. The walk started from the tree ``walked``, the
+    one the cards repository holds when not given."""
+    if walked is None:
+        walked = _water_tree(
+            Path(env["GIT_CONFIG_KEY_0"].split("//")[1].removesuffix(".insteadOf"))
+        )
+    env = {**env, "WALKED": walked}
     done = subprocess.CompletedProcess[str]([], 0, "", "")
     for name in (
         "Check out the cards repository",
+        "Check water/ is the tree the walk started from",
         "Lay the indexed files over the clone",
         "Commit and push what changed",
     ):
@@ -1263,6 +1277,30 @@ def test_the_push_replaces_the_water_tree_and_survives_another_archives_push(
     ]
 
 
+def test_the_push_does_not_revert_a_row_corrected_during_the_walk(tmp_path: Path) -> None:
+    """The walk's tree replaces water/ whole, so a correction pushed while it
+    ran was put back as it was, and nothing said so."""
+    row = "water/cards/ciesac/default/2026-12.json"
+    origin = _cards_origin(tmp_path, {row: "wrong\n"})
+    walked = _water_tree(origin)
+    hand = tmp_path / "hand"
+    _git("clone", "-q", f"file://{origin}", str(hand), cwd=tmp_path)
+    (hand / row).write_text("right\n")
+    _git("commit", "-q", "-am", "Correct a row", cwd=hand)
+    _git("push", "-q", "origin", "HEAD:main", cwd=hand)
+    work = tmp_path / "work"
+    (work / "tmp/indexed" / row).parent.mkdir(parents=True)
+    (work / "tmp/indexed" / row).write_text("wrong\n")
+    (work / "tmp/indexed/README.md").write_text("# Price cards\n")
+    done = _push_job(work, _cards_env(origin, "t0ken"), walked)
+    assert done.returncode != 0
+    assert "changed in the cards repository while the walk ran" in done.stderr
+    assert _git("show", f"main:{row}", cwd=origin) == "right\n"
+    # A walk that named no tree is no walk to trust either.
+    (tmp_path / "work2").mkdir()
+    assert _push_job(tmp_path / "work2", _cards_env(origin, "t0ken"), "").returncode != 0
+
+
 def test_the_push_fails_without_the_cards_token(tmp_path: Path) -> None:
     """The rows reach the archive only with the cards token: a run without
     it must fail, so the report job files it, rather than end green with
@@ -1329,7 +1367,7 @@ def _walk_checkout(tmp_path: Path, cards: dict[str, str]) -> Path:
             _workflow_step("walk", "Check out the cards repository"),
         ],
         cwd=work,
-        env=_cards_env(origin, ""),
+        env={**_cards_env(origin, ""), "GITHUB_OUTPUT": str(tmp_path / "output")},
         capture_output=True,
         text=True,
     )
@@ -1365,6 +1403,8 @@ def test_a_walk_with_rows_in_the_cards_repository_leaves_the_branch_alone(
     water = _walk_checkout(tmp_path, {"water/cards/swde/default/2026-10.json": "{}\n"})
     held = sorted(p.relative_to(water).as_posix() for p in water.rglob("*") if p.is_file())
     assert held == ["cards/swde/default/2026-10.json"]
+    tree = _water_tree(tmp_path / "origin.git")
+    assert (tmp_path / "output").read_text() == f"water_tree={tree}\n"
 
 
 def _keep_step(

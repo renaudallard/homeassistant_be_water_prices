@@ -52,6 +52,9 @@ jobs:
     # The walk's own budget sits on its step below; this only bounds the
     # install and the hand-over around it.
     timeout-minutes: 200
+    outputs:
+      # The tree of water/ in the cards repository the walk started from.
+      water_tree: ${{ steps.cards.outputs.water_tree }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -80,12 +83,14 @@ jobs:
           sudo apt-get install -y -q --no-install-recommends tesseract-ocr tesseract-ocr-fra
 
       - name: Check out the cards repository
+        id: cards
         # Everything a card leaves behind lives in be_price_cards under
         # water/, beside the cards themselves and the electricity and gas
         # archives: the rows, the texts they were parsed from, the manifest
         # and the sheets. Cloned shallow under tmp/, which main's .gitignore
         # covers, and without the token: the repository is public, and this
-        # job runs third-party code.
+        # job runs third-party code. The tree of water/ it walks from goes to
+        # the push job, before any of it runs.
         #
         # Until 2026-11 the archive lived on this repository's archive
         # branch, which older installations still read and which is left as
@@ -96,6 +101,8 @@ jobs:
           CARDS_REPO: renaudallard/be_price_cards
         run: |
           git clone -q --depth=1 "https://github.com/${CARDS_REPO}.git" tmp/cards
+          tree=$(git -C tmp/cards rev-parse -q --verify HEAD:water || echo none)
+          echo "water_tree=$tree" >> "$GITHUB_OUTPUT"
           mkdir -p tmp/cards/water
           if [ ! -d tmp/cards/water/cards ] && git fetch -q --depth=1 origin archive; then
             git archive FETCH_HEAD | tar -x -C tmp/cards/water
@@ -465,7 +472,7 @@ jobs:
     # which reads GH_TOKEN, so it is on no command line and in no file. The
     # workflow's own token stays read only: nothing here writes this
     # repository.
-    needs: index
+    needs: [walk, index]
     if: ${{ !cancelled() && needs.index.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -474,6 +481,21 @@ jobs:
         env:
           CARDS_REPO: renaudallard/be_price_cards
         run: git clone -q --depth=1 "https://github.com/${CARDS_REPO}.git" tmp/cards
+
+      - name: Check water/ is the tree the walk started from
+        # The walk's water/ replaces the clone's whole, so a row corrected by
+        # hand while the walk ran would be put back as it was. The run fails
+        # before committing instead, the report job files it, and a new run
+        # walks the corrected tree.
+        env:
+          WALKED: ${{ needs.walk.outputs.water_tree }}
+        run: |
+          now=$(git -C tmp/cards rev-parse -q --verify HEAD:water || echo none)
+          if [ "$now" != "$WALKED" ]; then
+            echo "water/ changed in the cards repository while the walk ran (${WALKED:-unnamed}, now $now):" >&2
+            echo "pushing would revert it. Nothing pushed; start a new run to walk the new tree." >&2
+            exit 1
+          fi
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
