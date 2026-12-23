@@ -166,6 +166,11 @@ class WaterCoordinator(_MeterMixin, _YtdMixin, DataUpdateCoordinator[Coordinator
         self.entry = entry
         utility_id = entry.data[CONF_UTILITY]
         self._extractor: WaterExtractor = get(utility_id)
+        # The commune this coordinator prices, like the operator above. One
+        # saved while a fetch is under way takes the reload that follows it:
+        # read from the options again after the fetch, it put the old
+        # commune's card and cost floor down as the new one's.
+        self.commune: str | None = entry.options.get(CONF_COMMUNE)
         # The last good card and when it was fetched or captured, restored
         # from _card_store at setup: what a failed refresh serves.
         self._last_good: tuple[WaterTariff, datetime] | None = None
@@ -276,9 +281,9 @@ class WaterCoordinator(_MeterMixin, _YtdMixin, DataUpdateCoordinator[Coordinator
     def _fetched_commune(self) -> str | None:
         """The commune the utility's card is fetched for, None for its
         default card."""
-        commune = self.entry.options.get(CONF_COMMUNE)
+        commune = self.commune
         if commune and self._extractor.fetch_for_commune is not None:
-            return str(commune)
+            return commune
         return None
 
     def fetch_held_for(self) -> timedelta:

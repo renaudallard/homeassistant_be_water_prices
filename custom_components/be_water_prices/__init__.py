@@ -140,6 +140,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: WaterConfigEntry) -> boo
     # commune can be given the right one back.
     _adopt_commune_for_postcode(hass, entry)
     options_changed = entry.options != original_options
+    # What this setup runs on. A change saved while it is under way finds no
+    # listener yet, so it is looked for once there is one.
+    data, options = entry.data, entry.options
     # Its first refresh leaves the reads of the meter's year out, since
     # Home Assistant waits on it; they are started below once it is in.
     coordinator = WaterCoordinator(hass, entry, defer_meter_history=True)
@@ -161,7 +164,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: WaterConfigEntry) -> boo
     try:
         await coordinator.async_config_entry_first_refresh()
     except ConfigEntryNotReady:
-        if options_changed:
+        # Not over what was saved meanwhile.
+        if options_changed and entry.options == options:
             hass.config_entries.async_update_entry(entry, options=original_options)
         raise
     if commune_dropped:
@@ -207,6 +211,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: WaterConfigEntry) -> boo
     # async_reload cycle when the backfill writes the gate -- a
     # one-shot annoyance on first install / operator switch.
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
+    if entry.data != data or entry.options != options:
+        # The reload waits for this setup to end.
+        hass.config_entries.async_schedule_reload(entry.entry_id)
 
     # Auto-once price-history backfill so the History/Energy graphs
     # are not empty before the first natural day of recording. Wrapped

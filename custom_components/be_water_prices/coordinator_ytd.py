@@ -56,7 +56,6 @@ from homeassistant.util import dt as dt_util
 from . import meter_reads
 from .const import (
     BACKFILL_YIELD_EVERY,
-    CONF_COMMUNE,
     CONF_PERSONS,
     CONF_SOCIAL_TARIFF,
     DEFAULT_PERSONS,
@@ -172,6 +171,7 @@ class _YtdMixin:
     _ytd_last_fold_at: float | None
     _ytd_lock: asyncio.Lock
     _ytd_run_m3: float | None
+    commune: str | None
     data: CoordinatorData
     entry: WaterConfigEntry
     hass: HomeAssistant
@@ -262,7 +262,7 @@ class _YtdMixin:
         if self._ytd_card is None:
             return None
         card, commune = self._ytd_card
-        if card.utility != self._extractor.id or commune != self.entry.options.get(CONF_COMMUNE):
+        if card.utility != self._extractor.id or commune != self.commune:
             return None
         return card
 
@@ -309,7 +309,7 @@ class _YtdMixin:
         elapsed_s = 0.0 if self._ytd_last_fold_at is None else now - self._ytd_last_fold_at
         self._ytd_last_fold_at = now
         card = self._card_in_force(tariff, now_year)
-        held = (card, self.entry.options.get(CONF_COMMUNE))
+        held = (card, self.commune)
         if card.valid_from <= _priced_on(now_year) and held != self._ytd_card:
             self._ytd_card = held
             self._cycle_dirty = True
@@ -334,7 +334,7 @@ class _YtdMixin:
             high_m3=self._ytd_high_m3,
             basis=_cost_basis(
                 utility=tariff.utility,
-                commune=self.entry.options.get(CONF_COMMUNE),
+                commune=self.commune,
                 persons=int(self.entry.options.get(CONF_PERSONS, DEFAULT_PERSONS)),
                 social=bool(self.entry.options.get(CONF_SOCIAL_TARIFF, False)),
                 card_year=card.valid_from.year,

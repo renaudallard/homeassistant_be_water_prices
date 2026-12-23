@@ -425,21 +425,21 @@ async def async_maybe_backfill_once(hass: HomeAssistant, entry: WaterConfigEntry
     gate trips again and the fresh flat line replaces the old one rather
     than mixing rates inside the same calendar year.
     """
-    from .const import CONF_COMMUNE, CONF_UTILITY
-
-    coordinator_now = entry_coordinator(entry)
+    coordinator = entry_coordinator(entry)
+    if coordinator is None or coordinator.data is None:
+        return
+    tariff = coordinator.data.tariff
     current_year = dt_util.now().year
-    current_utility = entry.data.get(CONF_UTILITY)
+    # What the gate names is what the coordinator holds rather than what the
+    # entry says: a change saved since is not in the rates this writes, and
+    # naming it kept the reload that follows from writing them again.
+    current_utility = tariff.utility
     # The card's own year is part of the gate. Publishers run late, and
     # carry_prior_year_card lets last year's card stand until 31 March, so
     # in January the flat line is written at last year's rate and the gate
     # was stamped for the calendar year: when the real card arrived in
     # March the gate already matched and nothing ever corrected the line.
-    card_year = (
-        coordinator_now.data.tariff.valid_from.year
-        if coordinator_now is not None and coordinator_now.data is not None
-        else None
-    )
+    card_year = tariff.valid_from.year
     # The commune belongs here too. Several of the sensors this writes are
     # made of it: the gemeentelijke saneringsbijdrage is a commune's own
     # number, so sanering_rate and all_in_basis move with it. A household
@@ -448,7 +448,7 @@ async def async_maybe_backfill_once(hass: HomeAssistant, entry: WaterConfigEntry
     # the year, 0.59 EUR/m3 out on De Watergroep at Overijse and 0.66 on
     # Water-link at Edegem. Appended rather than inserted: the orphan
     # cleanup below reads the utility out of field one.
-    current_commune = entry.options.get(CONF_COMMUNE)
+    current_commune = coordinator.commune
     current_gate = f"{current_year}:{current_utility}:{card_year}:{current_commune}"
     previous_gate = entry.data.get(DATA_BACKFILL_YEAR)
     if previous_gate == current_gate:
@@ -473,8 +473,7 @@ async def async_maybe_backfill_once(hass: HomeAssistant, entry: WaterConfigEntry
         if previous_utility != str(current_utility):
             await _async_clear_orphan_backfill_keys(hass, entry)
 
-    coordinator = entry_coordinator(entry)
-    if coordinator is not None and coordinator.data is not None and coordinator.data.snapshot_stale:
+    if coordinator.data.snapshot_stale:
         # The snapshot cannot cover the window we are about to fill, and
         # stamping the gate anyway would lock in whatever we wrote: the
         # gate is keyed on (year, utility), so a later run with a fresh

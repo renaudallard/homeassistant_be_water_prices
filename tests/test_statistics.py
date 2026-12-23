@@ -31,6 +31,7 @@ matters most and none of them had a test.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -54,6 +55,7 @@ from custom_components.be_water_prices.statistics import (
 )
 from tests import let_the_fetch_interval_pass
 from tests.harness import MockConfigEntry
+from tests.test_ha_coordinator import _this_years_card
 
 
 def _entry(hass: HomeAssistant) -> MockConfigEntry:
@@ -437,10 +439,11 @@ async def test_orphan_cleanup_runs_before_a_stale_snapshot_defers_the_backfill(
     # A real CoordinatorData always carries a tariff; the gate reads its
     # year, so the stub has to as well.
     stale = MagicMock(
+        commune=None,
         data=SimpleNamespace(
             snapshot_stale=True,
-            tariff=SimpleNamespace(valid_from=_date(2026, 1, 1)),
-        )
+            tariff=SimpleNamespace(utility="vivaqua", valid_from=_date(2026, 1, 1)),
+        ),
     )
     entry.runtime_data = stale
 
@@ -632,7 +635,8 @@ async def test_the_price_line_starts_on_1_january(hass: HomeAssistant, freezer: 
     freezer.move_to("2026-07-15 10:00:00+00:00")
     jan_1 = datetime(2026, 1, 1, tzinfo=dt_util.get_time_zone("Europe/Brussels"))
     entry = _entry(hass)
-    entry.runtime_data = MagicMock(data=None)
+    entry.runtime_data = MagicMock()
+    entry.runtime_data.data.snapshot_stale = False
     entry.mock_state(hass, ConfigEntryState.LOADED)
     async_register_services(hass)
     with patch(
@@ -653,7 +657,6 @@ async def test_picking_a_commune_rewrites_the_price_line(hass: HomeAssistant) ->
     kept the default's rates in History until January: 0.59 EUR/m3 out on
     De Watergroep at Overijse, 0.66 on Water-link at Edegem.
     """
-    from custom_components.be_water_prices.const import CONF_COMMUNE
     from custom_components.be_water_prices.statistics import (
         DATA_BACKFILL_YEAR,
         async_maybe_backfill_once,
@@ -665,12 +668,15 @@ async def test_picking_a_commune_rewrites_the_price_line(hass: HomeAssistant) ->
         title="De Watergroep",
         data={
             CONF_UTILITY: "de_watergroep",
-            DATA_BACKFILL_YEAR: f"{year}:de_watergroep:None:None",
+            DATA_BACKFILL_YEAR: f"{year}:de_watergroep:{year}:None",
         },
         options={CONF_CONSUMPTION_M3_PER_YEAR: 80},
         unique_id=f"{DOMAIN}_de_watergroep",
     )
     entry.add_to_hass(hass)
+    entry.runtime_data = MagicMock(commune=None)
+    entry.runtime_data.data.snapshot_stale = False
+    entry.runtime_data.data.tariff = replace(_this_years_card(), utility="de_watergroep")
 
     # Nothing has changed yet, so nothing is rewritten.
     with patch(
@@ -681,9 +687,7 @@ async def test_picking_a_commune_rewrites_the_price_line(hass: HomeAssistant) ->
     untouched.assert_not_awaited()
 
     # The household picks its commune.
-    hass.config_entries.async_update_entry(
-        entry, options={**entry.options, CONF_COMMUNE: "{A-GUID}"}
-    )
+    entry.runtime_data.commune = "{A-GUID}"
     with (
         patch(
             "custom_components.be_water_prices.statistics._async_clear_orphan_backfill_keys",
@@ -696,7 +700,7 @@ async def test_picking_a_commune_rewrites_the_price_line(hass: HomeAssistant) ->
     ):
         await async_maybe_backfill_once(hass, entry)
     rewritten.assert_awaited_once()
-    assert entry.data[DATA_BACKFILL_YEAR] == f"{year}:de_watergroep:None:{{A-GUID}}"
+    assert entry.data[DATA_BACKFILL_YEAR] == f"{year}:de_watergroep:{year}:{{A-GUID}}"
 
     # The operator has not changed, so there are no orphaned rows to sweep.
     # This is also what pins the utility to the second field: every term
@@ -776,10 +780,11 @@ async def test_a_prior_year_card_does_not_stamp_the_gate_for_the_whole_year(
 
     def _coordinator(card_year: int) -> MagicMock:
         return MagicMock(
+            commune=None,
             data=SimpleNamespace(
                 snapshot_stale=False,
-                tariff=SimpleNamespace(valid_from=_date(card_year, 1, 1)),
-            )
+                tariff=SimpleNamespace(utility="vivaqua", valid_from=_date(card_year, 1, 1)),
+            ),
         )
 
     # January: carry_prior_year_card is serving last year's card.

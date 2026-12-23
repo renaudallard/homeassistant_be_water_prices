@@ -220,7 +220,7 @@ def _held(card: WaterTariff, commune: str | None, options: dict[str, Any]) -> An
     coordinator = WaterCoordinator.__new__(WaterCoordinator)
     coordinator._ytd_card = (card, commune)
     coordinator._extractor = SimpleNamespace(id=_CARD_2026.utility)  # type: ignore[assignment]
-    coordinator.entry = SimpleNamespace(options=options)  # type: ignore[assignment]
+    coordinator.commune = options.get(CONF_COMMUNE)
     return coordinator
 
 
