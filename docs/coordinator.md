@@ -255,7 +255,8 @@ a day that stood still can come out one float step off it.
 first bucket whose change is the meter's whole running total, nets a
 negative day against the next one, keeps only the climb of a day whose
 change is at least its own register (a register below zero, as imported
-history leaves it, is not measured against), caps a bucket that a later
+history leaves it, is not measured against) and of the day after one that
+ended on a low reading, caps a bucket that a later
 register shows was a misread (`_took_back_a_spike`, over the last admitted
 bucket, or up to `_MISREAD_DAYS` (7) back for a jump of more than 2 m³), and
 refuses a day claiming more than `_IMPLAUSIBLE_JUMP_M3` (100 m³) plus 1 m³

@@ -493,6 +493,9 @@ def _admitted_changes(
     # comes after it can show it was a misread. None where they do not
     # measure its water.
     around: list[tuple[float, float] | None] = []
+    # Where the register stood before a day that ended on a low reading,
+    # for the bucket right after it.
+    fell_from: float | None = None
     # Asking for a day period makes Home Assistant re-align the end of the
     # window to the following local midnight, and the end handed over is
     # already midnight, so the query comes back one day longer than it was
@@ -577,6 +580,27 @@ def _admitted_changes(
             # register before it, so there is no spike to read off it.
             around.append(None)
             continue
+        came_from, fell_from = fell_from, None
+        if (
+            came_from is not None
+            and register is not None
+            and register >= came_from
+            and float(delta) - (register - came_from) > _RECORDER_LAG_M3
+        ):
+            # Back from a low reading the day before ended on. What Home
+            # Assistant adds is the whole way up from that reading, and the
+            # water is the climb since the register last stood right. Only
+            # for a way up no day's water explains: a counter that restarts
+            # from 0 passes where it stood before by drawing it.
+            climb = register - came_from
+            if _exceeds_a_day(climb, entity_id, "recovered", gap_days, level=level):
+                refused += 1
+                continue
+            admitted.append((bucket, climb))
+            around.append((came_from, register))
+            continue
+        if before is not None and register is not None and register < before:
+            fell_from = before
         if _change_exceeds_the_register(row):
             # A register cannot consume more than it reads. Home Assistant
             # treats a numeric dip on a total_increasing meter as a reset
@@ -601,6 +625,7 @@ def _admitted_changes(
             if taken is not None:
                 taken_back += taken
                 refused += 1
+                fell_from = None
                 continue
             if register is not None and before is not None and before != 0.0 and before <= register:
                 climb = register - before

@@ -430,6 +430,19 @@ async def test_a_misread_is_taken_back_after_a_long_absence() -> None:
     assert total == pytest.approx(5.7)  # 51.1 -> 56.8
 
 
+@pytest.mark.parametrize("low", [0.0, 0.05, 3.0])
+async def test_a_day_that_ends_on_a_low_reading_loses_only_its_own_water(low: float) -> None:
+    """Back up from it, the day after climbs from the register before the dip."""
+    rows = [
+        _row(date(2026, 3, 1), change=0.3, state=40.3, total=100.3),
+        _row(date(2026, 3, 2), change=low, state=low, total=100.3 + low),
+        _row(date(2026, 3, 3), change=40.9 - low, state=40.9, total=141.2),
+    ]
+    with patch(_ROWS, new=AsyncMock(return_value=rows)):
+        total, *_ = await co._recorder_ytd_m3(None, "sensor.m", date(2026, 1, 1), date(2026, 3, 3))  # type: ignore[arg-type]
+    assert total == pytest.approx(0.9)  # 40.0 -> 40.9
+
+
 async def test_a_fall_after_a_netted_day_is_not_read_against_the_dip() -> None:
     """A netted day's water is measured across the drop before it.
 
