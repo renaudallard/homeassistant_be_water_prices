@@ -32,7 +32,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from custom_components.be_water_prices.providers import ExtractorError
+from custom_components.be_water_prices.providers import ExtractorError, WaterTariff
 from tests import fixture_html, pin_belgian_today
 
 
@@ -360,8 +360,7 @@ async def test_a_commune_that_cannot_show_a_leg_is_served_the_default_card(
     for Opglabbeek it is the figure the bill was calculated at.
 
     Last year's card for the same commune printing every amount does not
-    change that: it would stand only until 31 March and then be served
-    stale for the rest of the year.
+    change that past 31 March.
     """
     from datetime import date
 
@@ -386,29 +385,62 @@ async def test_a_commune_that_cannot_show_a_leg_is_served_the_default_card(
     assert tariff.valid_until == date(2026, 12, 31)
 
 
+@pytest.mark.parametrize("commune", [None, "{SOME-OTHER-GUID}"])
 @pytest.mark.asyncio
-async def test_the_default_card_that_cannot_show_a_leg_fails(
-    monkeypatch: pytest.MonkeyPatch,
+async def test_last_year_stands_in_for_a_card_that_cannot_show_a_leg_yet(
+    monkeypatch: pytest.MonkeyPatch, commune: str | None
 ) -> None:
-    """The default commune has no default of its own to be swapped for, and
-    its card is out, so last year's does not stand in for it either: the
-    entry keeps the card it holds.
-    """
+    """The 2027 card came up on 23 December 2026 with the sentence for every
+    commune, the default one included, and no entry could have been set up
+    or refreshed from 1 January on. After 31 March it is a failure."""
     from datetime import date
 
     from custom_components.be_water_prices.providers import de_watergroep as dwg
     from custom_components.be_water_prices.providers._pdf import memoise_text_fetches
 
-    pin_belgian_today(monkeypatch, date(2026, 2, 1), dwg)
     url = dwg.COMMUNE_DETAIL_URL_FMT.format
-    store = {
-        f"{url(year=2026)}#dwg_l={dwg._DEFAULT_COMMUNE_GUID}": fixture_html(
-            "dewatergroep_opglabbeek_2026.html"
-        ),
-        f"{url(year=2025)}#dwg_l={dwg._DEFAULT_COMMUNE_GUID}": _halle_2025(),
-    }
-    with memoise_text_fetches(store), pytest.raises(dwg.UnshowableLeg):
-        await dwg.fetch(None)  # type: ignore[arg-type]
+    store = {}
+    for guid in {dwg._DEFAULT_COMMUNE_GUID, commune or dwg._DEFAULT_COMMUNE_GUID}:
+        store[f"{url(year=2026)}#dwg_l={guid}"] = fixture_html("dewatergroep_opglabbeek_2026.html")
+        store[f"{url(year=2025)}#dwg_l={guid}"] = _halle_2025()
+
+    async def fetched() -> WaterTariff:
+        if commune is None:
+            return await dwg.fetch(None)  # type: ignore[arg-type]
+        return await dwg.fetch_for_commune(None, commune)  # type: ignore[arg-type]
+
+    with memoise_text_fetches(store):
+        pin_belgian_today(monkeypatch, date(2026, 1, 1), dwg)
+        tariff = await fetched()
+        assert (tariff.valid_from, tariff.valid_until) == (date(2025, 1, 1), date(2026, 3, 31))
+        label = commune or dwg._DEFAULT_COMMUNE_LABEL
+        assert tariff.publication_label == f"De Watergroep tarieven 2025 ({label})"
+
+        pin_belgian_today(monkeypatch, date(2026, 4, 1), dwg)
+        with pytest.raises(dwg.UnshowableLeg):
+            await fetched()
+
+
+@pytest.mark.asyncio
+async def test_a_commune_that_never_shows_a_leg_gets_the_default_in_january_too(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from datetime import date
+
+    from custom_components.be_water_prices.providers import de_watergroep as dwg
+    from custom_components.be_water_prices.providers._pdf import memoise_text_fetches
+
+    pin_belgian_today(monkeypatch, date(2026, 1, 1), dwg)
+    hidden = fixture_html("dewatergroep_opglabbeek_2026.html")
+    commune = "{SOME-OTHER-GUID}"
+    url = dwg.COMMUNE_DETAIL_URL_FMT.format
+    store = {f"{url(year=year)}#dwg_l={commune}": hidden for year in (2025, 2026)}
+    store[f"{url(year=2026)}#dwg_l={dwg._DEFAULT_COMMUNE_GUID}"] = hidden
+    store[f"{url(year=2025)}#dwg_l={dwg._DEFAULT_COMMUNE_GUID}"] = _halle_2025()
+    with memoise_text_fetches(store):
+        tariff = await dwg.fetch_for_commune(None, commune)  # type: ignore[arg-type]
+    assert tariff.publication_label == f"De Watergroep tarieven 2025 ({dwg._DEFAULT_COMMUNE_LABEL})"
+    assert tariff.valid_until == date(2026, 3, 31)
 
 
 @pytest.mark.asyncio

@@ -1055,7 +1055,10 @@ asks for both.
   news-article snapshot used to be one, it carries the drinkwater leg
   alone, and it disagrees with the tariff pages anyway (2,9521 €/m³
   against 2,9251). If the endpoint cannot be read the last good
-  snapshot keeps serving behind the stale-snapshot Repair.
+  snapshot keeps serving behind the stale-snapshot Repair. A new
+  year's card can come up before the communes' own charge is on it, as
+  that of 2027 did on 23 December 2026, and last year's then stays in
+  use, until 31 March at the latest.
 - **Aquaduin's January fallback depends on last year's page.** While the
   new year's tariff page is not up yet, until 31 March, the extractor reads
   the PDF link off last year's page, and Aquaduin strips that link once a year

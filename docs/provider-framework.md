@@ -45,7 +45,8 @@ Errors:
   stays so until a release ships what verifies it, so that is a `FAIL`.
 - `PageNotFound`, a subclass: HTTP 404 or 410.
 - `CardNotPublished`, a subclass: the operator has put up no card for the
-  year asked for. `newest_published(label, read)` asks `read` for this
+  year asked for, or one it says itself is not complete (De Watergroep's
+  `UnshowableLeg`). `newest_published(label, read)` asks `read` for this
   year's card and, on this error alone and until 31 March, for last year's.
   Any other failure goes through, a blip and a card that is up but does not
   parse alike: last year's card in its place hid both.

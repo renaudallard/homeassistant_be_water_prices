@@ -82,12 +82,16 @@ UTILITY_ID = "de_watergroep"
 LABEL = "De Watergroep"
 
 
-class UnshowableLeg(ExtractorError):
+class UnshowableLeg(CardNotPublished):
     """The page prints a sentence where a saneringsbijdrage should be.
 
-    Its own failure type because it is the one failure the per-commune
-    fetch can answer with the operator default: the page is there and
-    current, it just will not show one commune's number today.
+    A new year's card comes up like that before the communes have set
+    theirs, the 2027 one on 23 December 2026, and until 31 March last
+    year's stands in for it as for one that is not out at all.
+
+    Its own failure type because after that the per-commune fetch can
+    answer it with the operator default: the page is there and current, it
+    just will not show one commune's number today.
     """
 
 
@@ -350,8 +354,8 @@ async def _fetch_commune_ajax(
     Returns the response body and the year it carries: the one its
     active tab names, or failing that the one the URL asked for. Raises
     :class:`CardNotPublished` for a year the endpoint has nothing for: a
-    404, or an answer with no text in it, which is what it gave for 2027 in
-    December 2026.
+    404, or an answer with no text in it, which is what it gave for 2027
+    until 23 December 2026.
     """
     url = COMMUNE_DETAIL_URL_FMT.format(year=year)
 
@@ -404,7 +408,7 @@ async def _newest_commune_card(
     session: aiohttp.ClientSession, commune: str, label: str
 ) -> WaterTariff:
     """This year's card for ``commune``, or last year's until 31 March while
-    the endpoint has none for this year."""
+    the endpoint has none for this year or not all of it."""
 
     async def card(year: int) -> WaterTariff:
         text, served = await _fetch_commune_ajax(session, commune, year)
@@ -416,14 +420,15 @@ async def _newest_commune_card(
 async def fetch_for_commune(session: aiohttp.ClientSession, commune: str) -> WaterTariff:
     """Per-commune fetch via the cookie-driven UpdateDetailTariefJaar endpoint.
 
-    A commune whose page cannot show one of its saneringsbijdragen is
-    served the operator-wide default card instead of nothing at all.
-    3660 Opglabbeek has printed "De kostprijs kan momenteel niet getoond
-    worden" for months, and refusing outright left that household unable
-    to finish setup with no way of knowing that leaving the commune blank
-    is what works. The default is a real, current De Watergroep card and
-    across all 699 communes it is 0.43 EUR a year out on average; for
-    Opglabbeek in particular it is the figure the bill was calculated at.
+    A commune whose page cannot show one of its saneringsbijdragen, once
+    last year's card no longer stands in for it, is served the
+    operator-wide default card instead of nothing at all. 3660 Opglabbeek
+    has printed "De kostprijs kan momenteel niet getoond worden" for
+    months, and refusing outright left that household unable to finish
+    setup with no way of knowing that leaving the commune blank is what
+    works. The default is a real, current De Watergroep card and across
+    all 699 communes it is 0.43 EUR a year out on average; for Opglabbeek
+    in particular it is the figure the bill was calculated at.
 
     The label says which commune the card is really for, so the swap is
     visible on the entity and in diagnostics rather than silent, and only

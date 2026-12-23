@@ -94,7 +94,7 @@ show it or a parser problem, never a commune that levies nothing.
 - When the page prints "De kostprijs kan momenteel niet getoond worden" in
   place of a saneringsbijdrage (matched word by word, since the page wraps
   the sentence), the parse raises `UnshowableLeg`, a subclass of
-  `ExtractorError`. Read as zero it billed 3660 Opglabbeek 575,26 EUR a
+  `CardNotPublished`. Read as zero it billed 3660 Opglabbeek 575,26 EUR a
   year against 782,73 on 2026-09-08.
 - A card that omits the row raises a plain `ExtractorError`
   ("printed no gemeentelijke saneringsbijdrage"). Read as zero that cost
@@ -115,26 +115,30 @@ show it or a parser problem, never a commune that levies nothing.
   `newest_published`. While the endpoint has nothing for it, last year's
   card is fetched from its own endpoint and stands until 31 March
   (`carry_prior_year_card`). Nothing is a 404 or an answer with no text in
-  it, which is what it gave for 2027 on 23 December 2026: markup and no
+  it, which is what it gave for 2027 until 23 December 2026: markup and no
   words. An answer with last year's tab active is last year's card too.
   `tests/test_de_watergroep.py` pins the three shapes with the clock at
-  5 January 2027. A card that is there and does not parse fails, so the
-  entry keeps the card it holds and the live check reports it.
+  5 January 2027.
+- A new card that cannot show a leg yet is not out either. The 2027 one
+  came up on 23 December 2026 with the new drinkwater rate and the sentence
+  in place of the gemeentelijke bijdrage, on all 41 communes asked, Halle
+  among them.
+- A card that is there and does not parse fails, so the entry keeps the
+  card it holds and the live check reports it.
 
 ### A commune whose page will not show a leg
 
-`fetch_for_commune` catches `UnshowableLeg` for a picked commune and
-serves the current default (Halle) card instead, logged as a warning and
-labelled "Halle (DWG-served default)" so the swap shows on the entity and
-in diagnostics. It does not fall back to that commune's own last-year
-card, which would stand only until 31 March and then sit there stale.
+`fetch_for_commune` catches `UnshowableLeg` for a picked commune, after 31
+March or when last year's card cannot show the leg either, and serves the
+default (Halle) card instead, logged as a warning and labelled "Halle
+(DWG-served default)" so the swap shows on the entity and in diagnostics.
 3660 Opglabbeek has printed the sentence for months and could not be set
 up at all before this; for Opglabbeek the default is the figure the bill
 was calculated at.
 
 Only that failure is caught. An omitted row on the current card fails, and
-so does an unshowable leg on the default commune itself, as there is no
-default to swap it for.
+so does, after 31 March, an unshowable leg on the default commune itself,
+as there is no default to swap it for.
 
 ## Failures
 
@@ -144,8 +148,8 @@ default to swap it for.
   empty too or after 31 March ("not published, or an invalid GUID", or for
   a commune gone from the dropdown a line asking to choose it again), one
   without "Basistarief", no "Basistarief per m³" block, no drinkwater row,
-  a missing leg, an unshowable leg on the default card, a dropdown with no
-  options.
+  a missing leg, an unshowable leg on the default card after 31 March, a
+  dropdown with no options.
 
 ## Checks
 

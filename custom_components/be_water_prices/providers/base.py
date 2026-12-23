@@ -195,7 +195,8 @@ class PageNotFound(ExtractorError):
 
 
 class CardNotPublished(ExtractorError):
-    """The operator has put up no card for the year asked for.
+    """The operator has put up no card for the year asked for, or one it
+    says itself is not complete.
 
     Told apart from a card that is there and cannot be read: only the first
     is what last year's card stands in for, see :func:`newest_published`.
