@@ -323,8 +323,8 @@ its comfort rate as twice the basis.
 
 ### `_walloon_simple.py`: the Walloon helpers
 
-Shared by every Walloon extractor. The small intercommunales (IEG, AIEM,
-and AIEC's fallback) are built whole with
+Shared by every Walloon extractor. The small intercommunales IEG and AIEM
+are built whole with
 `build_extractor(utility_id=, label=, source_url=,
 publication_label_prefix=)`, which wires `fetch_tariff` and
 `parse_tariff`. IDEN and CIESAC read their three-field card with

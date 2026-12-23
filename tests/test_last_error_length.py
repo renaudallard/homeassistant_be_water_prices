@@ -148,15 +148,6 @@ async def _vivaqua(monkeypatch: pytest.MonkeyPatch) -> None:
     assert await vivaqua.fetch(None) == "the tariff"  # type: ignore[arg-type,comparison-overlap]
 
 
-async def _aiec_page(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def aggregator(_session: object) -> str:
-        return "the aggregator's card"
-
-    monkeypatch.setattr(aiec, "fetch_html", _refused)
-    monkeypatch.setattr(aiec, "_fetch_aggregator", aggregator)
-    assert await aiec.fetch(None) == "the aggregator's card"  # type: ignore[arg-type,comparison-overlap]
-
-
 async def _aiec_picture(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(aiec, "fetch_picture_text", _refused)
     assert await aiec._read_picture(None, date(2026, 4, 1), "https://x.test/p.jpg") is None  # type: ignore[arg-type]
@@ -164,8 +155,8 @@ async def _aiec_picture(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.parametrize(
     "provider",
-    [_vivaqua, _aiec_page, _aiec_picture],
-    ids=["vivaqua", "aiec page", "aiec picture"],
+    [_vivaqua, _aiec_picture],
+    ids=["vivaqua", "aiec picture"],
 )
 async def test_a_provider_logs_what_a_page_said_in_a_few_hundred_characters(
     provider: Any, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture

@@ -48,6 +48,7 @@ from custom_components.be_water_prices.providers._pdf import (
     read_pictures_through,
 )
 from custom_components.be_water_prices.providers.base import (
+    ExtractorError,
     TransientFetchError,
     WaterTariff,
 )
@@ -66,10 +67,6 @@ def _ocr(edition: str) -> str:
 def _page(picture: str = "Tarif-2026-04-1-") -> str:
     """AIEC's page, showing the picture named ``picture``."""
     return fixture_html("aiec_operator_2026.html").replace("Tarif-2026-04-1-", picture)
-
-
-def _aggregator() -> WaterTariff:
-    return aiec.parse_tariff(fixture_html("aiec_callmepower_2026.html"), year=2026)
 
 
 class _Chunks:
@@ -114,13 +111,13 @@ def _fetch(
     *,
     reader: Any = None,
     session: Any = None,
+    unread: list[str] | None = None,
 ) -> tuple[WaterTariff, list[str]]:
     """aiec.fetch on ``page``, the archive answering ``archived``; the
-    readings it refused come back beside the card."""
-    unread: list[str] = []
+    readings it refused come back beside the card, and in ``unread``."""
+    unread = [] if unread is None else unread
     with (
         patch.object(aiec, "fetch_html", new=AsyncMock(return_value=page)),
-        patch.object(aiec, "_fetch_aggregator", new=AsyncMock(return_value=_aggregator())),
         patch.object(aiec, "archived_picture_text", new=archived),
         collect_unread_pictures(unread),
     ):
@@ -130,6 +127,17 @@ def _fetch(
             with read_pictures_through(reader):
                 card = asyncio.run(aiec.fetch(session))
     return card, unread
+
+
+def _refused(
+    page: str, archived: AsyncMock, *, reader: Any = None, session: Any = None
+) -> list[str]:
+    """The readings refused on the way to refusing the card on ``page``.
+    Callmepower's 2,460 was served here, against AIEC's 3,050."""
+    unread: list[str] = []
+    with pytest.raises(ExtractorError, match="has not been read yet"):
+        _fetch(page, archived, reader=reader, session=session, unread=unread)
+    return unread
 
 
 def test_an_installation_serves_the_archives_reading_once_it_checks_out() -> None:
@@ -146,26 +154,38 @@ def test_an_installation_serves_the_archives_reading_once_it_checks_out() -> Non
 
 def test_a_reading_that_does_not_check_out_is_not_served() -> None:
     """Tesseract lost the point of 1.2694 on the 2021 card."""
-    card, unread = _fetch(_page("Tarif-2026-01-1-"), AsyncMock(return_value=_ocr("2021-06-01")))
-    assert card.publication_label.startswith("AIEC tarifs (via Callmepower)")
+    unread = _refused(_page("Tarif-2026-01-1-"), AsyncMock(return_value=_ocr("2021-06-01")))
     assert len(unread) == 1 and "misses first total TVAC" in unread[0]
 
 
 def test_a_reading_of_another_card_is_not_served_for_this_one() -> None:
     """April's text under January's picture agrees with itself, so only the
     date the card states tells it apart."""
-    card, unread = _fetch(_page("Tarif-2026-01-1-"), AsyncMock(return_value=_ocr("2026-04-01")))
-    assert card.publication_label.startswith("AIEC tarifs (via Callmepower)")
+    unread = _refused(_page("Tarif-2026-01-1-"), AsyncMock(return_value=_ocr("2026-04-01")))
     assert len(unread) == 1 and "does not state 01/01/2026" in unread[0]
 
 
-def test_a_picture_nobody_has_read_falls_back_to_the_aggregator() -> None:
-    card, unread = _fetch(_page("Tarif-2026-01-1-"), AsyncMock(return_value=None))
-    assert card.publication_label.startswith("AIEC tarifs (via Callmepower)")
-    assert unread == []
+def test_a_picture_nobody_has_read_fails() -> None:
+    assert _refused(_page("Tarif-2026-01-1-"), AsyncMock(return_value=None)) == []
 
 
-def test_an_archive_blip_is_raised_rather_than_swapped_for_the_aggregator() -> None:
+@pytest.mark.parametrize("page", ["", "<p>Site en maintenance</p>", "<img src='prix.png'>"])
+def test_a_page_without_a_dated_picture_fails(page: str) -> None:
+    with pytest.raises(ExtractorError, match="shows no card picture"):
+        _fetch(page, AsyncMock(side_effect=AssertionError("asked the archive")))
+
+
+def test_the_picture_is_found_under_the_name_of_the_edition_before() -> None:
+    """The page of 19 February 2026 carried Files/Image/Prix20260101.jpg."""
+    page = '<img src="Files/Image/Prix20260101.jpg">'
+    archived = AsyncMock(return_value=_ocr("2026-01-01"))
+    card, _unread = _fetch(page, archived)
+    assert card.valid_from == date(2026, 1, 1)
+    url = archived.await_args.args[2]
+    assert url == "https://www.eauxducondroz.be/Files/Image/Prix20260101.jpg"
+
+
+def test_an_archive_blip_is_raised_as_one() -> None:
     archived = AsyncMock(side_effect=TransientFetchError("HTTP 503 from the archive"))
     with pytest.raises(TransientFetchError):
         _fetch(_page("Tarif-2026-01-1-"), archived)
@@ -183,8 +203,7 @@ def test_a_transcribed_card_does_not_ask_the_archive() -> None:
 def test_a_picture_off_aiecs_site_is_never_read() -> None:
     page = '<img src="https://evil.test/Tarif-2027-01-1-x.jpg">'
     archived = AsyncMock(side_effect=AssertionError("asked the archive"))
-    card, _unread = _fetch(page, archived)
-    assert card.publication_label.startswith("AIEC tarifs (via Callmepower)")
+    assert _refused(page, archived) == []
     archived.assert_not_awaited()
 
 
@@ -244,8 +263,7 @@ def test_an_answer_that_is_not_a_picture_is_not_read() -> None:
 
     session = _Session(b"<html>moved</html>")
     archived = AsyncMock(side_effect=AssertionError("asked the archive"))
-    card, unread = _fetch(_page("Tarif-2026-01-1-"), archived, reader=reader, session=session)
-    assert card.publication_label.startswith("AIEC tarifs (via Callmepower)")
+    unread = _refused(_page("Tarif-2026-01-1-"), archived, reader=reader, session=session)
     assert len(unread) == 1 and "not a JPEG or a PNG" in unread[0]
 
 
@@ -254,8 +272,7 @@ def test_an_ocr_engine_that_fails_is_a_refusal_not_a_crash() -> None:
         raise OSError("tesseract: no such file")
 
     archived = AsyncMock(side_effect=AssertionError("asked the archive"))
-    card, unread = _fetch(_page("Tarif-2026-01-1-"), archived, reader=reader, session=_Session())
-    assert card.publication_label.startswith("AIEC tarifs (via Callmepower)")
+    unread = _refused(_page("Tarif-2026-01-1-"), archived, reader=reader, session=_Session())
     assert len(unread) == 1 and "could not read the picture" in unread[0]
 
 

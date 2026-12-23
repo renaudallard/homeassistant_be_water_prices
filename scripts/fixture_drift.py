@@ -308,10 +308,8 @@ CHECKS: list[FixtureCheck] = [
         lambda s: get("aiem").fetch(s),
     ),
     FixtureCheck(
-        # Against AIEC's own page, not the aggregator's: the aggregator is
-        # only the fallback now, and a move on it would report a drift in
-        # a number nobody is billed on. A new card picture makes this
-        # check fail, which is the signal to read it and add its rate.
+        # A new card picture makes this check fail, which is the signal to
+        # read it and add its rate.
         "AIEC",
         "aiec_operator_2026.html",
         lambda b: _aiec_card(_t(b)),

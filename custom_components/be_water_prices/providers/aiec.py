@@ -45,13 +45,13 @@ figures rather than labels or positions.
 A card transcribed by hand in ``_TRANSCRIBED`` is served before any
 reading, and when the archiver reads that card too, a reading that
 disagrees with it is reported. A picture neither transcribed nor read
-falls back to the Callmepower aggregator dated from the picture, which is
-what every AIEC entry had until the reading existed: the aggregator sat on
-2,460 for the five months after AIEC moved to 3,050, which under-billed
-an 80 m3 household by 53.16 EUR a year with nothing anywhere to show it.
+fails the fetch: the entry keeps the card it holds, a new one takes the
+archive's last, and the live check opens an issue. The Callmepower
+aggregator stood in for it once, on 2,460 for the months after AIEC moved
+to 3,050, and any odd answer from AIEC's site swapped the right card for
+that one: 53.16 EUR a year short at 80 m3.
 
-Sources: https://www.eauxducondroz.be/Prix.htm
-         https://callmepower.be/fr/eau/distributeurs/aiec
+Source: https://www.eauxducondroz.be/Prix.htm
 """
 
 from __future__ import annotations
@@ -77,8 +77,7 @@ from ._pdf import (
     note_unread_picture,
     reads_pictures,
 )
-from ._walloon_simple import build_extractor, build_tariff, spge_components
-from ._walloon_simple import parse_tariff as _parse_tariff
+from ._walloon_simple import build_tariff, spge_components
 from .base import (
     ExtractorError,
     TransientFetchError,
@@ -91,28 +90,17 @@ _LOGGER = logging.getLogger(__name__)
 
 UTILITY_ID = "aiec"
 LABEL = "AIEC"
-SOURCE_URL = "https://callmepower.be/fr/eau/distributeurs/aiec"
-_LABEL_PREFIX = "AIEC tarifs (via Callmepower)"
 
-
-def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
-    return _parse_tariff(
-        html,
-        utility_id=UTILITY_ID,
-        source_url=SOURCE_URL,
-        label_prefix=_LABEL_PREFIX,
-        year=year,
-    )
-
-
-# The operator's own page, and the card picture it embeds. The trailing
-# hash is the CMS dedupe suffix, as on the Water-link and Aquaduin links.
+# The operator's own page, and the card picture it embeds, named
+# "Tarif-2026-04-1-WEaf268c1c2a.jpg" since April 2026, the tail being the CMS
+# dedupe hash, and "Prix20260101.jpg" the edition before.
 # The gap before the extension is bounded: unbounded, every date with no
 # picture after it scanned to the end of the page and back, which made a
 # hostile page cost the square of its length.
 OPERATOR_URL = "https://www.eauxducondroz.be/Prix.htm"
 _CARD_IMAGE_RE = re.compile(
-    r"Tarif-(20\d\d)-(\d{1,2})-(\d{1,2})[^\"'>\s]{0,200}\.jpe?g",
+    r"(?:Tarif-(20\d\d)-(\d{1,2})-(\d{1,2})|Prix(20\d\d)(\d\d)(\d\d))"
+    r"[^\"'>\s]{0,200}\.(?:jpe?g|png)",
     re.IGNORECASE,
 )
 # How far back from a picture's name its path may start, and what ends it:
@@ -147,7 +135,7 @@ class Picture:
 # The figures each card prints, keyed by the day it took effect, which is
 # the day its picture's file name carries. Read off the picture by hand.
 # A date that is not here is served from the archive's reading of the
-# picture once it checks out, and from the aggregator until then.
+# picture once it checks out, and fails the fetch until then.
 _TRANSCRIBED: dict[date, _Card] = {
     # "STRUCTURE TARIFAIRE DE L'EAU AU 01/04/2026": CVD 3,050 EUR, CVA
     # 2,748 EUR and the "Contribution au Fonds social" 0,0339 EUR HTVA,
@@ -216,14 +204,12 @@ def _picture_url(html: str, start: int) -> str | None:
 def published_card(html: str) -> Picture | None:
     """The newest card picture on AIEC's page.
 
-    ``None`` when the page carries no card whose name states a date, which
-    is not a reason to refuse the aggregator: it is the state the page was
-    in before AIEC started dating its pictures.
+    ``None`` when the page carries no card whose name states a date.
     """
     newest: Picture | None = None
     for match in _CARD_IMAGE_RE.finditer(html):
         try:
-            published = date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+            published = date(*(int(part) for part in match.groups() if part is not None))
         except ValueError:
             continue
         if newest is None or published > newest.published:
@@ -235,39 +221,6 @@ def published_card_date(html: str) -> date | None:
     """The day the newest card picture on AIEC's page took effect."""
     picture = published_card(html)
     return picture.published if picture is not None else None
-
-
-def date_against_operator(tariff: WaterTariff, published: date | None) -> WaterTariff:
-    """Date the aggregator card from the operator's own card picture.
-
-    The aggregator prints no effective date, so :func:`build_tariff` stamps
-    every card 1 January. The operator's picture is dated, and when it is
-    dated later in the same year that is the day the rate it carries took
-    effect, so the card is re-dated to it.
-
-    That is all this can do. Comparing the two dates and refusing the
-    mismatch, which is what this did first, cannot work: the aggregator
-    card is 1 January by construction, so the refusal could never be
-    cleared by the aggregator catching up, only by the next 1 January.
-    Every AIEC entry went dark, and a fresh one could not finish setup.
-
-    Re-dating instead leaves the household with a working entry whose
-    ``valid_from`` says which card it is on, and hands the staleness
-    machinery something real to work with.
-    """
-    if published is None or published <= tariff.valid_from:
-        return tariff
-    if published.year != tariff.valid_from.year:
-        # A picture from another year says nothing about this card.
-        return tariff
-    _LOGGER.info(
-        "AIEC published a card effective %s; dating the %s card to it until the "
-        "archive's reading of the picture on %s checks out",
-        published.isoformat(),
-        SOURCE_URL,
-        OPERATOR_URL,
-    )
-    return dataclasses.replace(tariff, valid_from=published)
 
 
 async def _read_picture(
@@ -310,32 +263,14 @@ def _same_rates(a: WaterTariff, b: WaterTariff) -> bool:
 
 
 async def fetch(session: aiohttp.ClientSession) -> WaterTariff:
-    try:
-        html = await fetch_html(session, OPERATOR_URL)
-    except TransientFetchError:
-        # The rate lives on this page now, so a DNS blip or a 5xx must not
-        # quietly swap it for the aggregator's, which was 53 EUR a year
-        # short the last time the two disagreed. Let it through: an entry
-        # that already has a card keeps serving it behind the ordinary
-        # stale-snapshot machinery, and a fresh one retries.
-        raise
-    except ExtractorError as err:
-        # Not a blip: the page has moved or stopped being a page. There is
-        # then no way to tell which card is on screen, and the aggregator
-        # standing in undated is better than nothing at all.
-        _LOGGER.warning(
-            "could not read %s: %s; serving %s",
-            OPERATOR_URL,
-            first_line(error_text(err)),
-            SOURCE_URL,
-        )
-        return await _fetch_aggregator(session)
+    html = await fetch_html(session, OPERATOR_URL)
     # The page is parsed off the event loop, as every other extractor's is.
     picture = await asyncio.to_thread(published_card, html)
-    published = picture.published if picture is not None else None
-    transcribed = card_from_operator_page(published)
+    if picture is None:
+        raise ExtractorError(f"{OPERATOR_URL} shows no card picture with a date in its name")
+    transcribed = card_from_operator_page(picture.published)
     if transcribed is not None:
-        if picture is not None and picture.url is not None and reads_pictures():
+        if picture.url is not None and reads_pictures():
             # The archiver reads the transcribed card too, so a reading
             # that would have disagreed with a person is known about. Only
             # a comparison: a picture that cannot be fetched today must not
@@ -357,28 +292,15 @@ async def fetch(session: aiohttp.ClientSession) -> WaterTariff:
                     f"{transcribed.fse_eur_per_m3}"
                 )
         return transcribed
-    if picture is not None and picture.url is not None:
+    if picture.url is not None:
         read = await _read_picture(session, picture.published, picture.url)
         if read is not None:
             return read
-    if published is not None:
-        _LOGGER.warning(
-            "AIEC published a card effective %s that neither this release nor the "
-            "archive has read yet; serving %s until one does, which was 53.16 EUR a "
-            "year short the last time the two disagreed",
-            published.isoformat(),
-            SOURCE_URL,
-        )
-    tariff = await _fetch_aggregator(session)
-    return date_against_operator(tariff, published)
+    raise ExtractorError(
+        f"AIEC's card effective {picture.published.isoformat()} has not been read yet, "
+        "by this release or by the card archive"
+    )
 
-
-_fetch_aggregator = build_extractor(
-    utility_id=UTILITY_ID,
-    label=LABEL,
-    source_url=SOURCE_URL,
-    publication_label_prefix=_LABEL_PREFIX,
-).fetch
 
 EXTRACTOR = WaterExtractor(
     id=UTILITY_ID,

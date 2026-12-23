@@ -41,10 +41,10 @@ The redevance is materialised at parse time from the regulator-defined
 
 IEG and AIEM expose their CVD in the prose of their own site. AIEC
 publishes its card as a picture, so :mod:`aiec` reads the picture's date
-and serves the rate transcribed against it, with Callmepower's public
-aggregator listing behind it. CIESAC and IDEN print a three-field card
-that :mod:`_webdev_card` reads. The aggregator supplied all three once and
-was found wrong on every one of them, so it is nobody's first source.
+and serves the rate transcribed or read off it. CIESAC and IDEN print a
+three-field card that :mod:`_webdev_card` reads. The Callmepower aggregator
+supplied all three once and was found wrong on every one of them, so no
+price is read from it any more.
 
 Saint-Léger's own water service uses :func:`build_tariff` only: its
 council decision is a scan, so :mod:`saint_leger` serves the transcribed

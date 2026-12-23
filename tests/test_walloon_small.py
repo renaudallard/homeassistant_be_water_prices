@@ -29,24 +29,33 @@ from __future__ import annotations
 
 import asyncio
 from datetime import date
+from functools import partial
 from typing import Any
 from unittest.mock import patch
 
 import pytest
 
-from custom_components.be_water_prices.providers import ExtractorError
-from custom_components.be_water_prices.providers._walloon_simple import parse_cvd
-from custom_components.be_water_prices.providers.aiec import parse_tariff as parse_aiec
+from custom_components.be_water_prices.providers import ExtractorError, TransientFetchError
+from custom_components.be_water_prices.providers._walloon_simple import parse_cvd, parse_tariff
 from custom_components.be_water_prices.providers.aiem import parse_tariff as parse_aiem
 from custom_components.be_water_prices.providers.ieg import parse_tariff as parse_ieg
 from tests import SPGE_CVA_2026, SPGE_FSE_2026, fixture_html
+
+# Callmepower's page for AIEC: no operator is read from it any more, and it
+# keeps the shared parser to a page that prints a value before its label.
+parse_callmepower = partial(
+    parse_tariff,
+    utility_id="aiec",
+    source_url="https://callmepower.be/fr/eau/distributeurs/aiec",
+    label_prefix="AIEC",
+)
 
 
 def test_each_utility_parses_its_2026_cvd() -> None:
     cases = [
         (parse_ieg, "ieg_2026.html", 2.38),
         (parse_aiem, "aiem_2026.html", 2.87),
-        (parse_aiec, "aiec_callmepower_2026.html", 2.46),
+        (parse_callmepower, "aiec_callmepower_2026.html", 2.46),
     ]
     for parse_fn, fixture, expected_cvd in cases:
         t = parse_fn(fixture_html(fixture), year=2026)
@@ -75,7 +84,7 @@ def test_callmepower_parser_ignores_the_summary_card_cva_value() -> None:
     # the CVA; for AIEC (CVD 2,46 < CVA 2,748) that inflated the rate. The
     # parser anchors on the prose "distribution (CVD) : N €" so the real
     # CVD wins on a Callmepower page, whichever side of the CVA it sits.
-    aiec = parse_aiec(fixture_html("aiec_callmepower_2026.html"), year=2026)
+    aiec = parse_callmepower(fixture_html("aiec_callmepower_2026.html"), year=2026)
     assert aiec.cvd_eur_per_m3 == 2.46
     assert aiec.cvd_eur_per_m3 != 2.748  # the CVA card value, not the CVD
 
@@ -389,58 +398,6 @@ def test_a_cvd_change_dated_this_year_moves_valid_from() -> None:
     assert moved.valid_from == date(2026, 2, 1)
 
 
-def test_aiec_dates_its_card_from_the_operator_s_picture() -> None:
-    """AIEC moved on 1 April 2026; the aggregator prints no date at all."""
-    from custom_components.be_water_prices.providers import aiec
-
-    card = parse_aiec(fixture_html("aiec_callmepower_2026.html"), year=2026)
-    assert card.valid_from == date(2026, 1, 1)  # build_tariff stamps 1 January
-    page = fixture_html("aiec_operator_2026.html")
-    assert aiec.published_card_date(page) == date(2026, 4, 1)
-    assert aiec.date_against_operator(card, date(2026, 4, 1)).valid_from == date(2026, 4, 1)
-
-
-def test_aiec_still_serves_a_card_once_the_aggregator_catches_up() -> None:
-    """Refusing the mismatch could never clear: the card is 1 January by construction."""
-    from custom_components.be_water_prices.providers import aiec
-
-    caught_up = parse_aiec(
-        fixture_html("aiec_callmepower_2026.html").replace("2,46", "3,05"), year=2026
-    )
-    assert caught_up.cvd_eur_per_m3 == 3.05
-    dated = aiec.date_against_operator(caught_up, date(2026, 4, 1))
-    assert dated.cvd_eur_per_m3 == 3.05
-    assert dated.valid_from == date(2026, 4, 1)
-
-
-def test_aiec_leaves_a_card_alone_when_the_page_dates_none() -> None:
-    """Before AIEC dated its pictures there was nothing to date against."""
-    from custom_components.be_water_prices.providers import aiec
-
-    card = parse_aiec(fixture_html("aiec_callmepower_2026.html"), year=2026)
-    assert aiec.published_card_date("<html><img src='logo.png'></html>") is None
-    assert aiec.date_against_operator(card, None).valid_from == date(2026, 1, 1)
-
-
-def test_aiec_falls_back_when_the_operator_page_has_moved() -> None:
-    """A 404 leaves no way to tell which card is on screen.
-
-    The aggregator's rate is the wrong one today, but a card nobody can
-    date is all there is at that point, and something beats nothing.
-    """
-    from unittest.mock import AsyncMock, patch
-
-    from custom_components.be_water_prices.providers import aiec
-
-    card = parse_aiec(fixture_html("aiec_callmepower_2026.html"), year=2026)
-    with (
-        patch.object(aiec, "_fetch_aggregator", new=AsyncMock(return_value=card)),
-        patch.object(aiec, "fetch_html", new=AsyncMock(side_effect=ExtractorError("HTTP 404"))),
-    ):
-        got = asyncio.run(aiec.fetch(session=None))  # type: ignore[arg-type]
-    assert got.cvd_eur_per_m3 == 2.46
-
-
 def test_an_anchor_that_matches_twice_takes_the_current_value() -> None:
     """A historic value printed first used to win: 2,46 against 2,90."""
     from custom_components.be_water_prices.providers._walloon_simple import parse_cvd
@@ -471,7 +428,7 @@ def test_the_labelled_cvd_anchor_stays_linear_on_a_run_of_whitespace() -> None:
     padded = page.replace(
         anchor, "Distribution (<strong>CVD</strong>)" + " " * 50_000 + "X, calcul"
     )
-    assert parse_aiec(padded, year=2026).cvd_eur_per_m3 == 2.46
+    assert parse_callmepower(padded, year=2026).cvd_eur_per_m3 == 2.46
 
 
 def test_an_out_of_window_anchor_still_falls_through_to_the_scan() -> None:
@@ -552,8 +509,6 @@ def test_aiec_serves_the_rate_its_own_card_prints() -> None:
     assert card.cvd_eur_per_m3 == 3.050
     assert card.valid_from == date(2026, 4, 1)
     assert card.yearly_fixed_fee == pytest.approx(143.44)  # 20 x CVD + 30 x CVA
-    # The aggregator, which is what this replaces.
-    assert parse_aiec(fixture_html("aiec_callmepower_2026.html"), year=2026).cvd_eur_per_m3 == 2.46
 
 
 def test_the_aiec_card_reproduces_the_table_printed_beside_it() -> None:
@@ -579,7 +534,7 @@ def test_the_aiec_card_reproduces_the_table_printed_beside_it() -> None:
         assert abs(billed - printed) < 0.5, (consumption, billed, printed)
 
 
-def test_a_card_nobody_has_read_falls_back_instead_of_guessing() -> None:
+def test_a_card_nobody_has_read_is_not_guessed() -> None:
     """A new picture means a rate we do not have, not a rate we invent."""
     from custom_components.be_water_prices.providers import aiec
 
@@ -607,10 +562,10 @@ def test_a_hostile_aiec_page_is_read_in_linear_time() -> None:
 
     from custom_components.be_water_prices.providers import aiec
 
-    body = "Tarif-2026-1-1" * 4000
-    started = time.perf_counter()
-    assert aiec.published_card_date(body) is None
-    assert time.perf_counter() - started < 1.0
+    for name in ("Tarif-2026-1-1", "Prix20260101"):
+        started = time.perf_counter()
+        assert aiec.published_card_date(name * 4000) is None
+        assert time.perf_counter() - started < 1.0
 
 
 def test_aiec_parses_its_operator_page_off_the_event_loop() -> None:
@@ -664,29 +619,20 @@ def test_the_three_largest_walloon_pages_also_fail_on_a_missing_cva(
         parsers[parse](without, year=2026)
 
 
-@pytest.mark.asyncio
-async def test_a_blip_on_the_aiec_page_does_not_serve_the_aggregator() -> None:
-    """The rate lives on that page now, so losing it must not go unnoticed.
-
-    Falling back on a blip publishes the aggregator's 2,460 where the
-    operator's card says 3,050, which is 53.16 EUR a year short and looks
-    like an ordinary successful fetch from every angle.
-    """
+@pytest.mark.parametrize("failure", [TransientFetchError("HTTP 503"), ExtractorError("HTTP 404")])
+async def test_a_failure_on_the_aiec_page_is_raised(failure: ExtractorError) -> None:
+    """Callmepower's 2,460 was served over the held 3,050 card for a 404,
+    53.16 EUR a year short and like an ordinary fetch from every angle."""
     from unittest.mock import AsyncMock, patch
 
     from custom_components.be_water_prices.providers import aiec
-    from custom_components.be_water_prices.providers.base import TransientFetchError
 
-    aggregator = AsyncMock()
     with (
-        patch.object(
-            aiec, "fetch_html", new=AsyncMock(side_effect=TransientFetchError("HTTP 503"))
-        ),
-        patch.object(aiec, "_fetch_aggregator", new=aggregator),
-        pytest.raises(TransientFetchError),
+        patch.object(aiec, "fetch_html", new=AsyncMock(side_effect=failure)),
+        pytest.raises(type(failure)) as raised,
     ):
-        await aiec.fetch(object())
-    aggregator.assert_not_awaited()
+        await aiec.fetch(None)  # type: ignore[arg-type]
+    assert raised.value is failure
 
 
 # The SPGE figures each page prints.
