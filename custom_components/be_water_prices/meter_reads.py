@@ -51,7 +51,12 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import VolumeConverter
 
-from .ytd_fold import _AWAY_M3_PER_DAY, _IMPLAUSIBLE_JUMP_M3, _SECONDS_PER_DAY
+from .ytd_fold import (
+    _AWAY_M3_PER_DAY,
+    _IMPLAUSIBLE_JUMP_M3,
+    _RECORDER_LAG_M3,
+    _SECONDS_PER_DAY,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -402,6 +407,14 @@ async def _recorder_daily_rows(
     return rows
 
 
+# How many days back a register that falls may show a misread began. A digit
+# misread or mistyped is put right within days; further back, a register that
+# has been replaced starts to pass for one that has come back.
+_MISREAD_DAYS = 7
+# Midnights are an hour further apart, or nearer, across a clock change.
+_DST_S = 3600.0
+
+
 async def _recorder_ytd_m3(
     hass: HomeAssistant, entity_id: str, start: date, end: date, *, register: bool = True
 ) -> tuple[float, float] | None:
@@ -476,10 +489,10 @@ def _admitted_changes(
     register: float | None = None
     # A register drop waiting for the bucket after it, see below.
     pending_drop = 0.0
-    # The registers either side of the last admitted bucket, so a fall
-    # that comes after it can show it was a misread. Kept across refused
-    # buckets and gaps, which do not move the bucket it belongs to.
-    around: tuple[float, float] | None = None
+    # The registers either side of each admitted bucket, so a fall that
+    # comes after it can show it was a misread. None where they do not
+    # measure its water.
+    around: list[tuple[float, float] | None] = []
     # Asking for a day period makes Home Assistant re-align the end of the
     # window to the following local midnight, and the end handed over is
     # already midnight, so the query comes back one day longer than it was
@@ -543,7 +556,7 @@ def _admitted_changes(
             # back the last admitted bucket has already been settled
             # against it, and holding it as well would cost the next day.
             refused += 1
-            taken = _took_back_a_spike(admitted, around, register)
+            taken = _took_back_a_spike(admitted, around, register, bucket)
             if taken is None:
                 pending_drop += float(delta)
             else:
@@ -562,7 +575,7 @@ def _admitted_changes(
             admitted.append((bucket, netted))
             # Its water is measured across the drop, not from the
             # register before it, so there is no spike to read off it.
-            around = None
+            around.append(None)
             continue
         if _change_exceeds_the_register(row):
             # A register cannot consume more than it reads. Home Assistant
@@ -584,7 +597,7 @@ def _admitted_changes(
             # bucket instead. One below 0 is imported history joining the
             # live register, see _change_exceeds_the_register, and climbs
             # like any other.
-            taken = _took_back_a_spike(admitted, around, register)
+            taken = _took_back_a_spike(admitted, around, register, bucket)
             if taken is not None:
                 taken_back += taken
                 refused += 1
@@ -595,7 +608,7 @@ def _admitted_changes(
                     refused += 1
                     continue
                 admitted.append((bucket, climb))
-                around = (before, register)
+                around.append((before, register))
                 continue
             _LOGGER.debug(
                 "%s: dropping a bucket whose change %s exceeds the register %s",
@@ -609,41 +622,77 @@ def _admitted_changes(
             refused += 1
             continue
         admitted.append((bucket, float(delta)))
-        around = None if before is None or register is None else (before, register)
+        if register is None:
+            around.append(None)
+        else:
+            # The first bucket has none before it to start from, and its own
+            # change says where the register stood.
+            around.append((register - float(delta) if before is None else before, register))
     return admitted, refused, taken_back
 
 
 def _took_back_a_spike(
     admitted: list[tuple[float | None, float]],
-    around: tuple[float, float] | None,
+    around: list[tuple[float, float] | None],
     register: float | None,
+    bucket: float | None,
 ) -> float | None:
-    """Cap the last admitted bucket when ``register`` shows it was a misread.
+    """Cap the admitted bucket ``register`` shows was a misread.
 
-    Returns how much the cap took out of it, or ``None`` when the register
-    says nothing about that bucket.
+    Returns how much the cap took out, or ``None`` when the register says
+    nothing about the buckets before it.
 
-    ``around`` holds the registers at the end of the bucket before that
-    one and at its own end. A meter that misreads high before midnight and
-    is corrected after it leaves the spike in an admitted bucket and the
-    correction in the next one, either as a negative change or, past a
-    tenth of the register, as a reset that is refused. Netting only went
-    forward, so the spike stayed in the year and in the rolling year.
+    ``around`` holds, for each admitted bucket, the registers at the end of
+    the bucket before it and at its own end. A meter that misreads high
+    before midnight and is corrected after it leaves the spike in an
+    admitted bucket and the correction in a later one, either as a negative
+    change or, past a tenth of the register, as a reset that is refused.
+    Netting only went forward, so the spike stayed in the year and in the
+    rolling year.
 
     A register that comes back between the two shows the high one was the
-    outlier, and the bucket keeps only the climb to where it came back.
-    One that comes back below where it stood before is a dip or a swap,
-    and says nothing about the day before it.
+    outlier, and the bucket keeps only the climb to where it came back. One
+    that comes back below where the bucket began goes on to the bucket
+    before, since a misread can stand for days before anyone corrects it:
+    the days on top of it began and ended on the wrong register, and their
+    water is in the climb the misread day keeps. Going back like that is
+    for a jump larger than all the days it would take out, and for
+    _MISREAD_DAYS at most: a counter that restarts from 0 every few days
+    comes back between the days of the run before as well, and those hold
+    water that was drawn. Below them all it is a dip or a swap.
     """
-    if around is None or register is None:
+    if register is None:
         return None
-    before, high = around
-    if not before <= register < high:
-        return None
-    bucket, m3 = admitted[-1]
-    capped = min(m3, register - before)
-    admitted[-1] = (bucket, capped)
-    return m3 - capped
+    last = len(admitted) - 1
+    for index in range(last, -1, -1):
+        span = around[index]
+        start, m3 = admitted[index]
+        if span is None:
+            return None
+        if index < last and (
+            start is None
+            or bucket is None
+            or bucket - start > _MISREAD_DAYS * _SECONDS_PER_DAY + _DST_S
+        ):
+            return None
+        before, high = span
+        if register >= high:
+            return None
+        if register < before:
+            continue
+        if index < last:
+            on_top = sum(water for _, water in admitted[index + 1 :])
+            if m3 - (register - before) <= _RECORDER_LAG_M3 + on_top:
+                return None
+        taken = 0.0
+        for later in range(index, len(admitted)):
+            day, m3 = admitted[later]
+            kept = min(m3, register - before) if later == index else 0.0
+            taken += m3 - kept
+            admitted[later] = (day, kept)
+            around[later] = (before if later == index else register, register)
+        return taken
+    return None
 
 
 def _exceeds_a_day(

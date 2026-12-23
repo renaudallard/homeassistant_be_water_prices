@@ -563,7 +563,8 @@ you paid is worth more than a tidy chart.
   A spike corrected only after midnight is taken back as well: a register
   that falls back below the spike, but not below where it stood before the
   spike's day, shows the recorder that day was a misread, so its answer no
-  longer holds it. The refresh the correction brings usually asks before
+  longer holds it. So is one that stood up to a week before anyone put it
+  right, when it added more than 2 m³. The refresh the correction brings usually asks before
   Home Assistant has compiled the hour holding it, so that answer still
   carries the spike, and the corrected one an hour later is lower. That
   is why the misread is counted back in when the answers are compared.
@@ -766,7 +767,8 @@ date, so a bucket claiming more water than the days behind it could hold
 is dropped, and a register that went backwards is netted against the day
 after it, unless it comes back between where it stood before the last
 counted day and that day's own end: then that day was a misread and keeps
-only the climb to where the register came back. Until the recorder holds
+only the climb to where the register came back. A jump of more than 2 m³
+is taken back the same way when it stood for up to a week. Until the recorder holds
 about a year of the meter, all four report `unknown`. A read that fails
 keeps the last one for up to a week, across restarts too, so a database
 hiccup leaves the figures a day behind rather than `unknown`.
