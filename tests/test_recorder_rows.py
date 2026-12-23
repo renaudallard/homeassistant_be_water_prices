@@ -440,6 +440,19 @@ async def test_a_misread_on_new_years_day_is_taken_back() -> None:
     assert total == pytest.approx(0.5)
 
 
+async def test_a_misread_on_new_years_day_put_back_exactly_is_taken_back() -> None:
+    """With no water drawn since, the register is back where the year began,
+    which the first bucket's change gives a float step off."""
+    rows = [
+        _row(date(2026, 1, 1), change=5.3 - 2.0**-40, state=418.0, total=817.6),
+        _row(date(2026, 1, 2), change=-5.3, state=412.7, total=812.3),
+        _row(date(2026, 1, 3), change=0.2, state=412.9, total=812.5),
+    ]
+    with patch(_ROWS, new=AsyncMock(return_value=rows)):
+        total, *_ = await co._recorder_ytd_m3(None, "sensor.m", date(2026, 1, 1), date(2026, 1, 3))  # type: ignore[arg-type]
+    assert total == pytest.approx(0.2, abs=1e-5)
+
+
 async def test_a_register_replaced_near_zero_takes_no_days_back() -> None:
     """A new register standing between two days of the old one is no correction."""
     rows = [

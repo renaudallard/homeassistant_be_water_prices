@@ -33,7 +33,7 @@ water, so both halves are pinned here against the real compiler.
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -92,3 +92,38 @@ async def test_the_day_a_meter_reads_0_keeps_its_water(
     total, *_ = await _recorder_ytd_m3(hass, _METER, date(2026, 3, 1), date(2026, 3, 3))
 
     assert total == pytest.approx(1.0)  # 1000.0 -> 1001.0, every drop of it
+
+
+@pytest.mark.asyncio
+async def test_a_meter_that_reads_0_every_night_keeps_only_its_water(
+    recorder_mock: None, hass: HomeAssistant, freezer: Any
+) -> None:
+    """Back before the day's first water, the change is the register itself.
+
+    It is one sum less another, so on most days it came out a float step
+    below the register, and the reader took the 57 m3 for the day's water.
+    """
+    await hass.config.async_set_time_zone("Europe/Brussels")
+    assert await async_setup_component(hass, "sensor", {})
+    await hass.async_block_till_done()
+    tz = dt_util.get_default_time_zone()
+
+    midnight, m3 = datetime(2026, 2, 27, tzinfo=tz), 57.3
+    for _day in range(10):
+        after = round(m3 + 0.213, 3)
+        for moment, state in (
+            (midnight + timedelta(minutes=5), 0.0),
+            (midnight + timedelta(minutes=10), m3),
+            (midnight + timedelta(hours=23, minutes=55), after),
+        ):
+            freezer.move_to(moment)
+            hass.states.async_set(_METER, str(state), _ATTRS)
+            await async_wait_recording_done(hass)
+            do_adhoc_statistics(hass, start=moment.astimezone(dt_util.UTC))
+            await async_wait_recording_done(hass)
+        midnight, m3 = midnight + timedelta(days=1), after
+
+    total, *_ = await _recorder_ytd_m3(hass, _METER, date(2026, 3, 1), date(2026, 3, 8))
+
+    # The first day has none before it to climb from.
+    assert total == pytest.approx(7 * 0.213)

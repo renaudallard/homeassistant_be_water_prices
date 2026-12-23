@@ -265,16 +265,17 @@ a day that stood still can come out one float step off it.
 `_admitted_changes` then decides which buckets are water: it drops a
 first bucket whose change is the meter's whole running total, nets a
 negative day against the next one, keeps only the climb of a day whose
-change is at least its own register (a register below zero, as imported
-history leaves it, is not measured against), unless that change is 2 m³ at
-most, which a counter that restarted from 0 drew. It keeps only the climb
-too of the day after one that ended on a low reading, unless such a counter
-could have left it (at most 2 m³ low, and at 2 m³ at most). It caps a
-bucket that a later register shows was a misread (`_took_back_a_spike`,
-over the last admitted bucket, or up to `_MISREAD_DAYS` (7) back for a jump
-more than 2 m³ above all the water of the days after it, more than 2 m³ of
-which goes), and refuses a day claiming more than `_IMPLAUSIBLE_JUMP_M3`
-(100 m³) plus 1 m³ per day without a bucket (`_exceeds_a_day`).
+change is at least its own register, to within `_SUM_NOISE_M3` (a register
+below zero, as imported history leaves it, is not measured against), unless
+that change is 2 m³ at most, which a counter that restarted from 0 drew. It
+keeps only the climb too of the day after one that ended on a low reading,
+unless such a counter could have left it (at most 2 m³ low, and at 2 m³ at
+most). It caps a bucket that a later register shows was a misread
+(`_took_back_a_spike`, over the last admitted bucket, or up to
+`_MISREAD_DAYS` (7) back for a jump more than 2 m³ above all the water of
+the days after it, more than 2 m³ of which goes), and refuses a day claiming
+more than `_IMPLAUSIBLE_JUMP_M3` (100 m³) plus 1 m³ per day without a bucket
+(`_exceeds_a_day`).
 
 `_recorder_ytd_m3` sums what was admitted and returns it with the amount
 taken back and the start of the first bucket; a year whose buckets were all refused, more than

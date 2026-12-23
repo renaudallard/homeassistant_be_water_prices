@@ -73,10 +73,10 @@ _ENERGY_MANAGER_TIMEOUT_S = 10.0
 _REFUSALS_BEFORE_UNREADABLE = 2
 
 
-# A ``change`` is one float sum less another, so after adjusted statistics a
-# bucket that stood still can come out a float step off zero: 2**-40 m3 on a
-# sum near 5000. A thousandth of a litre is far below any meter's step and
-# far above that noise.
+# A ``change`` is one float sum less another, so it can come out a float step
+# off, 2**-40 m3 on a sum near 5000: a bucket that stood still after adjusted
+# statistics, or one that added the whole register. A thousandth of a litre is
+# far below any meter's step and far above that noise.
 _SUM_NOISE_M3 = 1e-6
 
 
@@ -662,7 +662,7 @@ def _admitted_changes(
             around.append(None)
         else:
             # The first bucket has none before it to start from, and its own
-            # change says where the register stood.
+            # change says where the register stood, to a float step.
             around.append((register - float(delta) if before is None else before, register))
     return admitted, refused, taken_back
 
@@ -714,7 +714,7 @@ def _took_back_a_spike(
         before, high = span
         if register >= high:
             return None
-        if register < before:
+        if register < before - _SUM_NOISE_M3:
             continue
         if index < last:
             on_top = sum(water for _, water in admitted[index + 1 :])
@@ -738,9 +738,7 @@ def _exceeds_a_day(
 
     The live path holds a single report that climbs more than
     ``_MAX_STEP_M3``, plus whatever the meter's absence could have added,
-    until the next reading agrees with it. The recorder path had no bound of
-    any kind, so the same physical event was arbitrated when it arrived as a
-    reading and billed on sight when it arrived as a statistics row.
+    until the next reading agrees with it. A row of statistics has none.
 
     Two shapes reach here that :func:`_change_exceeds_the_register` cannot
     see, because it compares a day against its own register rather than
@@ -795,7 +793,9 @@ def _change_exceeds_the_register(row: Any) -> bool:
 
     True when the bucket's change is at least the register reading at its
     end, which no monotonic meter can produce in a day: it is the shape
-    the recorder's reset arithmetic leaves behind after a dip.
+    the recorder's reset arithmetic leaves behind after a dip. The two are
+    the same when the dip came before the day's first water, and the change
+    then falls a float step short as often as not.
 
     A register below zero is not one that arithmetic produced. Imported
     history does that: import_statistics in delta mode works each state
@@ -808,7 +808,7 @@ def _change_exceeds_the_register(row: Any) -> bool:
     state = row.get("state")
     if change is None or state is None or float(state) < 0.0:
         return False
-    return change > 0.0 and change >= float(state)
+    return change > 0.0 and change >= float(state) - _SUM_NOISE_M3
 
 
 def _change_is_the_whole_register(row: Any) -> bool:
