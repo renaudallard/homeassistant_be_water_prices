@@ -236,8 +236,10 @@ def test_the_device_link_redacts_the_commune_too() -> None:
     )
 
     info = utility_device_info(coordinator)  # type: ignore[arg-type]
-    assert "geel" not in (info["configuration_url"] or "")
-    assert "**redacted**" in (info["configuration_url"] or "")
+    # A TypedDict until 2026.12, a dataclass since.
+    url = info["configuration_url"] if isinstance(info, dict) else info.configuration_url
+    assert "geel" not in str(url)
+    assert "**redacted**" in str(url)
 
 
 def test_label_suffix_survives_when_it_is_not_the_commune() -> None:

@@ -142,7 +142,7 @@ On every push to main, on pull requests, daily, by hand, and called by
   the engine the archive runs to AIEC's last two pictures
   (`tests/test_aiec_picture.py`); the job below skips that test.
 - `test-current-ha` runs the suite against a recent Home Assistant
-  (`HA_VERSION` 2026.11.3), on the newest of the integration's
+  (`HA_VERSION` 2026.12.3), on the newest of the integration's
   requirements. Home Assistant publishes its test harness,
   `pytest-homeassistant`, with each release under the same version, while
   `pytest-homeassistant-custom-component`, which the job above uses, stops

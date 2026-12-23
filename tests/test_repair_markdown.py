@@ -47,6 +47,7 @@ from custom_components.be_water_prices.providers.base import (
 )
 from custom_components.be_water_prices.repairs import async_create_fix_flow
 from tests import let_the_fetch_interval_pass
+from tests.harness import hand_over_flow
 from tests.test_ha_coordinator import _setup_entry, _this_years_card
 
 _MARKDOWN = "[Fix now](https://evil.example/ha) ![](https://evil.example/p.png)"
@@ -73,9 +74,7 @@ async def test_last_error_reaches_the_repair_dialog_as_plain_words(hass: HomeAss
     issue = ir.async_get(hass).async_get_issue(DOMAIN, coordinator.stale_issue_id)
     assert issue is not None
     flow = await async_create_fix_flow(hass, coordinator.stale_issue_id, issue.data)
-    flow.hass = hass
-    flow.handler = DOMAIN
-    flow.issue_id = coordinator.stale_issue_id
+    hand_over_flow(hass, flow, coordinator.stale_issue_id)
     result = await flow.async_step_init()
 
     shown = result["description_placeholders"]["last_error"]

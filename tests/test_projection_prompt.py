@@ -64,7 +64,7 @@ from custom_components.be_water_prices.repairs import (
     async_create_fix_flow,
 )
 from tests import let_the_fetch_interval_pass
-from tests.harness import MockConfigEntry
+from tests.harness import MockConfigEntry, hand_over_flow, repairs_flow_manager
 
 _ROWS = "custom_components.be_water_prices.meter_reads._recorder_daily_rows"
 _FULL_YEAR = "custom_components.be_water_prices.coordinator_meter._recorder_full_year_m3"
@@ -556,10 +556,7 @@ async def test_fix_flow_writes_the_measured_year_into_the_options(
         patch(_FULL_YEAR, new=AsyncMock(return_value=131.0)),
     ):
         flow = await async_create_fix_flow(hass, coordinator.projection_issue_id, issue.data)
-        flow.hass = hass
-        # The RepairsFlowManager sets these before the first step in production.
-        flow.handler = DOMAIN
-        flow.issue_id = coordinator.projection_issue_id
+        hand_over_flow(hass, flow, coordinator.projection_issue_id)
         result = await flow.async_step_init()
         assert result["type"] == "form"
         assert result["description_placeholders"]["metered"] == "131"
@@ -592,9 +589,7 @@ async def test_fix_flow_keeps_the_other_options(hass: HomeAssistant) -> None:
     )
     entry.add_to_hass(hass)
     flow = ProjectionOutdatedRepairFlow(entry_id=entry.entry_id, consumption_m3=131)
-    flow.hass = hass
-    flow.handler = DOMAIN
-    flow.issue_id = f"projection_outdated_{entry.entry_id}"
+    hand_over_flow(hass, flow, f"projection_outdated_{entry.entry_id}")
     result = await flow.async_step_confirm({})
     assert result["type"] == "create_entry"
     assert dict(entry.options) == {CONF_CONSUMPTION_M3_PER_YEAR: 131, **others}
@@ -624,7 +619,7 @@ async def test_opening_the_card_shows_a_form_before_doing_anything(
         patch(_YTD, new=AsyncMock(return_value=(20.0, 0.0, None))),
         patch(_FULL_YEAR, new=AsyncMock(return_value=131.0)),
     ):
-        result = await hass.data["repairs"]["flow_manager"].async_init(
+        result = await repairs_flow_manager(hass).async_init(
             DOMAIN, data={"issue_id": coordinator.projection_issue_id}
         )
 
@@ -637,9 +632,7 @@ async def test_opening_the_card_shows_a_form_before_doing_anything(
 async def test_fix_flow_aborts_when_the_entry_cannot_be_updated(hass: HomeAssistant) -> None:
     """Completing would delete the issue; aborting leaves the card in place."""
     flow = ProjectionOutdatedRepairFlow(entry_id="does-not-exist", consumption_m3=131)
-    flow.hass = hass
-    flow.handler = DOMAIN
-    flow.issue_id = "projection_outdated_does-not-exist"
+    hand_over_flow(hass, flow, "projection_outdated_does-not-exist")
     result = await flow.async_step_confirm({})
     assert result["type"] == "abort"
     assert result["reason"] == "cannot_apply"

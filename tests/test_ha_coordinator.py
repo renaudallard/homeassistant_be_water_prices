@@ -79,6 +79,8 @@ from tests import let_the_fetch_interval_pass
 from tests.harness import (
     MockConfigEntry,
     async_fire_time_changed,
+    hand_over_flow,
+    repairs_flow_manager,
 )
 
 
@@ -282,10 +284,7 @@ async def test_repair_fix_flow_triggers_coordinator_refresh(hass: HomeAssistant)
     # card was raised by the setup's own fetch a moment ago, and the retry
     # fetches all the same.
     flow = await async_create_fix_flow(hass, coordinator.stale_issue_id, issue.data)
-    flow.hass = hass
-    # The RepairsFlowManager sets these before the first step in production.
-    flow.handler = DOMAIN
-    flow.issue_id = coordinator.stale_issue_id
+    hand_over_flow(hass, flow, coordinator.stale_issue_id)
     result = await flow.async_step_init()
     assert result["type"] == "form"
     # The form forwards the issue's placeholders so {utility} etc. render
@@ -326,7 +325,7 @@ async def test_opening_the_stale_card_does_not_refresh(hass: HomeAssistant) -> N
     assert ir.async_get(hass).async_get_issue(DOMAIN, coordinator.stale_issue_id) is not None
     before = fetches
 
-    result = await hass.data["repairs"]["flow_manager"].async_init(
+    result = await repairs_flow_manager(hass).async_init(
         DOMAIN, data={"issue_id": coordinator.stale_issue_id}
     )
     await hass.async_block_till_done()
@@ -523,9 +522,7 @@ async def test_repair_fix_flow_keeps_the_issue_when_still_stale(
     assert issue is not None
 
     flow = await async_create_fix_flow(hass, coordinator.stale_issue_id, issue.data)
-    flow.hass = hass
-    flow.handler = DOMAIN
-    flow.issue_id = coordinator.stale_issue_id
+    hand_over_flow(hass, flow, coordinator.stale_issue_id)
     await flow.async_step_confirm()
     result = await flow.async_step_confirm({})
     await hass.async_block_till_done()
