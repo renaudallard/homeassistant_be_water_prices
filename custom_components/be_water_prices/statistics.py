@@ -55,6 +55,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.util import dt as dt_util
+from homeassistant.util.hass_dict import HassKey
 from homeassistant.util.unit_conversion import VolumeConverter
 
 from .const import BACKFILL_YIELD_EVERY, DOMAIN
@@ -72,6 +73,9 @@ ATTR_CLEAR = "clear"
 # rolls over, the value will no longer match and the next setup extends
 # the flat line into the new year automatically.
 DATA_BACKFILL_YEAR = "backfill_year"
+
+# The locks _import_year_rows holds while it joins a year, by statistic id.
+_JOIN_LOCKS: HassKey[dict[str, asyncio.Lock]] = HassKey("be_water_prices_year_joins")
 
 # Sensor keys eligible for the flat-line backfill: the card's rates and fee,
 # read straight off the latest tariff. The year-to-date sensors come from
@@ -715,27 +719,6 @@ async def _import_year_rows(
     )
 
     units = None if unit_class is None else {unit_class: unit}
-    base = await _total_before(hass, sid, reset, units)
-    if base is None:
-        return False
-    anchor = await _live_anchor(hass, sid, totals[-1][0] + timedelta(hours=1), units)
-    if anchor is None:
-        return False
-    state, total = anchor
-    last = totals[-1][1]
-    scale = state / last if last else 1.0
-    rows: list[StatisticData] = []
-    for hour, value in totals:
-        rows.append(
-            StatisticData(
-                start=hour,
-                state=round(value * scale, 4),
-                sum=round(base + value * scale, 4),
-                last_reset=reset,
-            )
-        )
-        if len(rows) % BACKFILL_YIELD_EVERY == 0:
-            await asyncio.sleep(0)
     metadata = StatisticMetaData(
         mean_type=StatisticMeanType.NONE,
         has_sum=True,
@@ -746,15 +729,44 @@ async def _import_year_rows(
         unit_of_measurement=unit,
     )
     instance = get_instance(hass)
-    # Within a cycle the live compile adds to the total exactly what the
-    # state moves by, so every live row stands the same distance above or
-    # below its state, and one shift puts them all on the imported total.
-    # None is needed once they are there, as after a run cut off between
-    # the two tasks.
-    shift = round(base - (total - state), 4)
-    if shift:
-        instance.async_adjust_statistics(sid, reset, shift, unit)
-    instance.async_import_statistics(metadata, rows, Statistics)
+    # One join at a time per statistic, its writes waited out: the shift is
+    # what the reads found between the two totals, and two joins that read
+    # before either wrote moved the live rows twice. A join cancelled by a
+    # reload lets go of the lock with its shift still queued, so the queue is
+    # waited out before the reads too.
+    async with hass.data.setdefault(_JOIN_LOCKS, {}).setdefault(sid, asyncio.Lock()):
+        await instance.async_block_till_done()
+        base = await _total_before(hass, sid, reset, units)
+        if base is None:
+            return False
+        anchor = await _live_anchor(hass, sid, totals[-1][0] + timedelta(hours=1), units)
+        if anchor is None:
+            return False
+        state, total = anchor
+        last = totals[-1][1]
+        scale = state / last if last else 1.0
+        rows: list[StatisticData] = []
+        for hour, value in totals:
+            rows.append(
+                StatisticData(
+                    start=hour,
+                    state=round(value * scale, 4),
+                    sum=round(base + value * scale, 4),
+                    last_reset=reset,
+                )
+            )
+            if len(rows) % BACKFILL_YIELD_EVERY == 0:
+                await asyncio.sleep(0)
+        # Within a cycle the live compile adds to the total exactly what the
+        # state moves by, so every live row stands the same distance above or
+        # below its state, and one shift puts them all on the imported total.
+        # None is needed once they are there, as after a run cut off between
+        # the two tasks.
+        shift = round(base - (total - state), 4)
+        if shift:
+            instance.async_adjust_statistics(sid, reset, shift, unit)
+        instance.async_import_statistics(metadata, rows, Statistics)
+        await instance.async_block_till_done()
     return True
 
 

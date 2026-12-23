@@ -35,6 +35,9 @@ recorder.
 from __future__ import annotations
 
 import asyncio
+import threading
+import time
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any, Literal
@@ -50,6 +53,7 @@ from homeassistant.components.recorder.statistics import (
     get_metadata,
     statistics_during_period,
 )
+from homeassistant.components.recorder.tasks import RecorderTask
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
@@ -483,6 +487,68 @@ async def test_a_compile_between_the_read_and_the_import_joins_the_year(
     monkeypatch.setattr(statistics_module, "_read", _then_compile)
     assert await _import_year_rows(hass, SID, "€", None, totals, OLD)
     assert compiled
+    await async_wait_recording_done(hass)
+    await _live(hass, freezer, h + timedelta(hours=1, minutes=56), 301.0, OLD)
+    hours = await hass.async_add_executor_job(_rows, hass, h)
+    assert [r[1] for r in hours] == pytest.approx([300.5, 301.0]), hours
+
+
+@dataclass(slots=True)
+class _Busy(RecorderTask):
+    """Holds the recorder's thread, and what is queued behind it, until told."""
+
+    gate: threading.Event
+
+    def run(self, _instance: Any) -> None:
+        self.gate.wait(30)
+
+
+@pytest.mark.parametrize("cancelled", [False, True])
+async def test_a_second_join_waits_for_the_writes_of_the_first(
+    recorder_mock: None, hass: HomeAssistant, freezer: Any, cancelled: bool
+) -> None:
+    """Options saved twice while the recorder was busy joined the year twice:
+    the second join read the live rows before the first one's writes were in,
+    and moved them by the whole year again. A join a reload cancels leaves
+    its writes queued all the same."""
+    await _sensor(hass)
+    h = datetime(2026, 10, 10, 8, tzinfo=UTC)
+    await _live(hass, freezer, h + timedelta(minutes=1), 300.0, OLD)
+    await _live(hass, freezer, h + timedelta(minutes=56), 300.5, OLD)
+    await _live(hass, freezer, h + timedelta(hours=1, minutes=1), 300.6, OLD)
+    totals = [(OLD + timedelta(days=31 * n), 30.0 * (n + 1)) for n in range(9)]
+    totals += [(h - timedelta(hours=1), 299.9), (h, 300.5)]
+    instance = get_instance(hass)
+    adjust, write = instance.async_adjust_statistics, instance.async_import_statistics
+    gate, queued = threading.Event(), asyncio.Event()
+
+    def _adjust(*args: Any) -> None:
+        if not queued.is_set():
+            instance.queue_task(_Busy(gate))
+        adjust(*args)
+
+    def _import(*args: Any) -> None:
+        write(*args)
+        queued.set()
+
+    def join() -> asyncio.Task[bool]:
+        return hass.async_create_task(_import_year_rows(hass, SID, "€", None, totals, OLD))
+
+    with (
+        patch.object(instance, "async_adjust_statistics", _adjust),
+        patch.object(instance, "async_import_statistics", _import),
+    ):
+        joins = [join()] if cancelled else [join(), join()]
+        try:
+            await queued.wait()
+            if cancelled:
+                joins[0].cancel()
+                joins = [join()]
+            # Long enough for a join that does not wait to read and write.
+            await hass.async_add_executor_job(time.sleep, 0.5)
+        finally:
+            gate.set()
+        assert all(await asyncio.gather(*joins))
     await async_wait_recording_done(hass)
     await _live(hass, freezer, h + timedelta(hours=1, minutes=56), 301.0, OLD)
     hours = await hass.async_add_executor_job(_rows, hass, h)
