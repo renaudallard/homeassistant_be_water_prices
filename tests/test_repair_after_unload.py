@@ -54,7 +54,7 @@ from tests.harness import (
     MockConfigEntry,
     async_fire_time_changed,
 )
-from tests.test_ha_coordinator import _fresh_tariff
+from tests.test_ha_coordinator import _fresh_tariff, _this_years_card
 
 _GET = "custom_components.be_water_prices.coordinator.get"
 _YTD = "custom_components.be_water_prices.coordinator_ytd._recorder_ytd_m3"
@@ -470,7 +470,8 @@ async def test_the_replaced_coordinator_is_retired_while_the_new_setup_runs(
 
 def _stale_on(stale: dict[str, bool]) -> Any:
     async def _fetch(_session: Any) -> WaterTariff:
-        card = _fresh_tariff()
+        # A card of last year is not stale before 31 March, whatever it says.
+        card = _this_years_card()
         if stale["on"]:
             return replace(card, valid_until=date.today() - timedelta(days=1))
         return card

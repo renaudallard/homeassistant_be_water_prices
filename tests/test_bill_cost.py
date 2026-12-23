@@ -63,7 +63,9 @@ TODAY = "2026-11-28 11:00:00+00:00"
 
 
 def _inbw_2026() -> WaterTariff:
-    return parse_tariff(fixture_html("inbw_2026.html"), year=2026)
+    # Read from 2027 on, a 2026 card is carried to 31 March.
+    card = parse_tariff(fixture_html("inbw_2026.html"), year=2026)
+    return replace(card, valid_until=date(2026, 12, 31))
 
 
 def _walloon_year(card: WaterTariff, m3: float) -> float:
