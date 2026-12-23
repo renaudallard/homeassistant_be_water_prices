@@ -732,6 +732,25 @@ def _walloon(year: int, cva: float, fse: float) -> Any:
     )
 
 
+async def test_a_run_compares_the_walloon_cards(monkeypatch: pytest.MonkeyPatch) -> None:
+    from custom_components.be_water_prices.providers.base import WaterExtractor
+    from scripts import live_check
+
+    def extractor(uid: str, cva: float) -> WaterExtractor:
+        async def fetch(_session: aiohttp.ClientSession) -> Any:
+            return _walloon(date.today().year, cva, 0.0339)
+
+        return WaterExtractor(id=uid, label=uid, region="wallonia", fetch=fetch)
+
+    monkeypatch.setattr(
+        live_check, "all_extractors", lambda: (extractor("a", 2.748), extractor("b", 2.9))
+    )
+    results, rc, _cache = await live_check._run()
+    [row] = [r for r in results if r.status == "FAIL"]
+    assert "disagree on the CVA" in row.detail
+    assert rc == EXIT_REAL_FAIL
+
+
 def test_the_walloon_cards_of_a_year_must_agree_on_the_spge_figures() -> None:
     """Each page is priced on its own figures, so a page that misread one
     stands out only against the others."""

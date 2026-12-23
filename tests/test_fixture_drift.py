@@ -335,3 +335,30 @@ async def test_what_a_utility_serves_reaches_the_issue_as_code(tmp_path: Path) -
         "- **D**: ",
     ]
     assert fingerprint[3].startswith("- **C**: `live fetch crashed:`<br>`Traceback ")
+
+
+@pytest.mark.parametrize(
+    ("label", "fixture"),
+    [
+        ("Farys (Gent-centrum default)", "farys_gent_2026.json"),
+        ("Farys (Zaventem)", "farys_zaventem_2026.json"),
+    ],
+)
+async def test_a_farys_fixture_is_compared_with_its_own_commune(
+    monkeypatch: pytest.MonkeyPatch, label: str, fixture: str
+) -> None:
+    from custom_components.be_water_prices.providers import farys
+    from scripts import fixture_drift
+    from tests import fixture_html
+
+    asked: list[str] = []
+
+    async def post(_session: object, commune: str) -> str:
+        asked.append(commune)
+        return fixture_html(fixture)
+
+    monkeypatch.setattr(farys, "_post_for_commune", post)
+    [check] = [c for c in fixture_drift.CHECKS if c.label == label]
+    await check.fetch_live(None)  # type: ignore[arg-type]
+    selected = re.search(r"value=.u0022(\d+).u0022 selected=", fixture_html(fixture))
+    assert selected is not None and asked == [selected.group(1)]

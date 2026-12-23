@@ -33,6 +33,7 @@ whole period for every entity in the house.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -67,10 +68,15 @@ from tests.harness import (
 from tests.test_ha_coordinator import _fresh_tariff
 
 _TEMPERATURE = "sensor.temperature"
+_CARD_STARTS = date.today() - timedelta(days=2)
 
 
 async def _backfill_after(
-    hass: HomeAssistant, freezer: Any, compiled: int, backfill_at: timedelta
+    hass: HomeAssistant,
+    freezer: Any,
+    compiled: int,
+    backfill_at: timedelta,
+    back: timedelta = timedelta(hours=3),
 ) -> tuple[datetime, list[Any]]:
     """Compile ``compiled`` five-minute periods of an hour, then backfill.
 
@@ -92,7 +98,7 @@ async def _backfill_after(
     )
     coordinator = MagicMock()
     coordinator.data = CoordinatorData(
-        tariff=_fresh_tariff(),
+        tariff=replace(_fresh_tariff(), valid_from=_CARD_STARTS),
         fetched_at=datetime.now(UTC),
         snapshot_age_hours=0.0,
         snapshot_stale=False,
@@ -125,7 +131,7 @@ async def _backfill_after(
         "homeassistant.components.recorder.statistics.async_import_statistics",
         side_effect=_import,
     ):
-        assert await async_backfill_prices(hass, entry, start=zero - timedelta(hours=3)) > 0
+        assert await async_backfill_prices(hass, entry, start=zero - back) > 0
     await async_wait_recording_done(hass)
     return zero, imported
 
@@ -169,6 +175,22 @@ async def test_the_backfill_stays_behind_the_recorder(
     assert await _temperature_hours(hass, zero, 1) == [20.0]
     # The last compiled hour ends at zero, and nothing was written past it.
     assert imported[-1][-1]["start"] + timedelta(hours=1) <= zero
+
+
+@pytest.mark.asyncio
+async def test_the_backfill_starts_no_earlier_than_its_card(
+    recorder_mock: None, hass: HomeAssistant, freezer: Any
+) -> None:
+    """Asked for further back, it would draw this year's rate over last year's."""
+    _zero, imported = await _backfill_after(
+        hass,
+        freezer,
+        compiled=11,
+        backfill_at=timedelta(hours=1, seconds=5),
+        back=timedelta(days=30),
+    )
+    first = dt_util.start_of_local_day(_CARD_STARTS)
+    assert imported and {rows[0]["start"] for rows in imported} == {first}
 
 
 @pytest.mark.asyncio
