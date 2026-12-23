@@ -181,6 +181,9 @@ def _fixed_terms(text: str, before: int) -> tuple[float, float, float]:
     return terms[0], terms[1], vat
 
 
+_NEXT_BLOCK_RE = re.compile("Basistarief per liter|Comforttarief")
+
+
 def _basis_per_m3_block(text: str) -> tuple[str, int] | None:
     """Return the slice of ``text`` belonging to the Basistarief per m³ table, and where it starts.
 
@@ -200,15 +203,13 @@ def _basis_per_m3_block(text: str) -> tuple[str, int] | None:
         start = text.find("Basistarief per m³", pos)
         if start < 0:
             return None
-        next_markers = (
-            text.find("Basistarief per liter", start + 1),
-            text.find("Comforttarief", start + 1),
-        )
-        end = min((m for m in next_markers if m > 0), default=len(text))
+        marker = _NEXT_BLOCK_RE.search(text, start)
+        end = len(text) if marker is None else marker.start()
         block = text[start:end]
         if "Waterverbruik drinkwater" in block:
             return block, start
-        pos = start + 1
+        # An anchor repeated inside the block ends where it does.
+        pos = end
 
 
 def parse_commune_tariff(

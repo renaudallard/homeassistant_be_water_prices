@@ -531,3 +531,15 @@ async def test_a_commune_dropped_from_the_list_asks_to_choose_again(
     with memoise_text_fetches(store), pytest.raises(ExtractorError, match=message) as err:
         await dwg.fetch_for_commune(None, commune)  # type: ignore[arg-type]
     assert listed is not False or commune not in str(err.value)
+
+
+@pytest.mark.timeout(5)
+@pytest.mark.parametrize("piece", ["Basistarief per m³ ", "Basistarief per m³ Comforttarief "])
+def test_a_repeated_heading_is_searched_in_linear_time(piece: str) -> None:
+    """Every one of them read on to the end of the page for the next section."""
+    from custom_components.be_water_prices.providers.de_watergroep import _basis_per_m3_block
+
+    text = piece * (2_000_000 // len(piece))
+    assert _basis_per_m3_block(text) is None
+    table = "Basistarief per m³ Waterverbruik drinkwater € 2,5 "
+    assert _basis_per_m3_block(text + "Comforttarief " + table) == (table, len(text) + 14)
