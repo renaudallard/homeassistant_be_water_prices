@@ -174,6 +174,11 @@ def _year_older(card: WaterTariff) -> WaterTariff:
     )
 
 
+def _year_ahead(card: WaterTariff) -> WaterTariff:
+    year = card.valid_from.year + 1
+    return replace(card, valid_from=date(year, 1, 1), valid_until=date(year, 12, 31))
+
+
 async def test_last_years_card_does_not_replace_this_years(hass: HomeAssistant) -> None:
     """A site that went back a year put its old card over the held one, and
     the running bill fell with it."""
@@ -212,4 +217,32 @@ async def test_last_years_card_is_served_until_this_years_is_out(hass: HomeAssis
         await hass.async_block_till_done()
         assert not coordinator.data.last_error
         assert coordinator.data.tariff.valid_from == card.valid_from
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_an_answer_without_the_intervention_keeps_the_one_held(hass: HomeAssistant) -> None:
+    """VIVAQUA prints it on a page of its own, and a maintenance page there
+    left a household with BIM status without a cost."""
+    whole = replace(
+        _this_years_card(),
+        social_intervention_first_person=58.70,
+        social_intervention_per_extra_person=53.36,
+    )
+    without = replace(_this_years_card(), linear_eur_per_m3=5.0)
+    answers = [whole, without, _year_ahead(without)]
+
+    async def fetch(_session: Any) -> WaterTariff:
+        return answers.pop(0)
+
+    entry = _entry(hass)
+    await _setup(hass, entry, fetch)
+    coordinator = entry.runtime_data
+    for first, extra in ((58.70, 53.36), (0.0, 0.0)):  # and not into another year
+        let_the_fetch_interval_pass(coordinator)
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+        tariff = coordinator.data.tariff
+        assert tariff.linear_eur_per_m3 == 5.0
+        assert tariff.social_intervention_first_person == first
+        assert tariff.social_intervention_per_extra_person == extra
     assert await hass.config_entries.async_unload(entry.entry_id)

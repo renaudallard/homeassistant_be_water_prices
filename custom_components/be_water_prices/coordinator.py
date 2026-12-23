@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -354,6 +354,7 @@ class WaterCoordinator(_MeterMixin, _YtdMixin, DataUpdateCoordinator[Coordinator
                 raise
             failure = err
         else:
+            tariff = self._with_held_intervention(tariff)
             if self._older_than_held(tariff):
                 failure = ExtractorError(
                     f"the utility answered with its {tariff.valid_from.year} card again"
@@ -409,6 +410,29 @@ class WaterCoordinator(_MeterMixin, _YtdMixin, DataUpdateCoordinator[Coordinator
         held = self._last_good
         year = dt_util.now().year
         return held is not None and tariff.valid_from.year < year == held[0].valid_from.year
+
+    def _with_held_intervention(self, tariff: WaterTariff) -> WaterTariff:
+        """``tariff`` with the held card's intervention sociale, when it came
+        without and the held one is the same year's.
+
+        VIVAQUA prints the two on separate pages, and an answer from the
+        second that is no card left a household with BIM status without a
+        cost although this year's amounts were in hand.
+        """
+        held = self._last_good
+        if (
+            held is None
+            or tariff.social_intervention_first_person > 0
+            or held[0].social_intervention_first_person <= 0
+            or (held[0].utility, held[0].valid_from.year)
+            != (tariff.utility, tariff.valid_from.year)
+        ):
+            return tariff
+        return replace(
+            tariff,
+            social_intervention_first_person=held[0].social_intervention_first_person,
+            social_intervention_per_extra_person=held[0].social_intervention_per_extra_person,
+        )
 
     async def _async_rewrite_price_history(self) -> None:
         """Re-run the auto-once price backfill when its gate has moved.

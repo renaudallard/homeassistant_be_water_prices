@@ -124,10 +124,13 @@ last year's rates under the grace period would hide it.
   `ExtractorError`.
 - `ExtractorError`: no table for this year or last, a table found whose
   rows cannot be parsed, a matched row wider than two cells, a supply plus
-  sanitation sum more than a cent off its total; an intervention page
-  with no year sentence, one stating a year more than one off, or one
-  whose two amounts cannot be read. Either page failing fails the fetch,
-  and the last good snapshot keeps serving.
+  sanitation sum more than a cent off its total. The last good snapshot
+  keeps serving, as it does after a network error on either page.
+- An intervention page with no year sentence, one stating a year more than
+  one off, or one whose two amounts cannot be read, only costs the card
+  those amounts, with a warning. The coordinator keeps the ones it holds
+  from this year's card (`_with_held_intervention`); without any a
+  household with BIM status has no cost.
 
 ## Checks
 
