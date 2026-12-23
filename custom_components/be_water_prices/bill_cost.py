@@ -33,9 +33,10 @@ minus the start.
 Each day is billed on the card in force that day: the entry's card, the
 one its running bill is on, or one the card archive holds, whichever is
 dated for the day; else the entry's card stands in and the month is named.
-Last year's card in its January grace is no card of the new year. Days in a row on one card make a period. The volume is spread over
-the days evenly, and each period is billed with its annual allowances and
-fees counted for its share of a 365-day year.
+Last year's card in its January grace is no card of the new year. Days in
+a row on one card make a period. The volume is spread over the days
+evenly, and each period is billed with its annual allowances and fees
+counted for its share of a 365-day year.
 """
 
 from __future__ import annotations

@@ -39,10 +39,10 @@ canonical "Integrale waterprijs" layout::
     Integrale prijs ex-BTW | €5,9886           | ...
 
 Picks the table the page labels with the year asked for, or, when every
-table carries a heading with a year, the newest that has already started. When one does not, or none of the dated tables
-has started yet, the table whose "Integrale waterprijs" total is the
-highest is taken as the current one, since operators only ever index
-up year-on-year.
+table carries a heading with a year, the newest that has already started.
+When one does not, or none of the dated tables has started yet, the table
+whose "Integrale waterprijs" total is the highest is taken as the current
+one, since operators only ever index up year-on-year.
 
 Stores all three components separately (drinkwater + afvoer +
 zuivering) the way Pidpa does, so the ``basis_rate`` /
