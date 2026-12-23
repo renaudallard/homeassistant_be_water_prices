@@ -140,9 +140,10 @@ _ZUIVERING_UNAVAILABLE_RE = re.compile(
 # The whitespace after an optional minus belongs to the minus. Read as two
 # free runs around it, a run of whitespace with no "€" after it was split
 # every way in turn, the square of its length, as inasep._CVD_RE says.
+# The 2025 card has a space before the closing bracket: "(incl. € 53 )".
 _FIXED_LEGS = ("Waterverbruik drinkwater", "Afvoer van afvalwater", "Zuivering van afvalwater")
 _FIXED_ROW_RE_FMT = (
-    r"{label}\s*(?:-\s*)?€\s*(\d+(?:,\d+)?)\s*\(incl\.\s*(?:-\s*)?€\s*(\d+(?:,\d+)?)\)"
+    r"{label}\s*(?:-\s*)?€\s*(\d+(?:,\d+)?)\s*\(incl\.\s*(?:-\s*)?€\s*(\d+(?:,\d+)?)\s*\)"
 )
 
 

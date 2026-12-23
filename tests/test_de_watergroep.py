@@ -476,7 +476,10 @@ def test_the_fixed_row_scan_stays_linear_on_a_run_of_whitespace() -> None:
 
     row = re.compile(_FIXED_ROW_RE_FMT.format(label=r"Waterverbruik\s+drinkwater"), re.IGNORECASE)
     assert row.search("Waterverbruik drinkwater" + " " * 100_000 + "x") is None
-    fee = row.search("Waterverbruik drinkwater € 50 (incl. € 53)")
-    assert fee is not None and fee.groups() == ("50", "53")
+    assert row.search("Waterverbruik drinkwater € 50 (incl. € 53" + " " * 100_000 + "x") is None
+    # The 2025 card prints the second one.
+    for printed in ("€ 50 (incl. € 53)", "€ 50 (incl. € 53 )"):
+        fee = row.search(f"Waterverbruik drinkwater {printed}")
+        assert fee is not None and fee.groups() == ("50", "53")
     korting = row.search("Waterverbruik drinkwater - € 10 (incl. - € 10,60)")
     assert korting is not None and korting.groups() == ("10", "10,60")
