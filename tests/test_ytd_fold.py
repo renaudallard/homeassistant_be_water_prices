@@ -1298,7 +1298,20 @@ def test_a_confirmed_swap_asks_for_the_recorder_next_round() -> None:
 def test_an_ordinary_round_does_not_ask_for_arbitration() -> None:
     out = _round(_anchored(40.0, 1000.0), reading=1041.0)
     assert out.swapped is False
+    assert out.arbitrate is False
     assert out.m3 == 41.0
+
+
+@pytest.mark.parametrize(("reading", "asks"), [(9.0, True), (27.0, True), (27.4, False)])
+def test_a_register_that_fell_asks_for_the_recorder_next_round(reading: float, asks: bool) -> None:
+    """The recorder's sum goes on from there and the frame does not, once it
+    is down by the tenth Home Assistant takes for a meter that starts again.
+
+    The frame puts the 36.1 m3 of the year at a register of 30.4.
+    """
+    out = _round(_anchored(36.1, -5.7, recorder_hwm=36.1), reading=reading)
+    assert out.m3 == 36.1
+    assert out.arbitrate is asks
 
 
 def test_a_frame_rebuilt_under_a_sound_reading_is_not_a_swap() -> None:

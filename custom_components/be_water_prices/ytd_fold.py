@@ -92,6 +92,12 @@ _SECONDS_PER_DAY = 86400.0
 _AWAY_M3_PER_DAY = 1.0
 
 
+# The share of the reading before that a reading of a total_increasing sensor
+# has to fall below for Home Assistant to take it for a meter that starts
+# again, and to add the whole of it to the sum.
+_RESET_SHARE = 0.9
+
+
 # How far a recorder answer may trail the meter and still be current.
 # Home Assistant compiles statistics every five minutes, so a query that
 # has not lost history is at most a few minutes of flow behind the reading
@@ -469,6 +475,15 @@ def _fold(
         hold_run = 0
         hold_span_s = 0.0
         framed = reading - offset
+        if mark is not None and reading < _RESET_SHARE * (mark + offset):
+            # The register fell from where it stood at the year's figure, and
+            # Home Assistant's sum goes on from there where the frame does
+            # not. The tick asks the recorder for as long as the frame trails
+            # the year. A draw that brings the register back past where it
+            # stood, a pool filled in a day for instance, ends that, and the
+            # year then lacked what was drawn in between. So the tick after
+            # asks once more.
+            arbitrate = True
         # A held jump is released by a reading that stands behind it --
         # the meter really is up there. A reading that lands somewhere
         # else entirely refutes the hold instead of confirming it, and

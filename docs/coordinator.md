@@ -170,6 +170,11 @@ a recorder answer, a meter event a reading only. In outline:
   `seen_at`) is held until the next reading confirms it. A confirmed step
   that size is checked against the recorder when the round has one;
   without one nothing is published and the next tick asks.
+- A reading more than a tenth (`_RESET_SHARE`) below the register the
+  year's figure stands at is one Home Assistant's sum starts again from,
+  and the frame does not follow. The ticks ask the recorder while the frame
+  trails the year, and the round asks for one more answer (`arbitrate`) for
+  when a large draw takes the register back past that point within the day.
 - A recorder answer counts only for a meter it holds a statistic for and
   only while it is not below `recorder_hwm` (the water the reader took
   back out of misread days added back for that comparison), or its first

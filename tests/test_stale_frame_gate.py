@@ -27,10 +27,13 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import replace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
+import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
@@ -51,11 +54,13 @@ async def _fetch(_session: Any) -> WaterTariff:
     return _fresh_tariff()
 
 
-async def test_a_frame_that_reproduces_the_figure_to_the_femtolitre_is_not_stale(
-    hass: HomeAssistant,
-) -> None:
-    """1234.567 - (1234.567 - 0.1) is 0.09999999999990905, which is not below 0.1."""
-    hass.states.async_set("sensor.water_meter", "1234.567")
+@asynccontextmanager
+async def _metered_year(
+    hass: HomeAssistant, *, reading: float, published: float, offset: float
+) -> AsyncIterator[tuple[Any, AsyncMock]]:
+    """A running entry whose year stands at ``published``, and the query its
+    ticks may ask the recorder with."""
+    hass.states.async_set("sensor.water_meter", str(reading))
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="VIVAQUA",
@@ -70,25 +75,58 @@ async def test_a_frame_that_reproduces_the_figure_to_the_femtolitre_is_not_stale
     fake = WaterExtractor(id="vivaqua", label="VIVAQUA", region="brussels", fetch=_fetch)
     with (
         patch("custom_components.be_water_prices.coordinator.get", return_value=fake),
-        patch(_YTD, new=AsyncMock(return_value=(0.1, 0.0, None))) as recorder,
+        patch(_YTD, new=AsyncMock(return_value=(published, 0.0, None))) as recorder,
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
         coordinator = entry.runtime_data
-        published = 0.1
-        reading = 1234.567
         coordinator._ytd = replace(
             coordinator._ytd,
             meter="sensor.water_meter",
             year=dt_util.now().year,
             m3=published,
-            offset_m3=reading - published,
+            offset_m3=offset,
         )
         # A record built by hand has no question pending on it, whatever
         # the setup tick left for the record it replaces.
         coordinator._ytd_arbitrate = False
-        assert reading - (reading - published) < published
         recorder.reset_mock()
+        yield coordinator, recorder
+
+
+async def test_a_frame_that_reproduces_the_figure_to_the_femtolitre_is_not_stale(
+    hass: HomeAssistant,
+) -> None:
+    """1234.567 - (1234.567 - 0.1) is 0.09999999999990905, which is not below 0.1."""
+    published, reading = 0.1, 1234.567
+    offset = reading - published
+    assert reading - offset < published
+    async with _metered_year(hass, reading=reading, published=published, offset=offset) as (
+        coordinator,
+        recorder,
+    ):
         ytd_m3, _cost = await coordinator._compute_ytd(_fresh_tariff())
     assert ytd_m3 == published
     recorder.assert_not_awaited()
+
+
+async def test_a_counter_a_large_draw_brings_back_has_the_recorder_asked(
+    hass: HomeAssistant,
+) -> None:
+    """It lost its total at 21.6, 27.3 into the year, and drew 8.8 since.
+
+    Below where it stood each tick asks the recorder. A pool filled in an
+    afternoon takes it past that, and the frame then put 49.7 m3 on a year
+    of 71.3 with nothing left to ask by.
+    """
+    async with _metered_year(hass, reading=8.8, published=36.1, offset=21.6 - 27.3) as (
+        coordinator,
+        recorder,
+    ):
+        for reading in ("9.0", "44.0"):
+            hass.states.async_set("sensor.water_meter", reading)
+            await hass.async_block_till_done()
+        assert coordinator.data.ytd_consumption_m3 == pytest.approx(49.7)
+        recorder.return_value = (71.3, 0.0, None)
+        ytd_m3, _cost = await coordinator._compute_ytd(_fresh_tariff())
+    assert ytd_m3 == pytest.approx(71.3)

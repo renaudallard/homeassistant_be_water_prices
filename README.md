@@ -639,6 +639,9 @@ you paid is worth more than a tidy chart.
   takes a tick rather than happening on the next reading, because only a
   meter reading and a recorder figure read at the same moment can say where
   the meter stood when that water was used.
+  That tick asks too after a counter fell by more than a tenth of its
+  register, starting again from 0 for instance, and one large draw took it
+  back past where it stood.
   Responsiveness is bounded by how often your meter entity itself pushes
   a new state.
 
