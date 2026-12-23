@@ -44,7 +44,8 @@ postcode 6747, with Châtillon and Meix-le-Tige.
 
 - `listed_exercises` reads the list's link texts, accents folded, for
   "fourniture de l'eau de distribution - exercice `<year>`" and returns
-  the exercises found.
+  the exercises found, every year of an "exercices `<year>` à `<year>`", each
+  with whether its decision is listed as amended ("- Modifié").
 - `card` takes those and SWDE's card. The card's year is SWDE's, which is
   the clock's. The CVD is the one of the newest decision for that year or
   the year before:
@@ -68,7 +69,7 @@ postcode 6747, with Châtillon and Meix-le-Tige.
   - the list shows no decision;
   - it shows none for the card's year or the year before;
   - the newest decision on it, or the one in force, has not been
-    transcribed. A new decision fails the fetch as soon as it is listed,
+    transcribed, or only as it was before being amended. A new decision fails the fetch as soon as it is listed,
     usually while the held card is still in its year, so a release with
     its transcription can follow before the card goes stale.
 
@@ -82,7 +83,8 @@ postcode 6747, with Châtillon and Meix-le-Tige.
 ## Adding a new decision
 
 1. Download the PDF from the list and read article 3 (the CVD and the VAT).
-2. Add the exercise to `_TRANSCRIBED` with a comment quoting the article.
+2. Add the exercise to `_TRANSCRIBED` with a comment quoting the article,
+   and `amended=True` for an amended one.
 3. Re-capture `saint_leger_redevances_2026.html` under the new year's name
    when the old decision leaves the list.
 

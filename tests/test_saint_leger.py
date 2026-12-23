@@ -55,11 +55,11 @@ def _swde(year: int = 2026) -> WaterTariff:
 
 
 def test_the_list_holds_the_2026_decision() -> None:
-    assert saint_leger.listed_exercises(fixture_html(_LIST)) == frozenset({2026})
+    assert saint_leger.listed_exercises(fixture_html(_LIST)) == {2026: False}
 
 
 def test_the_2026_card_is_the_decision_with_swde_figures() -> None:
-    card = saint_leger.card(frozenset({2026}), _swde())
+    card = saint_leger.card({2026: False}, _swde())
     assert card.utility == "saint_leger"
     assert card.region == "wallonia"
     assert card.valid_from == date(2026, 1, 1)
@@ -74,7 +74,7 @@ def test_the_2026_card_is_the_decision_with_swde_figures() -> None:
 
 def test_january_serves_last_year_decision_and_says_so() -> None:
     """The decision goes on the list in February."""
-    card = saint_leger.card(frozenset({2026}), _swde(2027))
+    card = saint_leger.card({2026: False}, _swde(2027))
     assert card.valid_from == date(2027, 1, 1)
     assert card.cvd_eur_per_m3 == 1.7976
     assert "exercice 2027 pas encore publié" in card.publication_label
@@ -82,7 +82,7 @@ def test_january_serves_last_year_decision_and_says_so() -> None:
 
 def test_a_decision_not_transcribed_is_refused() -> None:
     exercises = saint_leger.listed_exercises(_list("Exercice 2027.pdf"))
-    assert exercises == frozenset({2027})
+    assert exercises == {2027: False}
     with pytest.raises(ExtractorError, match=r"2027 .* has not been transcribed"):
         saint_leger.card(exercises, _swde(2027))
 
@@ -95,26 +95,26 @@ def test_a_newer_decision_not_transcribed_is_refused_before_its_year() -> None:
             "de l’eau de distribution – Exercice 2027.pdf"
         )
     )
-    assert exercises == frozenset({2026, 2027})
+    assert exercises == {2026: False, 2027: False}
     with pytest.raises(ExtractorError, match=r"2027 .* has not been transcribed"):
         saint_leger.card(exercises, _swde())
 
 
 def test_a_list_without_a_decision_is_refused() -> None:
     exercises = saint_leger.listed_exercises(_list("Règlement 2026.pdf"))
-    assert exercises == frozenset()
+    assert exercises == {}
     with pytest.raises(ExtractorError, match="lists no water tariff decision on"):
         saint_leger.card(exercises, _swde())
 
 
 def test_a_decision_two_years_old_is_refused() -> None:
     with pytest.raises(ExtractorError, match="no water tariff decision for 2028 or 2027"):
-        saint_leger.card(frozenset({2026}), _swde(2028))
+        saint_leger.card({2026: False}, _swde(2028))
 
 
 def test_a_decision_only_for_a_later_year_is_refused() -> None:
     with pytest.raises(ExtractorError, match="no water tariff decision for 2025 or 2024"):
-        saint_leger.card(frozenset({2026}), _swde(2025))
+        saint_leger.card({2026: False}, _swde(2025))
 
 
 async def test_fetch_reads_the_list_and_swde(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -137,3 +137,33 @@ async def test_fetch_reads_the_list_and_swde(monkeypatch: pytest.MonkeyPatch) ->
 
 def test_6747_resolves_to_saint_leger() -> None:
     assert resolve("6747") == "saint_leger"
+
+
+@pytest.mark.parametrize(
+    "years",
+    [
+        "2027 à 2031 inclus",
+        "2027 – 2031 inclus",
+        "2027-2031",
+        "2027 et 2031",
+        "2027, 2028 et 2031",
+    ],
+)
+def test_a_decision_for_several_years_is_noticed(years: str) -> None:
+    """Others on the list are titled that way. This one was not seen, and the
+    2026 CVD was served on."""
+    exercises = saint_leger.listed_exercises(_list(f"Exercices {years}.pdf"))
+    assert exercises == dict.fromkeys(range(2027, 2032), False)
+    with pytest.raises(ExtractorError, match="has not been transcribed"):
+        saint_leger.card(exercises, _swde(2027))
+
+
+def test_an_amended_decision_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Until its own figures are transcribed, and only while it is in force."""
+    amended = saint_leger.listed_exercises(_list("Exercice 2026 - Modifié.pdf"))
+    with pytest.raises(ExtractorError, match=r"amended .* for 2026 .* not been transcribed"):
+        saint_leger.card(amended, _swde())
+    assert saint_leger.card({2025: True, 2026: False}, _swde()).cvd_eur_per_m3 == 1.7976
+    figures = saint_leger._Decision(cvd=1.9, vat=0.06, amended=True)
+    monkeypatch.setitem(saint_leger._TRANSCRIBED, 2026, figures)
+    assert saint_leger.card(amended, _swde()).cvd_eur_per_m3 == 1.9

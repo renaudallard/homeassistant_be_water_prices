@@ -79,7 +79,12 @@ SOURCE_URL = (
 # A decision's link text, accents folded: "r10.distribution d'eau -
 # application du tarif relatif a la fourniture de l'eau de distribution -
 # exercice 2026.pdf". The apostrophe is a typographic one on the page.
-_DECISION_RE = re.compile(r"fourniture de l.eau de distribution\W{1,8}exercice (20\d\d)\b")
+# Others on the list cover years, "exercices 2026 a 2031 inclus", or came back
+# amended, "- modifie", so both are read here too.
+_DECISION_RE = re.compile(
+    r"fourniture de l.eau de distribution\W{1,8}exercices? "
+    r"(20\d\d(?:\s?(?:a|au|et|[-\u2013,])\s?20\d\d)*)\b(.{0,40})"
+)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -88,6 +93,8 @@ class _Decision:
 
     cvd: float
     vat: float
+    # Whether these are the figures of the amended decision.
+    amended: bool = False
 
 
 # Each decision's figures, keyed by its exercise, read off the scan by hand.
@@ -100,19 +107,24 @@ _TRANSCRIBED: dict[int, _Decision] = {
 }
 
 
-def listed_exercises(html: str) -> frozenset[int]:
-    """The exercise of each water tariff decision on the list."""
+def listed_exercises(html: str) -> dict[int, bool]:
+    """The exercises the water tariff decisions on the list are for, and
+    whether the list shows one amended."""
     soup = BeautifulSoup(html, "html.parser")
-    found: set[int] = set()
+    found: dict[int, bool] = {}
     for link in soup.find_all("a"):
         text = " ".join(fold_accents(link.get_text(" ", strip=True)).split())
         match = _DECISION_RE.search(text)
-        if match is not None:
-            found.add(int(match.group(1)))
-    return frozenset(found)
+        if match is None:
+            continue
+        amended = "modif" in match.group(2) or "rectif" in match.group(2)
+        years = [int(year) for year in re.findall(r"20\d\d", match.group(1))]
+        for exercise in range(years[0], min(years[-1], years[0] + 10) + 1):
+            found[exercise] = found.get(exercise, False) or amended
+    return found
 
 
-def card(exercises: frozenset[int], regional: WaterTariff) -> WaterTariff:
+def card(exercises: dict[int, bool], regional: WaterTariff) -> WaterTariff:
     """Saint-Léger's card for the year of ``regional``, SWDE's card.
 
     The CVD is the one of the newest decision for that year or the one
@@ -128,10 +140,11 @@ def card(exercises: frozenset[int], regional: WaterTariff) -> WaterTariff:
             f"Saint-Léger lists no water tariff decision for {year} or {year - 1} on {SOURCE_URL}"
         )
     for exercise in sorted({in_force, max(exercises)}):
-        if exercise not in _TRANSCRIBED:
+        known = _TRANSCRIBED.get(exercise)
+        if known is None or (exercises[exercise] and not known.amended):
             raise ExtractorError(
-                f"Saint-Léger's water tariff decision for {exercise} on {SOURCE_URL} "
-                "has not been transcribed"
+                f"Saint-Léger's {'amended ' if exercises[exercise] else ''}water tariff decision "
+                f"for {exercise} on {SOURCE_URL} has not been transcribed"
             )
     decision = _TRANSCRIBED[in_force]
     label = f"Saint-Léger tarif de l'eau, exercice {in_force}"
