@@ -141,4 +141,4 @@ def test_a_page_that_states_no_rate_gets_the_default() -> None:
     from custom_components.be_water_prices.providers import iden
 
     page = fixture_html("iden_2026.html")
-    assert iden.parse_tariff(page, year=2026).vat_rate == DEFAULT_VAT_RATE
+    assert iden.parse_tariff(page).vat_rate == DEFAULT_VAT_RATE

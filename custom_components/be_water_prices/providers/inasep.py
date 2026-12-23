@@ -61,7 +61,13 @@ from bs4 import BeautifulSoup
 from ..const import REGION_WALLONIA
 from ._html import fetch_and_parse
 from ._pdf import to_float
-from ._walloon_simple import build_tariff, detect_published_year, read_spge, stated_vat_rate
+from ._walloon_simple import (
+    FR_MONTHS,
+    build_tariff,
+    detect_published_year,
+    read_spge,
+    stated_vat_rate,
+)
 from .base import ExtractorError, WaterExtractor, WaterTariff, belgian_today
 
 UTILITY_ID = "inasep"
@@ -90,23 +96,6 @@ _CVD_RE = re.compile(
     r"(?:\s*depuis\s+le\s+(\d{1,2})(?:\s*er)?\s+([a-zéû]+)\s+(20\d\d))?",
     re.IGNORECASE | re.DOTALL,
 )
-_FR_MONTHS = {
-    "janvier": 1,
-    "fevrier": 2,
-    "février": 2,
-    "mars": 3,
-    "avril": 4,
-    "mai": 5,
-    "juin": 6,
-    "juillet": 7,
-    "aout": 8,
-    "août": 8,
-    "septembre": 9,
-    "octobre": 10,
-    "novembre": 11,
-    "decembre": 12,
-    "décembre": 12,
-}
 
 
 def _cvd_effective_date(match: re.Match[str], year: int) -> date | None:
@@ -118,7 +107,7 @@ def _cvd_effective_date(match: re.Match[str], year: int) -> date | None:
     day, month_name, since_year = match.group(2), match.group(3), match.group(4)
     if day is None:
         return None
-    month = _FR_MONTHS.get(month_name.lower())
+    month = FR_MONTHS.get(month_name.lower())
     if month is None or int(since_year) != year:
         return None
     try:

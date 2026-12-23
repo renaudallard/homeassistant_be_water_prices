@@ -23,51 +23,55 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
+
 """CIESAC -- Compagnie Intercommunale des Eaux de la Source les Avins.
 
-Groupe Clavier: serves Clavier, Durbuy, Ouffet and Tinlot (4 communes,
-small population). The CVD comes from the Callmepower aggregator because
-the operator's own site is down: every path under ``ciesac.be`` answers
-"Mise a jour du serveur en cours (46, ERR_UPDATING_SERVER)", and has for
-months.
+Groupe Clavier: serves Clavier and parts of Durbuy, Ouffet and Tinlot
+(small population). The operator publishes its own card on
+``ciesac_web/fr/Tarification.awp``, the same site IDEN runs, read by
+:mod:`_webdev_card`.
 
-**The figure served here is not verified.** Callmepower prints it with
-one decimal where every other Walloon operator publishes two or four, so
-it is rounded at best, and there is no second source to hold it to. Two
-of the three cards this aggregator supplies were found wrong on
-2026-09-08 (AIEC by 53 EUR a year, IDEN by 18), so treat this one as
-provisional until ciesac.be answers again. Its site runs the same WebDev
-CMS as IDEN, whose card :mod:`iden` now reads directly, so the parser
-there is the place to start when it returns.
+The site was down for most of 2026 and the CVD came from the Callmepower
+aggregator meanwhile. That one still says 2,9 where CIESAC has charged
+3,5000 since 1 April 2026, 54 EUR a year at 80 m3, so there is no
+falling back to it: with the site down again the held card stands.
 
-Source: https://callmepower.be/fr/eau/distributeurs/ciesac
+Source: https://www.ciesac.be/ciesac_web/fr/Tarification.awp
 """
 
 from __future__ import annotations
 
-from ._walloon_simple import build_extractor
-from ._walloon_simple import parse_tariff as _parse_tariff
-from .base import WaterTariff
+import aiohttp
+
+from ..const import REGION_WALLONIA
+from ._html import fetch_and_parse
+from ._webdev_card import parse_card
+from .base import WaterExtractor, WaterTariff
 
 UTILITY_ID = "ciesac"
 LABEL = "CIESAC"
-SOURCE_URL = "https://callmepower.be/fr/eau/distributeurs/ciesac"
-_LABEL_PREFIX = "CIESAC tarifs (via Callmepower)"
+SOURCE_URL = "https://www.ciesac.be/ciesac_web/fr/Tarification.awp"
+_LABEL_PREFIX = "CIESAC tarification"
 
 
-def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
-    return _parse_tariff(
+def parse_tariff(html: str) -> WaterTariff:
+    """Parse CIESAC's own tariff card."""
+    return parse_card(
         html,
         utility_id=UTILITY_ID,
+        label=LABEL,
         source_url=SOURCE_URL,
         label_prefix=_LABEL_PREFIX,
-        year=year,
     )
 
 
-EXTRACTOR = build_extractor(
-    utility_id=UTILITY_ID,
+async def fetch(session: aiohttp.ClientSession) -> WaterTariff:
+    return await fetch_and_parse(session, SOURCE_URL, parse_tariff)
+
+
+EXTRACTOR = WaterExtractor(
+    id=UTILITY_ID,
     label=LABEL,
-    source_url=SOURCE_URL,
-    publication_label_prefix=_LABEL_PREFIX,
+    region=REGION_WALLONIA,
+    fetch=fetch,
 )

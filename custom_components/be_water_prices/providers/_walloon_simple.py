@@ -39,13 +39,12 @@ beside its CVD and which are read off it (see :func:`spge_components`).
 The redevance is materialised at parse time from the regulator-defined
 ``20·CVD + 30·CVA`` formula.
 
-IEG, AIEM and IDEN expose their CVD on the operator's own site. AIEC
+IEG and AIEM expose their CVD in the prose of their own site. AIEC
 publishes its card as a picture, so :mod:`aiec` reads the picture's date
-and serves the rate transcribed against it. CIESAC's site has answered
-ERR_UPDATING_SERVER for months, which leaves Callmepower's public
-aggregator listing as the only source for it, and an unverified one: two
-of the three cards that aggregator used to supply here were found wrong
-on 2026-09-08.
+and serves the rate transcribed against it, with Callmepower's public
+aggregator listing behind it. CIESAC and IDEN print a three-field card
+that :mod:`_webdev_card` reads. The aggregator supplied all three once and
+was found wrong on every one of them, so it is nobody's first source.
 
 Saint-Léger's own water service uses :func:`build_tariff` only: its
 council decision is a scan, so :mod:`saint_leger` serves the transcribed
@@ -301,6 +300,25 @@ def parse_cvd(html: str) -> float:
         f"{_MAX_PLAUSIBLE_CVD}]: {matches!r})"
     )
 
+
+# The months as these pages spell them, with and without the accents.
+FR_MONTHS = {
+    "janvier": 1,
+    "fevrier": 2,
+    "février": 2,
+    "mars": 3,
+    "avril": 4,
+    "mai": 5,
+    "juin": 6,
+    "juillet": 7,
+    "aout": 8,
+    "août": 8,
+    "septembre": 9,
+    "octobre": 10,
+    "novembre": 11,
+    "decembre": 12,
+    "décembre": 12,
+}
 
 # The phrasings these pages date themselves with. CILE heads its table
 # "au 1er janvier YYYY", INASEP and the Callmepower pages use "Tarifs

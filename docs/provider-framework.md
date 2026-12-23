@@ -321,10 +321,12 @@ its comfort rate as twice the basis.
 ### `_walloon_simple.py`: the Walloon helpers
 
 Shared by every Walloon extractor. The small intercommunales (IEG, AIEM,
-CIESAC, and AIEC's fallback) are built whole with
+and AIEC's fallback) are built whole with
 `build_extractor(utility_id=, label=, source_url=,
 publication_label_prefix=)`, which wires `fetch_tariff` and
-`parse_tariff`. The others parse their own page and use the pieces:
+`parse_tariff`. IDEN and CIESAC read their three-field card with
+`_webdev_card.parse_card`. The others parse their own page and use the
+pieces:
 
 - `parse_cvd(html)`: the CVD off a prose page. It tries "actuelle du CVD"
   and then "distribution (CVD)", taking the largest value inside the

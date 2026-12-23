@@ -23,7 +23,7 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
-"""Tests for the small Walloon intercommunales (IEG, AIEM, AIEC, CIESAC, IDEN)."""
+"""Tests for the Walloon intercommunales read from prose or a picture (IEG, AIEM, AIEC)."""
 
 from __future__ import annotations
 
@@ -38,8 +38,6 @@ from custom_components.be_water_prices.providers import ExtractorError
 from custom_components.be_water_prices.providers._walloon_simple import parse_cvd
 from custom_components.be_water_prices.providers.aiec import parse_tariff as parse_aiec
 from custom_components.be_water_prices.providers.aiem import parse_tariff as parse_aiem
-from custom_components.be_water_prices.providers.ciesac import parse_tariff as parse_ciesac
-from custom_components.be_water_prices.providers.iden import parse_tariff as parse_iden
 from custom_components.be_water_prices.providers.ieg import parse_tariff as parse_ieg
 from tests import SPGE_CVA_2026, SPGE_FSE_2026, fixture_html
 
@@ -49,8 +47,6 @@ def test_each_utility_parses_its_2026_cvd() -> None:
         (parse_ieg, "ieg_2026.html", 2.38),
         (parse_aiem, "aiem_2026.html", 2.87),
         (parse_aiec, "aiec_callmepower_2026.html", 2.46),
-        (parse_ciesac, "ciesac_callmepower_2026.html", 2.9),
-        (parse_iden, "iden_2026.html", 3.3552),
     ]
     for parse_fn, fixture, expected_cvd in cases:
         t = parse_fn(fixture_html(fixture), year=2026)
@@ -78,14 +74,10 @@ def test_callmepower_parser_ignores_the_summary_card_cva_value() -> None:
     # follows the "CVD (distribution)" label. A naive forward scan grabs
     # the CVA; for AIEC (CVD 2,46 < CVA 2,748) that inflated the rate. The
     # parser anchors on the prose "distribution (CVD) : N €" so the real
-    # CVD wins on every Callmepower page, whichever side of the CVA it sits.
+    # CVD wins on a Callmepower page, whichever side of the CVA it sits.
     aiec = parse_aiec(fixture_html("aiec_callmepower_2026.html"), year=2026)
     assert aiec.cvd_eur_per_m3 == 2.46
     assert aiec.cvd_eur_per_m3 != 2.748  # the CVA card value, not the CVD
-    assert (
-        parse_ciesac(fixture_html("ciesac_callmepower_2026.html"), year=2026).cvd_eur_per_m3 == 2.9
-    )
-    assert parse_iden(fixture_html("iden_2026.html"), year=2026).cvd_eur_per_m3 == 3.3552
 
 
 def test_the_cva_decoy_cannot_win_the_generic_scan() -> None:
@@ -316,15 +308,14 @@ def test_a_page_still_on_last_years_card_stands_until_31_march(
         ("ieg_2026.html", "ieg"),
         ("aiem_2026.html", "aiem"),
         ("aiec_callmepower_2026.html", "aiec"),
-        ("ciesac_callmepower_2026.html", "ciesac"),
     ],
 )
 def test_a_prose_page_is_priced_on_the_cva_it_prints(fixture: str, utility_id: str) -> None:
     """CWaPE moves the CVA on 1 January and the pages follow at once, so the
     page is the source rather than a figure kept in the code.
 
-    IDEN is not here: it reads its own card through its own parser (see
-    test_iden_is_priced_on_the_spge_figures_its_page_prints).
+    IDEN and CIESAC are not here: they read their three-field card through
+    another parser (see test_webdev_card.py).
     """
     from custom_components.be_water_prices.providers._walloon_simple import parse_tariff
 
@@ -366,14 +357,12 @@ def test_the_prose_pages_print_the_spge_figures() -> None:
         "ieg_2026.html",
         "aiem_2026.html",
         "aiec_callmepower_2026.html",
-        "ciesac_callmepower_2026.html",
         "inasep_2026.html",
     ):
         soup = BeautifulSoup(fixture_html(name), "html.parser")
         text = soup.get_text(" ", strip=True)
         assert parse_cva(text) == SPGE_CVA_2026, name
-        if name != "ciesac_callmepower_2026.html":
-            assert parse_fse(text) == SPGE_FSE_2026, name
+        assert parse_fse(text) == SPGE_FSE_2026, name
 
 
 def test_a_forward_looking_sentence_does_not_date_the_card_ahead() -> None:
@@ -398,41 +387,6 @@ def test_a_cvd_change_dated_this_year_moves_valid_from() -> None:
     assert parse_aiem(page, year=2026).valid_from == date(2026, 1, 1)
     moved = parse_aiem(page.replace("partir du 01/02/2025", "partir du 01/02/2026"), year=2026)
     assert moved.valid_from == date(2026, 2, 1)
-
-
-def test_iden_reads_the_operator_s_own_card_not_an_aggregator() -> None:
-    """Callmepower carried 3,555 where IDEN's own page says 3,3552."""
-    t = parse_iden(fixture_html("iden_2026.html"), year=2026)
-    assert t.cvd_eur_per_m3 == 3.3552
-    assert "callmepower" not in t.source_url.lower()
-    assert t.source_url.startswith("https://www.iden-eau.be/")
-
-
-def test_iden_is_priced_on_the_spge_figures_its_page_prints() -> None:
-    """The two flat-Wallonia rows sit beside the CVD, so they are read."""
-    page = fixture_html("iden_2026.html")
-    assert "2,7480" in page and "0,0339" in page
-    moved = parse_iden(page.replace("2,7480", "2,8500").replace("0,0339", "0,0400"), year=2026)
-    assert (moved.cva_eur_per_m3, moved.fse_eur_per_m3) == (2.85, 0.04)
-
-
-@pytest.mark.timeout(5)
-def test_iden_s_field_scan_stays_linear_on_tags_left_open() -> None:
-    """Searched for a value in one pattern, every "<input" on a page with
-    no ">" after it read the rest of the page: the square of its length."""
-    from custom_components.be_water_prices.providers.iden import _text_with_field_values
-
-    text = _text_with_field_values('<input value="3,3552">' + "<input " * 100_000)
-    assert text.startswith("‹3,3552›")
-
-
-def test_iden_does_not_read_the_rate_out_of_the_explanatory_section() -> None:
-    """The FAQ below repeats every label with no value; only the card counts."""
-    page = fixture_html("iden_2026.html")
-    assert page.count("3,3552") == 1
-    assert 'VALUE="3,3552' in page, "the field the mutation targets moved"
-    with pytest.raises(ExtractorError, match="could not locate IDEN's CVD"):
-        parse_iden(page.replace('VALUE="3,3552', 'VALUE="x'), year=2026)
 
 
 def test_aiec_dates_its_card_from_the_operator_s_picture() -> None:

@@ -27,9 +27,8 @@
 """IDEN -- Intercommunale de Distribution d'Eau de Nandrin, Tinlot et environs.
 
 Three communes (Nandrin, Tinlot, Modave), tiny population. The operator
-publishes its own card on ``iden_web/fr/Tarification.awp``: three
-read-only form fields, each headed "Depuis le 1er janvier <year> :" and
-labelled Distribution, Assainissement and Fonds Social de l'Eau.
+publishes its own card on ``iden_web/fr/Tarification.awp``, read by
+:mod:`_webdev_card`.
 
 Read from the operator rather than from an aggregator. Callmepower
 carried 3,555 where IDEN's own page says 3,3552, a transposed digit that
@@ -42,91 +41,27 @@ Source: https://www.iden-eau.be/iden_web/fr/Tarification.awp
 
 from __future__ import annotations
 
-import re
-
 import aiohttp
-from bs4 import BeautifulSoup
 
 from ..const import REGION_WALLONIA
 from ._html import fetch_and_parse
-from ._pdf import to_float
-from ._walloon_simple import build_tariff, detect_published_year, spge_components, stated_vat_rate
-from .base import ExtractorError, WaterExtractor, WaterTariff
+from ._webdev_card import parse_card
+from .base import WaterExtractor, WaterTariff
 
 UTILITY_ID = "iden"
 LABEL = "IDEN"
 SOURCE_URL = "https://www.iden-eau.be/iden_web/fr/Tarification.awp"
 _LABEL_PREFIX = "IDEN tarification"
 
-# The three rates sit in readonly <input> fields, so they are attributes
-# rather than text and get_text() drops them. Inline each value where the
-# input stands, then the labels and the values read in document order.
-# The tag stops at the next "<" as well as at its own ">". Searched for a
-# value in the same pattern, every "<input" on a page with no ">" after it
-# read the rest of the page, which costs the square of its length.
-_INPUT_RE = re.compile(r"<input\b([^<>]*+)>", re.IGNORECASE)
-_VALUE_RE = re.compile(r"\bvalue\s*=\s*\"([^\"]*)\"", re.IGNORECASE)
-_VALUE_OPEN = "‹"
-_VALUE_CLOSE = "›"
 
-# The page wraps each initial in <strong>, so the rendered text reads
-# "C oût- V érité à la D istribution". Anchor on the tail of the word that
-# survives that split, and require the value to follow within one field so
-# the explanatory FAQ further down the page cannot supply it.
-_CVD_RE = re.compile(rf"istribution[^{_VALUE_OPEN}]{{0,40}}{_VALUE_OPEN}\s*(\d+,\d{{3,5}})")
-_CVA_RE = re.compile(rf"ssainissement[^{_VALUE_OPEN}]{{0,40}}{_VALUE_OPEN}\s*(\d+,\d{{3,5}})")
-_FSE_RE = re.compile(
-    rf"ocial de l.\s*E\s*au[^{_VALUE_OPEN}]{{0,40}}{_VALUE_OPEN}\s*(\d+,\d{{3,5}})"
-)
-
-
-def _inlined(field: re.Match[str]) -> str:
-    """An input as its value between the markers, one with no value as it was."""
-    value = _VALUE_RE.search(field.group(1))
-    if value is None:
-        return field.group(0)
-    return f" {_VALUE_OPEN}{value.group(1)}{_VALUE_CLOSE} "
-
-
-def _text_with_field_values(html: str) -> str:
-    """The page's text with each input's value inlined where the input sits."""
-    inlined = _INPUT_RE.sub(_inlined, html)
-    soup = BeautifulSoup(inlined, "html.parser")
-    for tag in soup(["script", "style"]):
-        tag.decompose()
-    return re.sub(r"\s+", " ", soup.get_text(" ", strip=True))
-
-
-def _amount(text: str, pattern: re.Pattern[str], label: str) -> float:
-    match = pattern.search(text)
-    if match is None:
-        raise ExtractorError(f"could not locate IDEN's {label} on {SOURCE_URL}")
-    return to_float(match.group(1))
-
-
-def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
+def parse_tariff(html: str) -> WaterTariff:
     """Parse IDEN's own tariff card."""
-    text = _text_with_field_values(html)
-    cvd = _amount(text, _CVD_RE, "CVD")
-    target = year or detect_published_year(text)
-    if target is None:
-        raise ExtractorError(f"IDEN states no tariff year on {SOURCE_URL}")
-    # The page prints the two flat-Wallonia components next to the CVD, so
-    # they are handled the same way as on every other Walloon page.
-    cva, fse = spge_components(
-        cva=_amount(text, _CVA_RE, "CVA"),
-        fse=_amount(text, _FSE_RE, "FSE"),
-        label=UTILITY_ID,
-    )
-    return build_tariff(
+    return parse_card(
+        html,
         utility_id=UTILITY_ID,
-        cvd=cvd,
+        label=LABEL,
         source_url=SOURCE_URL,
-        publication_label=f"{_LABEL_PREFIX} {target}",
-        year=target,
-        cva=cva,
-        fse=fse,
-        vat_rate=stated_vat_rate(text, label=UTILITY_ID),
+        label_prefix=_LABEL_PREFIX,
     )
 
 

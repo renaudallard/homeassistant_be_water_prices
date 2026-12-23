@@ -319,14 +319,14 @@ CHECKS: list[FixtureCheck] = [
     ),
     FixtureCheck(
         "CIESAC",
-        "ciesac_callmepower_2026.html",
-        lambda b: ciesac.parse_tariff(_t(b), year=2026),
+        "ciesac_2026.html",
+        lambda b: ciesac.parse_tariff(_t(b)),
         lambda s: get("ciesac").fetch(s),
     ),
     FixtureCheck(
         "IDEN",
         "iden_2026.html",
-        lambda b: iden.parse_tariff(_t(b), year=2026),
+        lambda b: iden.parse_tariff(_t(b)),
         lambda s: get("iden").fetch(s),
     ),
     FixtureCheck(

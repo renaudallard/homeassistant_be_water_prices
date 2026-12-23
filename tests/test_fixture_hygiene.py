@@ -57,6 +57,7 @@ _EMAIL_RE = re.compile(rb"[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63})*\.[A-Za-z]{
 _ALLOWED = (
     b"@agsoknokke-heist.be",
     b"@aiem.be",
+    b"@ciesac.be",
     b"@cile.be",
     b"@dewatergroep.be",
     b"@eauxducondroz.be",

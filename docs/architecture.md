@@ -75,6 +75,7 @@ registry.
 | `_card_figures.py` | The one CWaPE tariff a card's printed figures agree on |
 | `_flanders.py` | The Flemish integrale waterprijs builder |
 | `_walloon_simple.py` | The Walloon CWaPE builder, the CVD scan and the SPGE figures |
+| `_webdev_card.py` | The three-field card IDEN and CIESAC publish |
 | `_postcodes.py` | Postcode to utility |
 | one module per utility | See [providers/](providers/) |
 

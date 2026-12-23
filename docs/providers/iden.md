@@ -1,9 +1,10 @@
 # IDEN
 
-Module: `custom_components/be_water_prices/providers/iden.py`, using
-`build_tariff`, `detect_published_year` and `spge_components` from
-`custom_components/be_water_prices/providers/_walloon_simple.py`.
-Tests: `tests/test_walloon_small.py`. Fixture:
+Module: `custom_components/be_water_prices/providers/iden.py`, a thin
+wrapper over the three-field card reader in
+`custom_components/be_water_prices/providers/_webdev_card.py`, which
+[CIESAC](ciesac.md) shares.
+Tests: `tests/test_webdev_card.py`. Fixture:
 `tests/fixtures/iden_2026.html`.
 
 Intercommunale de Distribution d'Eau de Nandrin, Tinlot et environs: three
@@ -33,7 +34,7 @@ communes (Nandrin, Tinlot, Modave), small population.
 
 ## How each figure is read
 
-`parse_tariff` in the module itself:
+`_webdev_card.parse_card`:
 
 - `_text_with_field_values` inlines each `<input>` value where the field
   stands, wrapped in `‹` and `›`, then flattens the page with
@@ -41,11 +42,12 @@ communes (Nandrin, Tinlot, Modave), small population.
 - The page wraps each initial in `<strong>`, so the text reads "C oût- V
   érité à la D istribution". The patterns anchor on the tail of the word
   that survives the split and require the value inside the next field,
-  within 40 characters, so the explanatory section cannot supply it:
-  - `cvd_eur_per_m3`: `_CVD_RE`, "istribution ... ‹N,NNN" (3,3552 on the
-    fixture).
-  - CVA: `_CVA_RE`, "ssainissement ... ‹N,NNN" (2,7480).
-  - FSE: `_FSE_RE`, "ocial de l'Eau ... ‹N,NNN" (0,0339).
+  within 40 characters, so the explanatory section cannot supply it. Each
+  pattern in `_FIELDS` also takes the "Depuis le ..." heading above its
+  label:
+  - `cvd_eur_per_m3`: "istribution ... ‹N,NNN" (3,3552 on the fixture).
+  - CVA: "ssainissement ... ‹N,NNN" (2,7480).
+  - FSE: "ocial de l'Eau ... ‹N,NNN" (0,0339).
 
   Each takes three to five decimals.
 - `yearly_fixed_fee`: `20 x CVD + 30 x CVA`, computed by `build_tariff`,
@@ -63,19 +65,20 @@ to 10 EUR/m³ for the CVA, 0,01 to 0,2 for the FSE) fails the fetch.
 
 ### Year and dates
 
-- `detect_published_year` reads "1er janvier 2026" off the field headings.
-  Unlike the other Walloon parsers there is no clock fallback: a page that
-  states no year it can read raises "IDEN states no tariff year".
-- `valid_from` is 1 January; `valid_until` 31 December, or 31 March of the
-  current year for a card of an earlier year.
+- Each field has its own "Depuis le 1er janvier 2026 :" heading, and the
+  newest of the three dates the card: `valid_from` is that day,
+  `valid_until` 31 December of its year, or 31 March of the current year
+  for a card of an earlier year. A December page whose CVA is already next
+  year's is therefore next year's card. A heading that is no date, or one
+  more than a year ahead, is refused.
 
 ## Failures
 
 - Network errors, timeouts, HTTP 5xx and 429 raise `TransientFetchError`;
   other HTTP errors and a redirect off the site or off https raise
   `ExtractorError`.
-- `ExtractorError`: a missing CVD, CVA or FSE field, no year, a CVD outside
-  the window, a CVA or FSE outside its window.
+- `ExtractorError`: a missing CVD, CVA or FSE field, a heading with
+  no date in it, a CVD outside the window, a CVA or FSE outside its window.
 
 ## Checks
 
@@ -85,11 +88,9 @@ to 10 EUR/m³ for the CVA, 0,01 to 0,2 for the FSE) fails the fetch.
 
 ## Quirks
 
-- `tests/test_walloon_small.py` pins that the rate comes from the field:
+- `tests/test_webdev_card.py` pins that the rate comes from the field:
   blanking the `VALUE="3,3552` attribute raises rather than letting the
   explanatory section answer.
-- CIESAC's site runs the same WebDev CMS, so this parser is the starting
-  point for [CIESAC](ciesac.md) when its site returns.
 
 ## See also
 
