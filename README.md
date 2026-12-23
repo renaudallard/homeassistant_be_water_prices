@@ -134,7 +134,7 @@ dominant operator for that area:
 | 8300, 8301 | Knokke-Heist | AGSO Knokke-Heist |
 | 8620, 8630, 8660, 8670, 8690, 8691 | Westkust (Aquaduin communes) | Aquaduin |
 | 8000-9999 (122 DWG-served postcodes) | Kortrijk, Harelbeke, Roeselare, Waregem, Ieper, Sint-Niklaas outer parishes, Eeklo, Maldegem, etc. | De Watergroep |
-| 1770, 8020, 8400, 8490, 9080, 9550, 9570 | Postcodes genuinely split at street level (e.g. 8400 Stene/Mariakerke, 9080 Zaffelare/Lochristi) | **Multi-choice**: the config flow asks the user to pick between the candidate operators |
+| 1770, 8020, 8400, 8490, 8755, 9080, 9550, 9570 | Postcodes genuinely split at street level (e.g. 8400 Stene/Mariakerke, 9080 Zaffelare/Lochristi) | **Multi-choice**: the config flow asks the user to pick between the candidate operators |
 | 8000-9999 (rest) | West-Vl. + Oost-Vl. (mostly Farys) | Farys |
 
 Postcodes outside these mappings drop into the manual utility picker.
@@ -350,8 +350,8 @@ auto-resolves cleanly.
    and 4000-7999) per the regulator's distribution zones. A postcode no
    supported operator serves falls through to step 2.
 2. **Utility** *(only if step 1 didn't resolve)* — pick from the dropdown
-   of registered utilities. For the 22 postcodes genuinely split
-   between operators at street level (seven Flemish, 15 Walloon, see
+   of registered utilities. For the 23 postcodes genuinely split
+   between operators at street level (eight Flemish, 15 Walloon, see
    [Postcode auto-resolution](#postcode-auto-resolution)), the picker is pre-narrowed
    to just the candidate operators so you only see the choices that
    actually serve your address.

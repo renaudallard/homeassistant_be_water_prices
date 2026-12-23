@@ -36,9 +36,9 @@ Vlaams-Brabant: 85 communes, about 1.5 M people (about 22 % of Flanders).
 - Flanders. The resolver sends most of 8000 to 9999 here, after the AGSO,
   Aquaduin and De Watergroep carve-outs, plus 17 Farys-served postcodes
   inside the 1500 to 1999 De Watergroep block and a few secondary
-  postcodes (`providers/_postcodes.py`). Seven postcodes split at street
-  level between Farys and De Watergroep (1770, 8020, 8400, 8490, 9080,
-  9550, 9570) are put to the user as a choice.
+  postcodes (`providers/_postcodes.py`). Eight postcodes split at street
+  level between Farys and De Watergroep (1770, 8020, 8400, 8490, 8755,
+  9080, 9550, 9570) are put to the user as a choice.
 - Default commune: Gent-centrum, id 25071 (`DEFAULT_MUNICIPALITY_ID`), the
   namesake city and the largest commune in its Oost-Vlaanderen heartland.
   The commune is picked in the OptionsFlow.

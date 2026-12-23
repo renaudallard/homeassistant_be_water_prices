@@ -267,6 +267,7 @@ def test_resolve_candidates_returns_multiple_for_split_postcodes() -> None:
     assert _resolve_candidates("8020") == ("farys", "de_watergroep")  # Oostkamp
     assert _resolve_candidates("8400") == ("farys", "de_watergroep")  # Oostende
     assert _resolve_candidates("8490") == ("farys", "de_watergroep")  # Jabbeke
+    assert _resolve_candidates("8755") == ("farys", "de_watergroep")  # Ruiselede
     assert _resolve_candidates("9080") == ("farys", "de_watergroep")  # Lochristi
     assert _resolve_candidates("9550") == ("farys", "de_watergroep")  # Herzele
     assert _resolve_candidates("9570") == ("farys", "de_watergroep")  # Lierde

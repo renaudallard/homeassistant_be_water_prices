@@ -142,8 +142,8 @@ price sensor has rows before a date); see [entities.md](entities.md).
 `providers/_postcodes.py` maps a postcode to the utilities serving it.
 `resolve_candidates` accepts exactly four ASCII digits and returns an
 empty tuple for an unknown postcode, one utility for most, and two or
-three for the 22 postcodes split between operators at street level
-(`_SPLIT_POSTCODES`, seven Flemish and 15 Walloon), where the
+three for the 23 postcodes split between operators at street level
+(`_SPLIT_POSTCODES`, eight Flemish and 15 Walloon), where the
 config flow asks the household to pick. `resolve` returns the first
 candidate. The rules, in order:
 

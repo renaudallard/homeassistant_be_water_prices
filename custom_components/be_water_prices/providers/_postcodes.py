@@ -47,7 +47,7 @@ Three layers of resolution:
      generates both, from the postcodes only one of the two
      (post-filter) commune dropdowns names.
 
-  3. 22 postcodes, 7 Flemish and 15 Walloon, are genuinely split
+  3. 23 postcodes, 8 Flemish and 15 Walloon, are genuinely split
      between operators at street level (``_SPLIT_POSTCODES``).
      ``resolve_candidates`` returns all of them and the config flow
      asks the user to pick; ``resolve`` returns the first.
@@ -874,6 +874,7 @@ _SPLIT_POSTCODES: dict[str, tuple[str, ...]] = {
     "8020": ("farys", "de_watergroep"),  # Oostkamp
     "8400": ("farys", "de_watergroep"),  # Oostende (Stene/Mariakerke)
     "8490": ("farys", "de_watergroep"),  # Jabbeke
+    "8755": ("farys", "de_watergroep"),  # Ruiselede
     "9080": ("farys", "de_watergroep"),  # Lochristi
     "9550": ("farys", "de_watergroep"),  # Herzele
     "9570": ("farys", "de_watergroep"),  # Lierde

@@ -42,7 +42,7 @@ figures.
   17 Farys-served postcodes and a few secondary Farys ones (1733, 1931,
   1934, 1935), plus 122 De Watergroep postcodes scattered through the
   Farys block (`_DWG_POSTCODES_FLANDERS` in `providers/_postcodes.py`) and
-  9451. Seven postcodes split at street level with Farys are put to the
+  9451. Eight postcodes split at street level with Farys are put to the
   user as a choice.
 - Commune list: `list_communes` scrapes the dropdown on
   https://www.dewatergroep.be/nl-be/drinkwater/tarieven
