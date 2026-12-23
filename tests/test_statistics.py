@@ -289,7 +289,7 @@ async def test_orphan_clear_keeps_a_key_that_has_older_history(hass: HomeAssista
     cleared: list[Any] = []
     recorder.async_clear_statistics = cleared.append
     recorder.async_add_executor_job = AsyncMock(
-        return_value={"sensor.vivaqua_comfort_rate": [{"mean": 5.85}]}
+        return_value={"sensor.vivaqua_comfort_rate": [{"start": 1.0, "mean": 5.85}]}
     )
     hass.data[DATA_INSTANCE] = recorder
     with patch("homeassistant.components.recorder.get_instance", return_value=recorder):

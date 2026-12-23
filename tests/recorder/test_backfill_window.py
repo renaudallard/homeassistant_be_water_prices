@@ -33,13 +33,16 @@ whole period for every entity in the house.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.statistics import (
+    StatisticData,
+    StatisticMeanType,
+    StatisticMetaData,
     async_import_statistics,
     statistics_during_period,
 )
@@ -52,7 +55,10 @@ from homeassistant.util import dt as dt_util
 from custom_components.be_water_prices.const import CONF_UTILITY, DOMAIN
 from custom_components.be_water_prices.coordinator import CoordinatorData
 from custom_components.be_water_prices.sensor import EUR_PER_M3
-from custom_components.be_water_prices.statistics import async_backfill_prices
+from custom_components.be_water_prices.statistics import (
+    _async_has_statistics_before,
+    async_backfill_prices,
+)
 from tests.harness import (
     MockConfigEntry,
     async_wait_recording_done,
@@ -188,3 +194,34 @@ async def test_the_backfill_leaves_the_downtime_to_the_catch_up(
     assert "Blocked attempt to insert duplicated statistic rows" not in caplog.text
     assert await _temperature_hours(hass, zero, 3) == [20.0, 20.0, 20.0]
     assert imported[-1][-1]["start"] + timedelta(hours=1) <= zero
+
+
+@pytest.mark.parametrize(("years", "older"), [((2026,), False), ((2025, 2026), True)])
+async def test_a_line_written_this_year_holds_no_earlier_history(
+    recorder_mock: None, hass: HomeAssistant, years: tuple[int, ...], older: bool
+) -> None:
+    """Home Assistant reads whole months, so January counted as older than
+    1 January, and the comfort rate of an operator left behind was kept."""
+    await hass.config.async_set_time_zone("Europe/Brussels")
+    sid = "sensor.water_comfort_rate"
+    for year in years:
+        first = dt_util.as_utc(dt_util.start_of_local_day(date(year, 1, 1)))
+        async_import_statistics(
+            hass,
+            StatisticMetaData(
+                mean_type=StatisticMeanType.ARITHMETIC,
+                has_sum=False,
+                name=None,
+                source="recorder",
+                statistic_id=sid,
+                unit_class=None,
+                unit_of_measurement="€/m³",
+            ),
+            [
+                StatisticData(start=first + timedelta(days=n), mean=5.85, min=5.85, max=5.85)
+                for n in range(3)
+            ],
+        )
+    await async_wait_recording_done(hass)
+    cutoff = dt_util.as_utc(dt_util.start_of_local_day(date(2026, 1, 1)))
+    assert await _async_has_statistics_before(hass, sid, cutoff) is older

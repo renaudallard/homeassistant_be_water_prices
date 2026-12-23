@@ -331,7 +331,11 @@ async def _async_compiled_until(hass: HomeAssistant) -> datetime:
 async def _async_has_statistics_before(
     hass: HomeAssistant, entity_id: str, cutoff: datetime
 ) -> bool:
-    """Whether ``entity_id`` carries long-term rows older than ``cutoff``."""
+    """Whether ``entity_id`` carries long-term rows older than ``cutoff``.
+
+    A read by month runs on to the end of the month ``cutoff`` opens, so the
+    rows it gives from then on are not older.
+    """
     from homeassistant.components.recorder import (  # type: ignore[attr-defined]
         get_instance,
     )
@@ -356,7 +360,7 @@ async def _async_has_statistics_before(
         # keep the rows rather than risk deleting years of real data.
         _LOGGER.debug("could not read history for %s: %s", entity_id, err)
         return True
-    return bool(stats.get(entity_id))
+    return any(row["start"] < cutoff.timestamp() for row in stats.get(entity_id, []))
 
 
 async def _async_clear_orphan_backfill_keys(hass: HomeAssistant, entry: WaterConfigEntry) -> None:
