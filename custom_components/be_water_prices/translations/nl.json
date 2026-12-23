@@ -69,7 +69,7 @@
           "commune": "Gemeente"
         },
         "data_description": {
-          "commune": "Waar de maatschappij uw postcode op een eigen gemeente factureert, is die gemeente vooraf gekozen, en ze leegmaken blijft niet: ze komt terug bij de volgende herlading. Kies een andere gemeente om op een andere kaart te worden berekend."
+          "commune": "Waar de maatschappij je postcode op een eigen gemeente factureert, is die gemeente vooraf gekozen, en ze leegmaken blijft niet: ze komt terug bij de volgende herlading. Kies een andere gemeente om op een andere kaart te worden berekend."
         }
       },
       "options": {
@@ -80,11 +80,11 @@
           "gedomicilieerd_persons": "Gedomicilieerde personen (Vlaanderen en Brussel)",
           "social_tariff": "Sociaal tarief (Vlaanderen, 80% korting) / verhoogde tegemoetkoming op 1 januari (Brussel, sociale tussenkomst)",
           "water_meter_sensor": "Watermetersensor (optioneel; automatisch gedetecteerd vanuit het Energy-dashboard indien leeg)",
-          "card_archive": "Het kaartarchief van het project lezen wanneer de maatschappij onbereikbaar is en de gecachete kaart ontbreekt, verouderd is of die van vorig jaar is (de aanvraag noemt uw maatschappij en gemeente)",
+          "card_archive": "Het kaartarchief van het project lezen wanneer de maatschappij onbereikbaar is en de gecachete kaart ontbreekt, verouderd is of die van vorig jaar is (de aanvraag noemt je maatschappij en gemeente)",
           "commune": "Gemeente (alleen voor per-gemeente maatschappijen: De Watergroep / Farys / Pidpa / Water-link)"
         },
         "data_description": {
-          "commune": "Waar de maatschappij uw postcode op een eigen gemeente factureert, is die gemeente vooraf gekozen, en ze leegmaken blijft niet: ze komt terug bij de volgende herlading. Kies een andere gemeente om op een andere kaart te worden berekend.",
+          "commune": "Waar de maatschappij je postcode op een eigen gemeente factureert, is die gemeente vooraf gekozen, en ze leegmaken blijft niet: ze komt terug bij de volgende herlading. Kies een andere gemeente om op een andere kaart te worden berekend.",
           "social_tariff": "Vlaanderen: het VMM-sociaal tarief, 80% korting op de hele factuur. Brussel: iemand in het huishouden had op 1 januari het statuut verhoogde tegemoetkoming; de jaarlijkse sociale tussenkomst van het Gewest, die VIVAQUA op je rekening stort, wordt van de kostsensoren afgetrokken."
         }
       }
@@ -106,11 +106,11 @@
           "gedomicilieerd_persons": "Gedomicilieerde personen (Vlaanderen en Brussel)",
           "social_tariff": "Sociaal tarief (Vlaanderen, 80% korting) / verhoogde tegemoetkoming op 1 januari (Brussel, sociale tussenkomst)",
           "water_meter_sensor": "Watermetersensor (optioneel; automatisch gedetecteerd vanuit het Energy-dashboard indien leeg)",
-          "card_archive": "Het kaartarchief van het project lezen wanneer de maatschappij onbereikbaar is en de gecachete kaart ontbreekt, verouderd is of die van vorig jaar is (de aanvraag noemt uw maatschappij en gemeente)",
+          "card_archive": "Het kaartarchief van het project lezen wanneer de maatschappij onbereikbaar is en de gecachete kaart ontbreekt, verouderd is of die van vorig jaar is (de aanvraag noemt je maatschappij en gemeente)",
           "commune": "Gemeente (alleen voor per-gemeente maatschappijen: De Watergroep / Farys / Pidpa / Water-link)"
         },
         "data_description": {
-          "commune": "Waar de maatschappij uw postcode op een eigen gemeente factureert, is die gemeente vooraf gekozen, en ze leegmaken blijft niet: ze komt terug bij de volgende herlading. Kies een andere gemeente om op een andere kaart te worden berekend.",
+          "commune": "Waar de maatschappij je postcode op een eigen gemeente factureert, is die gemeente vooraf gekozen, en ze leegmaken blijft niet: ze komt terug bij de volgende herlading. Kies een andere gemeente om op een andere kaart te worden berekend.",
           "social_tariff": "Vlaanderen: het VMM-sociaal tarief, 80% korting op de hele factuur. Brussel: iemand in het huishouden had op 1 januari het statuut verhoogde tegemoetkoming; de jaarlijkse sociale tussenkomst van het Gewest, die VIVAQUA op je rekening stort, wordt van de kostsensoren afgetrokken."
         }
       }
@@ -245,8 +245,8 @@
       "fix_flow": {
         "step": {
           "confirm": {
-            "title": "Uw verbruik van {year} gebruiken voor de projectie van {utility}",
-            "description": "Uw watermeter heeft {metered} m³ gemeten over heel {year}. De sensor Geschatte jaarkost staat nog op {configured} m³ per jaar.\n\nKlik op Indienen om de ingestelde waarde te vervangen door {metered} m³. De geschatte jaarkost wordt onmiddellijk bijgewerkt. De sensoren sinds 1 januari veranderen hoe dan ook niet, want die lezen altijd de meter en niet deze instelling.\n\nNegeer deze kaart om {configured} m³ te behouden."
+            "title": "Je verbruik van {year} gebruiken voor de projectie van {utility}",
+            "description": "Je watermeter heeft {metered} m³ gemeten over heel {year}. De sensor Geschatte jaarkost staat nog op {configured} m³ per jaar.\n\nKlik op Indienen om de ingestelde waarde te vervangen door {metered} m³. De geschatte jaarkost wordt onmiddellijk bijgewerkt. De sensoren sinds 1 januari veranderen hoe dan ook niet, want die lezen altijd de meter en niet deze instelling.\n\nNegeer deze kaart om {configured} m³ te behouden."
           }
         },
         "abort": {
