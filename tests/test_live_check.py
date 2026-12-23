@@ -392,8 +392,25 @@ def test_validate_refuses_an_implausible_tariff() -> None:
     )
     assert "volumetric rate" in (_validate(replace(sane, basis_eur_per_m3=50.0), "flanders") or "")
     assert "no volumetric" in (_validate(replace(sane, basis_eur_per_m3=None), "flanders") or "")
-    far = replace(sane, valid_from=date(2000, 1, 1))
-    assert "too far" in (_validate(far, "flanders") or "")
+    this_year = date.today().year
+    for year in (this_year - 2, this_year + 2):
+        far = replace(sane, valid_from=date(year, 1, 1), valid_until=None)
+        assert "too far" in (_validate(far, "flanders") or "")
+
+
+def test_validate_refuses_a_card_that_has_run_out() -> None:
+    """A 2026 card still on the page in June 2027 read as OK, with a Repair on
+    every installation."""
+    from dataclasses import replace
+    from datetime import timedelta
+
+    from scripts.live_check import _validate
+
+    today = date.today()
+    card = _walloon(today.year - 1, 2.7, 0.03)
+    assert _validate(replace(card, valid_until=today), "wallonia") is None
+    ended = replace(card, valid_until=today - timedelta(days=1))
+    assert "no newer one was found" in (_validate(ended, "wallonia") or "")
 
 
 def test_validate_refuses_a_brussels_card_without_the_intervention() -> None:

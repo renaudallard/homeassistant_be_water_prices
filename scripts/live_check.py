@@ -206,6 +206,9 @@ def _validate(tariff: WaterTariff, region: str) -> str | None:
     today = date.today()
     if tariff.valid_from.year not in (today.year - 1, today.year, today.year + 1):
         return f"valid_from year {tariff.valid_from.year} too far from today ({today.year})"
+    if tariff.valid_until is not None and tariff.valid_until < today:
+        # What raises the stale-snapshot Repair on every installation.
+        return f"the card ended on {tariff.valid_until} and no newer one was found"
     return None
 
 
