@@ -96,6 +96,11 @@ restores it at setup only when the card's utility and the stored commune
 match the entry as it is now; a record that cannot be read
 (`_held_from_record`, a naive timestamp included) is dropped.
 
+A fetch that answers with an earlier year's card while the one held is this
+year's counts as failed (`_older_than_held`): the held card stands, with the
+reason in `last_error`. Before this year's card has been read, last year's is
+the best there is and is served.
+
 `_from_card_archive` returns nothing when `CONF_CARD_ARCHIVE` is off. It
 asks `_archived_row` for this month's row of the utility and commune
 (`default` without one), then walks back a month at a time, up to

@@ -353,6 +353,11 @@ class WaterCoordinator(_MeterMixin, _YtdMixin, DataUpdateCoordinator[Coordinator
             if isinstance(err, asyncio.CancelledError | ConfigEntryAuthFailed | ConfigEntryError):
                 raise
             failure = err
+        else:
+            if self._older_than_held(tariff):
+                failure = ExtractorError(
+                    f"the utility answered with its {tariff.valid_from.year} card again"
+                )
         if failure is not None:
             # Handled outside the except block on purpose: whatever the
             # cached path below raises would otherwise carry the raw
@@ -397,6 +402,13 @@ class WaterCoordinator(_MeterMixin, _YtdMixin, DataUpdateCoordinator[Coordinator
             # gate matching and left the price line alone for a day.
             self.hass.async_create_task(self._async_rewrite_price_history(), eager_start=False)
         return data
+
+    def _older_than_held(self, tariff: WaterTariff) -> bool:
+        """Whether ``tariff`` is an earlier year's card while the one held is
+        this year's: a site that has gone back a year, not a card to bill on."""
+        held = self._last_good
+        year = dt_util.now().year
+        return held is not None and tariff.valid_from.year < year == held[0].valid_from.year
 
     async def _async_rewrite_price_history(self) -> None:
         """Re-run the auto-once price backfill when its gate has moved.

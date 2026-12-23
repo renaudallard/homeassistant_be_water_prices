@@ -28,7 +28,7 @@ serves it instead of retrying setup until the utility is back."""
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 from unittest.mock import patch
 
@@ -48,6 +48,7 @@ from custom_components.be_water_prices.providers.base import (
     WaterTariff,
     tariff_to_dict,
 )
+from tests import let_the_fetch_interval_pass
 from tests.harness import (
     MockConfigEntry,
     async_fire_time_changed,
@@ -159,3 +160,56 @@ async def test_removing_the_entry_deletes_the_stored_card(
     assert await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     assert key not in hass_storage
+
+
+def _year_older(card: WaterTariff) -> WaterTariff:
+    """The card of the year before ``card``, valid to 31 March as the
+    extractors carry it."""
+    year = card.valid_from.year
+    return replace(
+        card,
+        valid_from=date(year - 1, 1, 1),
+        valid_until=date(year, 3, 31),
+        publication_label="last year's",
+    )
+
+
+async def test_last_years_card_does_not_replace_this_years(hass: HomeAssistant) -> None:
+    """A site that went back a year put its old card over the held one, and
+    the running bill fell with it."""
+    this_years = replace(_this_years_card(), publication_label="this year's")
+    answers = [this_years, _year_older(this_years), this_years]
+
+    async def fetch(_session: Any) -> WaterTariff:
+        return answers.pop(0)
+
+    entry = _entry(hass)
+    await _setup(hass, entry, fetch)
+    coordinator = entry.runtime_data
+    for error in (True, False):
+        let_the_fetch_interval_pass(coordinator)
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+        assert coordinator.data.tariff.publication_label == "this year's"
+        assert bool(coordinator.data.last_error) is error
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_last_years_card_is_served_until_this_years_is_out(hass: HomeAssistant) -> None:
+    last_years = _year_older(_this_years_card())
+    answers = [last_years, last_years, _this_years_card()]
+
+    async def fetch(_session: Any) -> WaterTariff:
+        return answers.pop(0)
+
+    entry = _entry(hass)
+    await _setup(hass, entry, fetch)
+    coordinator = entry.runtime_data
+    for card in (last_years, _this_years_card()):
+        assert coordinator.data.tariff.valid_from.year == last_years.valid_from.year
+        let_the_fetch_interval_pass(coordinator)
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+        assert not coordinator.data.last_error
+        assert coordinator.data.tariff.valid_from == card.valid_from
+    assert await hass.config_entries.async_unload(entry.entry_id)

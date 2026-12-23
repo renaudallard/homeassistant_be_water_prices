@@ -219,7 +219,7 @@ async def test_expired_valid_until_raises_repair_issue(hass: HomeAssistant) -> N
 @pytest.mark.asyncio
 async def test_repair_issue_clears_when_next_fetch_is_fresh(hass: HomeAssistant) -> None:
     yesterday = belgian_today() - timedelta(days=1)
-    fetch_results = [_this_years_card(yesterday), _fresh_tariff()]
+    fetch_results = [_this_years_card(yesterday), _this_years_card()]
 
     async def _fetch(_session: Any) -> WaterTariff:
         return fetch_results.pop(0)
@@ -267,7 +267,7 @@ async def test_extractor_error_serves_cached_snapshot(hass: HomeAssistant) -> No
 @pytest.mark.asyncio
 async def test_repair_fix_flow_triggers_coordinator_refresh(hass: HomeAssistant) -> None:
     yesterday = belgian_today() - timedelta(days=1)
-    fetch_results = [_this_years_card(yesterday), _fresh_tariff()]
+    fetch_results = [_this_years_card(yesterday), _this_years_card()]
 
     async def _fetch(_session: Any) -> WaterTariff:
         return fetch_results.pop(0)

@@ -658,7 +658,9 @@ you paid is worth more than a tidy chart.
   in force is kept with the year's figures so a restart does not lose it.
 
   What the floor still holds against is a **tariff fetch that comes back
-  cheaper** — a transient bad parse, or a fallback card. A genuine
+  cheaper** — a transient bad parse, say. A site that goes back to last
+  year's card does not get that far: once this year's card has been read,
+  an older one counts as a failed fetch. A genuine
   mid-year price cut by your operator therefore only reaches
   `current_year_cost` on the next January 1, while
   `projected_annual_cost` reflects it immediately.
