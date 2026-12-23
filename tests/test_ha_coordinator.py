@@ -35,7 +35,7 @@ from __future__ import annotations
 import asyncio
 import time
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -1736,6 +1736,11 @@ async def test_recorder_ytd_query_shape_and_summing(hass: HomeAssistant) -> None
     ):
         stats.return_value = {"sensor.wm": [{"change": 10.0}, {"change": 5.5}, {"change": None}]}
         total, *_ = await _recorder_ytd_m3(hass, "sensor.wm", date(2026, 1, 1), date(2026, 6, 30))
+
+        # 25 October has 25 hours in Belgium, and its last one was not asked for.
+        await hass.config.async_set_time_zone("Europe/Brussels")
+        await _recorder_ytd_m3(hass, "sensor.wm", date(2026, 1, 1), date(2026, 10, 25))
+    assert stats.call_args.args[2] == datetime(2026, 10, 25, 23, tzinfo=UTC)
 
     assert total == 15.5
     _hass, _start, _end, ids, period, units, types = stats.call_args.args

@@ -378,7 +378,8 @@ async def _recorder_daily_rows(
     else:
         types = {"change", "sum"}
     start_dt = dt_util.start_of_local_day(start).astimezone(UTC)
-    end_dt = dt_util.start_of_local_day(end).astimezone(UTC) + timedelta(days=1)
+    # The next midnight, not 24 hours on: a day the clocks change has 23 or 25.
+    end_dt = dt_util.start_of_local_day(end + timedelta(days=1)).astimezone(UTC)
     try:
         stats = await instance.async_add_executor_job(
             statistics_during_period,
