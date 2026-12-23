@@ -330,6 +330,7 @@ jobs:
             # Where each file landed, merged into the manifest once per
             # month rather than once per file.
             : > landed.txt
+            failed=
             for card in "$dir"*; do
               [ -f "$card" ] || continue
               name=$(basename "$card")
@@ -343,7 +344,8 @@ jobs:
                   n=$((n + 1)); tag="$base-$n"; count=0
                   ensure_release "$tag" "$month"
                 fi
-                gh release upload "$tag" "$card" --repo "$CARDS_REPO"
+                # The cards already up still go in the manifest.
+                gh release upload "$tag" "$card" --repo "$CARDS_REPO" || { failed=1; break; }
                 count=$((count + 1))
                 where=$tag
               fi
@@ -353,6 +355,7 @@ jobs:
               jq -Rn '[inputs | split(" ") | {(.[0]): .[1]}] | add // {}' landed.txt > landed.json
               jq -s '.[0] + .[1]' "$manifest" landed.json > "$manifest.tmp" && mv "$manifest.tmp" "$manifest"
             fi
+            [ -z "$failed" ] || exit 1
           done
           # A month more than thirty-six back goes, unless the manifest still
           # points into it: a card is uploaded once, under the month it was

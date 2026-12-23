@@ -1512,6 +1512,22 @@ def test_a_card_picture_is_uploaded_and_recorded_like_a_pdf(tmp_path: Path) -> N
     assert manifest == {digest: f"water-2026-10/{digest}.jpg"}
 
 
+def test_a_card_uploaded_before_a_failure_is_in_the_manifest(tmp_path: Path) -> None:
+    """The step stopped at the failed upload, before it had written down where
+    the cards ahead of it went."""
+    first, second = "a" * 64, "b" * 64
+    gh = (
+        '"release view") exit 1 ;;\n'
+        f'"release upload") case "$4" in *{second}*) exit 1 ;; esac ;;\n'
+        '"release list") ;;\n'
+    )
+    cards = {f"water-2026-10/{d}.pdf": b"%PDF" for d in (first, second)}
+    done, work = _keep_step(tmp_path, {}, cards, gh, "2026-10-19")
+    assert done.returncode != 0
+    manifest = json.loads((work / "tmp" / "archive" / "pdfs.json").read_text())
+    assert manifest == {first: f"water-2026-10/{first}.pdf"}
+
+
 def test_the_pictures_not_read_are_listed_in_a_code_block(tmp_path: Path) -> None:
     """A refusal quotes the utility's page, its address and what the reading
     made of the picture, and the issue listed it as markdown, where a
