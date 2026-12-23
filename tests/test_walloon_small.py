@@ -445,6 +445,15 @@ def test_the_labelled_cvd_anchor_stays_linear_on_a_run_of_whitespace() -> None:
     assert parse_callmepower(padded, year=2026).cvd_eur_per_m3 == 2.46
 
 
+@pytest.mark.timeout(5)
+@pytest.mark.parametrize(
+    "label", ["distribution (CVD) =", "CVD :", "CVD : Coût", "CVD : Coût Vérité de Distribution :"]
+)
+def test_a_cvd_label_is_looked_for_in_linear_time(label: str) -> None:
+    with pytest.raises(ExtractorError, match="could not find CVD"):
+        parse_cvd((label + " " * 50_000 + "X ") * 3)
+
+
 def test_an_out_of_window_anchor_still_falls_through_to_the_scan() -> None:
     """The plausibility gate has to survive the change of rule."""
     page = (
@@ -948,6 +957,9 @@ _ANNOUNCED = (
     "À partir du 1er janvier 2027, le prix de l'eau sera adapté.",
     "À partir du 1er janvier 2027, le prix du CVA sera de 2,900 €/m³.",
     "Le CVA passera à 2,900 € à partir du 1er janvier 2027.",
+    "Le CVD passera à 3,9000 €/m³ à partir du 1er mars 2027.",
+    "Nouveau CVD : 3,9000 €/m³ à partir du 1er mars 2027.",
+    "Jusqu'au 26 avril 2026, le CVD était de 3,9500 €/m³.",
     "Tarif à partir du 1er janvier 2027 : voir ci-dessous.",
     "Les tarifs 2027 seront publiés en janvier.",
     "Location du compteur : 25,00 € par an à partir du 1er septembre 2026.",
@@ -958,7 +970,8 @@ _ANNOUNCED = (
 @pytest.mark.parametrize("name", ["aiem", "cile", "ieg", "inasep", "inbw"])
 def test_an_announcement_changes_nothing(name: str, today: date) -> None:
     """One sentence about 2027 cut INASEP's card off its own page, dated a
-    card a year ahead, or had a page with the right figures refused."""
+    card a year ahead, had a page with the right figures refused or IEG
+    billed at the CVD to come."""
     parse, html = _PARSERS[name], fixture_html(f"{name}_2026.html")
     places = [html.index(">", html.index("<body")) + 1, html.rindex("</body>")]
     # Right above and right under the heading of a card, and what follows INASEP's.

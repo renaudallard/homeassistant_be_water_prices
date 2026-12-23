@@ -34,11 +34,11 @@ neighbouring communes.
 Built by `build_extractor` and parsed with `_walloon_simple.parse_tariff`,
 on the page's flat text with script and style tags dropped.
 
-- `cvd_eur_per_m3` (`parse_cvd`): IEG's phrasing matches neither of the
-  two anchors ("actuelle du CVD", "distribution (CVD) :"), so the value
-  comes from the generic scan: every "CVD ... N,NNN €" on the page, the
-  largest inside the 1.5 to 6.0 EUR/m³ window, a value equal to the CVA
-  the page prints skipped. The fixture reads 2,38.
+- `cvd_eur_per_m3` (`parse_cvd`): the IEG pattern "CVD : Coût Vérité de
+  Distribution : N €", so a sentence on the CVD to come is not read for it.
+  Should the label change, the generic scan answers: every "CVD ... N,NNN €"
+  on the card, the largest inside the 1.5 to 6.0 EUR/m³ window, a value equal
+  to the CVA the page prints skipped. The fixture reads 2,38.
 - CVA: `parse_cva`, the IEG pattern "CVA : Coût Vérité d'Assainissement :
   N €".
 - FSE: `parse_fse`, the IEG pattern "fonds social de l'eau de N €".

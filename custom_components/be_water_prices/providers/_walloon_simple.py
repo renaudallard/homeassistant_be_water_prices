@@ -95,12 +95,17 @@ _ACTUAL_CVD_RE = re.compile(
 # it silently returned the CVA. Anchor instead on the authoritative prose
 # "Coût vérité distribution (CVD) : N €", where the value FOLLOWS the
 # "distribution (CVD)" label; the reversed card text cannot match it.
-# IEG and AIEM sit on operator sites without this phrasing, so they fall
-# through to the anchors below unchanged. The whitespace after the
-# optional colon belongs to the colon, for the reason inasep._CVD_RE
-# gives: two free runs around it make a failed match quadratic.
+# INASEP and inBW list it as "Distribution (CVD) = N €". The whitespace
+# after the optional sign belongs to the sign, for the reason
+# inasep._CVD_RE gives: two free runs around it make a failed match
+# quadratic.
 _LABELED_DIST_CVD_RE = re.compile(
-    r"distribution\s*\(\s*CVD\s*\)\s*(?::\s*)?(\d+,\d{1,5})\s*€",
+    r"distribution\s*\(\s*CVD\s*\)\s*(?:[:=]\s*)?(\d+,\d{1,5})\s*€",
+    re.IGNORECASE,
+)
+# IEG: "CVD : Coût Vérité de Distribution : 2,3800€"
+_CVD_LABEL_RE = re.compile(
+    r"CVD\s*:\s*Co[ûu]t\s+V[ée]rit[ée]\s+de\s+Distribution\s*:\s*(\d+,\d{1,5})\s*€",
     re.IGNORECASE,
 )
 # Plausibility window for residential Walloon CVDs. As of 2026 the
@@ -250,16 +255,19 @@ def parse_cvd(text: str) -> float:
          where the value FOLLOWS the "distribution (CVD)" text. This wins
          on Callmepower's redesigned summary-card pages, whose cards place
          "CVD (distribution)" just before the CVA card's number and would
-         otherwise mislead the forward scan below.
-      3. The largest CVD reference whose value falls inside the
+         otherwise mislead the forward scan below. INASEP and inBW list
+         theirs under the same label.
+      3. ``CVD : Coût Vérité de Distribution : N,NNN €``, IEG's line.
+      4. The largest CVD reference whose value falls inside the
          plausibility window. Picking the largest rather than the first
          protects against pages that quote a historic value before the
-         current one (CVDs only index up).
+         current one (CVDs only index up). A sentence on next year's CVD
+         names a larger one too, so a figure under its own label goes first.
 
     Raises :class:`ExtractorError` when no ``CVD … N,NNN €`` string is
     found inside the rendered text.
     """
-    for pattern in (_ACTUAL_CVD_RE, _LABELED_DIST_CVD_RE):
+    for pattern in (_ACTUAL_CVD_RE, _LABELED_DIST_CVD_RE, _CVD_LABEL_RE):
         # Every plausible match the anchor finds, not the first. Taking
         # the first meant a page that prints a historic value under the
         # same label before the current one, or a neighbouring

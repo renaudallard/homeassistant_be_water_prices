@@ -344,10 +344,13 @@ publication_label_prefix=, heading=None)`, which wires `fetch_tariff` and
 `_webdev_card.parse_card`. The others parse their own page and use the
 pieces:
 
-- `parse_cvd(text)`: the CVD off a prose page's `page_text(html)`. It tries "actuelle du CVD"
-  and then "distribution (CVD)", taking the largest value inside the
-  plausibility window (1.5 to 6.0 EUR/m³), then the largest "CVD ... N €"
-  in the window that is not the CVA the page prints. Largest, because a CVD only
+- `parse_cvd(text)`: the CVD off a prose page's `page_text(html)`. It tries
+  the labels the pages print it under, "actuelle du CVD" (AIEM),
+  "distribution (CVD)" (Callmepower, INASEP, inBW) and "CVD : Coût Vérité de
+  Distribution" (IEG), taking the largest value inside the plausibility
+  window (1.5 to 6.0 EUR/m³), then the largest "CVD ... N €" in the window
+  that is not the CVA the page prints. A sentence on the CVD to come names no
+  such label. Largest, because a CVD only
   indexes up and pages quote an older one beside the current one. Nothing
   plausible is an `ExtractorError`.
 - `card_under(text, heading, year=None)`: the card on a page, the 400
