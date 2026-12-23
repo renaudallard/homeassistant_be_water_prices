@@ -308,8 +308,9 @@ async def test_the_reader_says_how_much_it_took_back() -> None:
         earlier = await co._recorder_ytd_m3(None, "sensor.m", date(2026, 1, 1), date(2026, 3, 2))  # type: ignore[arg-type]
     with patch(_ROWS, new=AsyncMock(return_value=rows)):
         later = await co._recorder_ytd_m3(None, "sensor.m", date(2026, 1, 1), date(2026, 3, 3))  # type: ignore[arg-type]
-    assert earlier == (pytest.approx(5.7), 0.0)
-    assert later == (pytest.approx(0.7), pytest.approx(5.0))
+    start = rows[0]["start"]
+    assert earlier == (pytest.approx(5.7), 0.0, start)
+    assert later == (pytest.approx(0.7), pytest.approx(5.0), start)
 
 
 async def test_a_refused_bucket_does_not_hide_the_spike_before_it() -> None:
@@ -346,7 +347,7 @@ async def test_a_misread_that_stood_for_days_is_taken_back(nights: tuple[float, 
     """The correction names the day the register jumped, however many it stood."""
     rows = _spike_over(*nights)
     with patch(_ROWS, new=AsyncMock(return_value=rows)):
-        total, back = await co._recorder_ytd_m3(
+        total, back, _ = await co._recorder_ytd_m3(
             None, "sensor.m", date(2026, 1, 1), date(2026, 3, 9)
         )  # type: ignore[arg-type,misc]
     assert total == pytest.approx(rows[-1]["state"] - 400.0)
@@ -411,7 +412,7 @@ async def test_a_register_replaced_near_zero_takes_no_days_back() -> None:
         _row(date(2026, 1, 4), change=0.6, state=0.6, total=101.45),
     ]
     with patch(_ROWS, new=AsyncMock(return_value=rows)):
-        total, back = await co._recorder_ytd_m3(
+        total, back, _ = await co._recorder_ytd_m3(
             None, "sensor.m", date(2026, 1, 1), date(2026, 1, 4)
         )  # type: ignore[arg-type,misc]
     assert total == pytest.approx(0.85)

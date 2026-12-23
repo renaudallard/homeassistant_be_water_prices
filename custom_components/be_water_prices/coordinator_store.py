@@ -108,7 +108,7 @@ def _migrate_cycle_to_v2(old: dict[str, Any]) -> dict[str, Any]:
         kept: dict[str, Any] = {
             key: old.get(key) for key in ("meter", "year", "m3", "cost", "offset_m3")
         }
-        for key in ("basis", "recorder_hwm", "seen_at", "started_at", "card"):
+        for key in ("basis", "recorder_hwm", "recorder_since", "seen_at", "started_at", "card"):
             # Carried when it is there, and not invented when it is not.
             # Rebuilding the dict without a key dropped it on every
             # rollback-and-upgrade: the floor lost its own provenance, and
@@ -223,7 +223,15 @@ def _cycle_from_record(data: object) -> _YtdCycle | None:
         return None
     figures = {
         key: data.get(key)
-        for key in ("m3", "cost", "offset_m3", "recorder_hwm", "seen_at", "started_at")
+        for key in (
+            "m3",
+            "cost",
+            "offset_m3",
+            "recorder_hwm",
+            "recorder_since",
+            "seen_at",
+            "started_at",
+        )
     }
     if any(value is not None and finite_figure(value) is None for value in figures.values()):
         return None
@@ -235,6 +243,7 @@ def _cycle_from_record(data: object) -> _YtdCycle | None:
         offset_m3=finite_figure(figures["offset_m3"]),
         basis=basis,
         recorder_hwm=finite_figure(figures["recorder_hwm"]),
+        recorder_since=finite_figure(figures["recorder_since"]),
         # No stamp means nothing has been seen on this meter since the
         # record was written, and the honest answer to "how long ago" is
         # that we do not know. Read as no gap, so the meter earns its

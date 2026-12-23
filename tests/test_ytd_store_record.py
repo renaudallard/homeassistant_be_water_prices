@@ -27,6 +27,7 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -40,8 +41,14 @@ from custom_components.be_water_prices.const import (
     CONF_WATER_METER_SENSOR,
     DOMAIN,
 )
-from custom_components.be_water_prices.coordinator_store import _YTD_STORE_MINOR_VERSION
+from custom_components.be_water_prices.coordinator import WaterCoordinator
+from custom_components.be_water_prices.coordinator_store import (
+    _YTD_STORE_MINOR_VERSION,
+    _cycle_from_record,
+    _migrate_cycle_to_v2,
+)
 from custom_components.be_water_prices.providers.base import WaterExtractor, WaterTariff
+from custom_components.be_water_prices.ytd_fold import _YtdCycle
 from tests.harness import MockConfigEntry
 from tests.test_ha_coordinator import _fresh_tariff
 
@@ -91,7 +98,7 @@ async def test_a_malformed_record_starts_a_fresh_cycle(
         patch("custom_components.be_water_prices.coordinator.get", return_value=fake),
         patch(
             "custom_components.be_water_prices.coordinator_ytd._recorder_ytd_m3",
-            new=AsyncMock(return_value=(20.0, 0.0)),
+            new=AsyncMock(return_value=(20.0, 0.0, None)),
         ),
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)
@@ -111,8 +118,6 @@ def test_a_record_written_before_the_new_keys_can_still_be_corrected() -> None:
     cannot lower anything on its own, which is the one guard that should
     hold an upgrading install back and only for a round.
     """
-    from custom_components.be_water_prices.coordinator_store import _cycle_from_record
-
     old = _cycle_from_record(
         {"meter": "sensor.water_meter", "year": 2026, "m3": 40.0, "offset_m3": 1000.0}
     )
@@ -123,8 +128,6 @@ def test_a_record_written_before_the_new_keys_can_still_be_corrected() -> None:
 
 
 def test_the_new_keys_round_trip_through_the_record() -> None:
-    from custom_components.be_water_prices.coordinator_store import _cycle_from_record
-
     cycle = _cycle_from_record(
         {
             "meter": "sensor.water_meter",
@@ -132,14 +135,38 @@ def test_the_new_keys_round_trip_through_the_record() -> None:
             "m3": 40.0,
             "offset_m3": 1000.0,
             "recorder_hwm": 39.5,
+            "recorder_since": 1_758_000_000.0,
             "seen_at": 1_760_000_000.0,
             "started_at": 1_759_000_000.0,
         }
     )
     assert cycle is not None
     assert cycle.recorder_hwm == 39.5
+    assert cycle.recorder_since == 1_758_000_000.0
     assert cycle.seen_at == 1_760_000_000.0
     assert cycle.started_at == 1_759_000_000.0
+
+
+def test_a_saved_record_holds_everything_the_cycle_does() -> None:
+    """The coordinator writes the record key by key, and the migration carries
+    it key by key, so a field added to the cycle is lost unless both know it."""
+    cycle = _YtdCycle(
+        meter="sensor.water_meter",
+        year=2026,
+        m3=40.0,
+        cost=80.0,
+        offset_m3=1000.0,
+        basis="b",
+        recorder_hwm=39.5,
+        recorder_since=1_758_000_000.0,
+        seen_at=1_760_000_000.0,
+        started_at=1_759_000_000.0,
+    )
+    coordinator = WaterCoordinator.__new__(WaterCoordinator)
+    coordinator._ytd, coordinator._ytd_card = cycle, None
+    record = coordinator._cycle_state()
+    assert all(record[key] is not None for key in asdict(cycle))
+    assert _cycle_from_record(_migrate_cycle_to_v2(record)) == cycle
 
 
 def test_when_the_meter_was_last_seen_survives_a_restart() -> None:
@@ -149,8 +176,6 @@ def test_when_the_meter_was_last_seen_survives_a_restart() -> None:
     and Home Assistant being down is the longest such gap there is. Only a
     stamp on the record can measure it, so it is written and read back.
     """
-    from custom_components.be_water_prices.coordinator_store import _cycle_from_record
-
     base = {"meter": "sensor.water_meter", "year": 2026, "m3": 40.0, "offset_m3": 1000.0}
 
     kept = _cycle_from_record({**base, "seen_at": 1_760_000_000.0})
@@ -169,8 +194,6 @@ def test_when_the_meter_was_last_seen_survives_a_restart() -> None:
 
 def test_a_recorder_high_water_mark_that_is_not_a_number_is_refused() -> None:
     """The same rule the other figures follow: unreadable means re-bootstrap."""
-    from custom_components.be_water_prices.coordinator_store import _cycle_from_record
-
     assert (
         _cycle_from_record(
             {"meter": "sensor.water_meter", "year": 2026, "m3": 40.0, "recorder_hwm": "lots"}

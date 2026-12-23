@@ -129,7 +129,7 @@ async def test_next_years_card_in_december_leaves_the_closing_year_alone(
         patch("custom_components.be_water_prices.coordinator.get", return_value=fake),
         patch(
             "custom_components.be_water_prices.coordinator_ytd._recorder_ytd_m3",
-            new=AsyncMock(return_value=(0.0, 0.0)),
+            new=AsyncMock(return_value=(0.0, 0.0, None)),
         ),
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)
@@ -206,7 +206,7 @@ async def test_a_fresh_install_in_december_prices_on_the_card_it_has(
         patch("custom_components.be_water_prices.coordinator.get", return_value=fake),
         patch(
             "custom_components.be_water_prices.coordinator_ytd._recorder_ytd_m3",
-            new=AsyncMock(return_value=(0.0, 0.0)),
+            new=AsyncMock(return_value=(0.0, 0.0, None)),
         ),
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)
@@ -299,7 +299,7 @@ async def test_the_year_backfill_prices_on_the_card_in_force(
         patch("custom_components.be_water_prices.coordinator.get", return_value=fake),
         patch(
             "custom_components.be_water_prices.coordinator_ytd._recorder_ytd_m3",
-            new=AsyncMock(return_value=(0.0, 0.0)),
+            new=AsyncMock(return_value=(0.0, 0.0, None)),
         ),
         patch("custom_components.be_water_prices.meter_reads._recorder_daily_rows", new=_rows),
     ):
@@ -336,7 +336,7 @@ async def test_the_year_backfill_refuses_hours_of_another_year(
         patch("custom_components.be_water_prices.coordinator.get", return_value=fake),
         patch(
             "custom_components.be_water_prices.coordinator_ytd._recorder_ytd_m3",
-            new=AsyncMock(return_value=(0.0, 0.0)),
+            new=AsyncMock(return_value=(0.0, 0.0, None)),
         ),
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)

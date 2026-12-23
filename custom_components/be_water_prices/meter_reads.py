@@ -417,7 +417,7 @@ _DST_S = 3600.0
 
 async def _recorder_ytd_m3(
     hass: HomeAssistant, entity_id: str, start: date, end: date, *, register: bool = True
-) -> tuple[float, float] | None:
+) -> tuple[float, float, float | None] | None:
     """Sum daily ``change`` deltas for ``entity_id`` over ``[start, end]``.
 
     Returns the period's consumption, ``0.0`` when the meter's statistic
@@ -429,7 +429,8 @@ async def _recorder_ytd_m3(
     days a later register showed to be misreads. Such a take-back lowers an
     answer below one read before the correction's day was compiled, so the
     caller adds it back to tell a corrected answer from a database that
-    lost some of the year.
+    lost some of the year. The start of the first bucket read comes third,
+    for the same end: a database that lost some begins later than it did.
 
     Those are different answers and the caller has to tell them apart: a
     year with no statistics may be anchored at zero, a query that failed may
@@ -457,7 +458,8 @@ async def _recorder_ytd_m3(
         )
     # No admitted change is negative any more, but the floor stays: it
     # costs nothing and the sensor must never read negative.
-    return max(0.0, sum(m3 for _bucket, m3 in admitted)), taken_back
+    since = rows[0].get("start") if rows else None
+    return max(0.0, sum(m3 for _bucket, m3 in admitted)), taken_back, since
 
 
 def _admitted_changes(

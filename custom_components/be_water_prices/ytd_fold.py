@@ -133,12 +133,15 @@ class _YtdCycle:
     # the options that price them. A floor only holds while these hold. An
     # older record has no basis and simply rebuilds its floor once.
     basis: str | None = None
-    # The highest figure the recorder has reported for this cycle, counting
-    # what the reader took back out of misread days. It only ever climbs
-    # while its history is intact, since consumption accumulates, so an
-    # answer below it is a database that has lost some and must not be
-    # believed against the year.
+    # What the recorder last reported for this cycle, counting what the
+    # reader took back out of misread days. Consumption accumulates, so an
+    # answer below it is a misread corrected since or a database that has
+    # lost some of the year, and recorder_since tells which.
     recorder_hwm: float | None = None
+    # Start of the first bucket behind that answer, as epoch seconds. A
+    # database that lost some of the year begins later than it did, so a
+    # lower answer that begins as early is one a misread was corrected in.
+    recorder_since: float | None = None
     # When a reading was last folded into this cycle, as epoch seconds.
     # Persisted, because the gap that matters most is the one across a
     # restart and no in-process clock survives that. It is what the step
@@ -202,6 +205,7 @@ def _fold(
     reading: float | None,
     recorder_m3: float | None,
     recorder_taken_back: float,
+    recorder_since: float | None,
     recorder_has_statistic: bool,
     recorder_ok: bool | None,
     hold_m3: float | None,
@@ -225,7 +229,8 @@ def _fold(
     ``recorder_m3`` is this year's consumption as the recorder reports it,
     or ``None`` when it was not asked or could not answer, and
     ``recorder_taken_back`` is how much the reader took back out of days it
-    found to be misreads to arrive at it. ``recorder_ok``
+    found to be misreads to arrive at it, and ``recorder_since`` the start
+    of the first day it read. ``recorder_ok``
     tells those apart for the one decision that needs it: ``False`` when
     the query failed, ``True`` when it succeeded, ``None`` when nothing has
     asked yet. ``recorder_has_statistic`` is ``False`` when the recorder
@@ -268,6 +273,7 @@ def _fold(
     floor = cycle.cost if current and cycle.basis == basis else None
     offset = cycle.offset_m3 if current else None
     recorder_hwm = cycle.recorder_hwm if current else None
+    since = cycle.recorder_since if current else None
     started_at = cycle.started_at if current else None
     # Whether this meter's year restarted after 1 January. After a swap the
     # recorder's total for the meter still holds the old register's water
@@ -419,6 +425,7 @@ def _fold(
                 # the recorder reported for the old meter, and any water it
                 # could not see there, go with it.
                 recorder_hwm = None
+                since = None
                 hold_m3 = None
                 hold_run = 0
                 hold_span_s = 0.0
@@ -506,7 +513,11 @@ def _fold(
     if (
         recorder_has_statistic
         and recorder_m3 is not None
-        and (recorder_hwm is None or recorder_m3 + recorder_taken_back >= recorder_hwm - 1e-6)
+        and (
+            recorder_hwm is None
+            or recorder_m3 + recorder_taken_back >= recorder_hwm - 1e-6
+            or (since is not None and recorder_since is not None and recorder_since <= since)
+        )
     ):
         # A recorder answer only climbs while its history is intact, since
         # consumption accumulates. One at or above every previous answer is
@@ -527,13 +538,18 @@ def _fold(
         # Added back, the same water can sum to a binary residue below the
         # answer it was in, which is no lost day either.
         #
+        # One corrected before midnight leaves no such trace: the day simply
+        # holds less than it did when it was read. So does a statistic put
+        # right by hand. An answer below the last is believed as well, then,
+        # when its history begins as early as it did.
+        #
         # None of this holds for a meter the recorder has no statistic
         # for. Its zero repeats on every query, so a second one passed for
         # a history that had stayed whole, and a meter renamed after New
         # Year, or one with no state class whose reading stepped back a
         # little, had its year taken down to nothing and saved that way.
-        whole = recorder_m3 + recorder_taken_back
-        recorder_hwm = whole if recorder_hwm is None else max(recorder_hwm, whole)
+        recorder_hwm = recorder_m3 + recorder_taken_back
+        since = recorder_since
         if (
             candidate is not None
             and candidate - recorder_m3 > _RECORDER_LAG_M3
@@ -594,6 +610,11 @@ def _fold(
             floor = None
             offset = reading - recorder_m3
             high_m3 = reading
+            # The new frame agrees with this answer by construction, so
+            # nothing would ask again if the answer was the one that was
+            # short: a database put back from a backup is, until the next
+            # hour is compiled. One more question puts that right.
+            arbitrate = True
 
     if candidate is not None and reading is not None:
         # The meter was seen, which means it gave an answer this round could
@@ -693,6 +714,7 @@ def _fold(
             offset_m3=offset,
             basis=basis,
             recorder_hwm=recorder_hwm,
+            recorder_since=since,
             seen_at=seen_at,
             started_at=started_at,
         ),

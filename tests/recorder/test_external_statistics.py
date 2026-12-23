@@ -85,7 +85,7 @@ async def test_an_external_statistic_is_read_from_its_sum(
     async_add_external_statistics(hass, metadata, rows)
     await async_wait_recording_done(hass)
 
-    total, taken_back = await _recorder_ytd_m3(hass, _ID, date(2026, 3, 1), date(2026, 3, 9))
+    total, taken_back, _ = await _recorder_ytd_m3(hass, _ID, date(2026, 3, 1), date(2026, 3, 9))
 
     assert total == pytest.approx(9 * 0.15)
     assert taken_back == 0.0

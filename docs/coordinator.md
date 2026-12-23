@@ -134,8 +134,9 @@ The running consumption and bill are one record, `_YtdCycle`: the meter it
 belongs to, the `year` that dates the whole record, the published figure
 `m3` (a high-water mark), the cost floor `cost`, the frame `offset_m3` (a
 live reading `r` counts as `r - offset_m3` for the year), `basis` (what
-the floor was priced for), `recorder_hwm` (the highest answer the
-recorder gave this year), `seen_at` (when a reading was last placed) and
+the floor was priced for), `recorder_hwm` (the last answer the
+recorder gave this year that was believed), `recorder_since` (the start
+of its first bucket), `seen_at` (when a reading was last placed) and
 `started_at` (when a swap restarted the year, or when a meter the recorder
 holds no statistics for started it empty; `None` means 1 January). A
 record stamped with an earlier year keeps its fields but none of them
@@ -164,7 +165,10 @@ a recorder answer, a meter event a reading only. In outline:
   without one nothing is published and the next tick asks.
 - A recorder answer counts only for a meter it holds a statistic for and
   only while it is not below `recorder_hwm` (the water the reader took
-  back out of misread days added back for that comparison). It then beats
+  back out of misread days added back for that comparison), or its first
+  bucket is as early as that answer's (`recorder_since`): a day corrected
+  before midnight simply holds less, while a database that lost some of the
+  year begins later. It then beats
   a reading more than `_RECORDER_LAG_M3` (2 m³) above it. Once the
   recorder has spoken for the year before, and the same round has a
   reading above 0 inside the frame, it also lowers a mark more than 2 m³
@@ -263,7 +267,7 @@ refuses a day claiming more than `_IMPLAUSIBLE_JUMP_M3` (100 m³) plus 1 m³
 per day without a bucket (`_exceeds_a_day`).
 
 `_recorder_ytd_m3` sums what was admitted and returns it with the amount
-taken back; a year whose buckets were all refused, more than
+taken back and the start of the first bucket; a year whose buckets were all refused, more than
 `_REFUSALS_BEFORE_UNREADABLE` of them, is unreadable rather than empty.
 `_recorder_full_year_m3` reads a closed calendar year for the projection
 Repair: it needs a bucket before 1 January, one in December and buckets on

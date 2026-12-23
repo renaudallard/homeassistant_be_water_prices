@@ -157,7 +157,7 @@ async def test_a_change_saved_during_setup_leaves_nothing_of_the_old_card(
     entry = _entry(hass, "farys", **{CONF_COMMUNE: "aalst"}, **keep)
     with (
         patch(_GET, new=get),
-        patch(_YTD, new=AsyncMock(return_value=(75.0, 0.0))),
+        patch(_YTD, new=AsyncMock(return_value=(75.0, 0.0, None))),
         patch.object(statistics, "async_backfill_prices", new=backfill),
     ):
         setup = hass.async_create_task(hass.config_entries.async_setup(entry.entry_id))

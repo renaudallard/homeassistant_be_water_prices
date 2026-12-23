@@ -246,6 +246,7 @@ class _YtdMixin:
             "offset_m3": self._ytd.offset_m3,
             "basis": self._ytd.basis,
             "recorder_hwm": self._ytd.recorder_hwm,
+            "recorder_since": self._ytd.recorder_since,
             "seen_at": self._ytd.seen_at,
             "started_at": self._ytd.started_at,
             "card": (
@@ -292,6 +293,7 @@ class _YtdMixin:
         reading: float | None,
         recorder_m3: float | None,
         recorder_taken_back: float,
+        recorder_since: float | None,
         recorder_has_statistic: bool,
     ) -> tuple[float | None, float | None]:
         """Fold a round of evidence into the cycle and return what to publish.
@@ -320,6 +322,7 @@ class _YtdMixin:
             reading=reading,
             recorder_m3=recorder_m3,
             recorder_taken_back=recorder_taken_back,
+            recorder_since=recorder_since,
             recorder_has_statistic=recorder_has_statistic,
             recorder_ok=self._recorder_ok,
             hold_m3=self._ytd_hold_m3,
@@ -400,6 +403,7 @@ class _YtdMixin:
         live = self._live_reading(meter, self.hass.states.get(meter))
         recorder_m3: float | None = None
         recorder_taken_back = 0.0
+        recorder_since: float | None = None
         recorder_has_statistic = False
         # The frame produces less than the year has already published, so it
         # has fallen behind what is known. Only a reading and a recorder
@@ -444,7 +448,7 @@ class _YtdMixin:
                 # zero, or one Home Assistant keeps no statistics for could
                 # never anchor; the fold is told the zero came from nowhere.
                 recorder_has_statistic = answer is not None
-                recorder_m3, recorder_taken_back = (0.0, 0.0) if answer is None else answer
+                recorder_m3, recorder_taken_back, recorder_since = answer or (0.0, 0.0, None)
             except RecorderUnavailable as err:
                 _LOGGER.debug("recorder unreadable for %s: %s", meter, err)
                 self._recorder_ok = False
@@ -469,6 +473,7 @@ class _YtdMixin:
             reading=live,
             recorder_m3=recorder_m3,
             recorder_taken_back=recorder_taken_back,
+            recorder_since=recorder_since,
             recorder_has_statistic=recorder_has_statistic,
         )
         if self._cycle_dirty and self._owns_the_entry():
@@ -487,6 +492,7 @@ class _YtdMixin:
                     reading=None,
                     recorder_m3=None,
                     recorder_taken_back=0.0,
+                    recorder_since=None,
                     recorder_has_statistic=False,
                 )
         return ytd_m3, ytd_cost
@@ -722,6 +728,7 @@ class _YtdMixin:
             reading=live,
             recorder_m3=None,
             recorder_taken_back=0.0,
+            recorder_since=None,
             recorder_has_statistic=False,
         )
         self._publish_ytd(ytd_m3, ytd_cost)

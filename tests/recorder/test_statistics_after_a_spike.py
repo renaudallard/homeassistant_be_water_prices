@@ -104,7 +104,7 @@ async def test_a_spike_corrected_after_midnight_is_not_water(
         ],
     )
 
-    total, _ = await _recorder_ytd_m3(hass, _METER, date(2026, 3, 1), date(2026, 3, 4))
+    total, *_ = await _recorder_ytd_m3(hass, _METER, date(2026, 3, 1), date(2026, 3, 4))
 
     # 500.0 -> 501.2, and the day after the correction keeps its 0.2.
     assert total == pytest.approx(1.2)
@@ -133,11 +133,11 @@ async def test_the_year_comes_down_once_the_correction_day_is_compiled(
     tz = dt_util.get_default_time_zone()
 
     async def _tick(cycle: _YtdCycle, at: datetime, reading: float, ask: bool) -> Any:
-        recorder_m3, taken_back = None, 0.0
+        recorder_m3, taken_back, since = None, 0.0, None
         if ask:
             answer = await _recorder_ytd_m3(hass, _METER, date(2026, 3, 1), at.date())
             assert answer is not None
-            recorder_m3, taken_back = answer
+            recorder_m3, taken_back, since = answer
         return _fold(
             cycle,
             now_year=2026,
@@ -145,6 +145,7 @@ async def test_the_year_comes_down_once_the_correction_day_is_compiled(
             reading=reading,
             recorder_m3=recorder_m3,
             recorder_taken_back=taken_back,
+            recorder_since=since,
             recorder_has_statistic=ask,
             recorder_ok=True if ask else None,
             hold_m3=None,

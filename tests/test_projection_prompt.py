@@ -123,7 +123,7 @@ async def _setup_entry(
     fake = WaterExtractor(id="vivaqua", label="VIVAQUA", region="brussels", fetch=_fetch_tariff)
     with (
         patch("custom_components.be_water_prices.coordinator.get", return_value=fake),
-        patch(_YTD, new=AsyncMock(return_value=(20.0, 0.0))),
+        patch(_YTD, new=AsyncMock(return_value=(20.0, 0.0, None))),
         patch(_FULL_YEAR, new=full_year if full_year is not None else AsyncMock(return_value=None)),
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)
@@ -356,7 +356,10 @@ async def test_a_different_meter_is_re_checked_without_an_options_change(
     entry = await _setup_entry(hass, configured=80, full_year=full_year)
     coordinator = entry.runtime_data
     assert full_year.await_count == 1
-    with patch(_YTD, new=AsyncMock(return_value=(20.0, 0.0))), patch(_FULL_YEAR, new=full_year):
+    with (
+        patch(_YTD, new=AsyncMock(return_value=(20.0, 0.0, None))),
+        patch(_FULL_YEAR, new=full_year),
+    ):
         # Same year, same configured figure, different meter: that is a
         # different year's worth of water, not a settled answer.
         hass.states.async_set("sensor.other_meter", "500")
@@ -436,7 +439,10 @@ async def test_answer_is_not_re_queried_while_nothing_changed(hass: HomeAssistan
     full_year = AsyncMock(return_value=131.0)
     entry = await _setup_entry(hass, configured=80, full_year=full_year)
     coordinator = entry.runtime_data
-    with patch(_YTD, new=AsyncMock(return_value=(20.0, 0.0))), patch(_FULL_YEAR, new=full_year):
+    with (
+        patch(_YTD, new=AsyncMock(return_value=(20.0, 0.0, None))),
+        patch(_FULL_YEAR, new=full_year),
+    ):
         let_the_fetch_interval_pass(coordinator)
         await coordinator.async_refresh()
         await hass.async_block_till_done()
@@ -455,7 +461,10 @@ async def test_unreadable_recorder_is_retried_rather_than_believed(
     entry = await _setup_entry(hass, configured=80, full_year=full_year)
     coordinator = entry.runtime_data
     assert ir.async_get(hass).async_get_issue(DOMAIN, coordinator.projection_issue_id) is None
-    with patch(_YTD, new=AsyncMock(return_value=(20.0, 0.0))), patch(_FULL_YEAR, new=full_year):
+    with (
+        patch(_YTD, new=AsyncMock(return_value=(20.0, 0.0, None))),
+        patch(_FULL_YEAR, new=full_year),
+    ):
         let_the_fetch_interval_pass(coordinator)
         await coordinator.async_refresh()
         await hass.async_block_till_done()
@@ -478,7 +487,7 @@ async def test_a_draw_during_the_query_is_not_overwritten(hass: HomeAssistant) -
     # That frame was built on the recorder's answer, which it asks once
     # more on the next tick; that tick comes first, so the one below is
     # the meter's alone.
-    with patch(_YTD, new=AsyncMock(return_value=(20.0, 0.0))):
+    with patch(_YTD, new=AsyncMock(return_value=(20.0, 0.0, None))):
         let_the_fetch_interval_pass(coordinator)
         await coordinator.async_refresh()
         await hass.async_block_till_done()
@@ -492,7 +501,7 @@ async def test_a_draw_during_the_query_is_not_overwritten(hass: HomeAssistant) -
     # per (meter, year, configured figure) and setup already spent it.
     coordinator._projection_checked = None
     with (
-        patch(_YTD, new=AsyncMock(return_value=(20.0, 0.0))),
+        patch(_YTD, new=AsyncMock(return_value=(20.0, 0.0, None))),
         patch(_FULL_YEAR, new=_draw_while_querying),
     ):
         let_the_fetch_interval_pass(coordinator)
@@ -543,7 +552,7 @@ async def test_fix_flow_writes_the_measured_year_into_the_options(
         # to stay patched across that or the reload fetches vivaqua.be for
         # real and the assertion below passes or fails on the network.
         patch("custom_components.be_water_prices.coordinator.get", return_value=fake),
-        patch(_YTD, new=AsyncMock(return_value=(20.0, 0.0))),
+        patch(_YTD, new=AsyncMock(return_value=(20.0, 0.0, None))),
         patch(_FULL_YEAR, new=AsyncMock(return_value=131.0)),
     ):
         flow = await async_create_fix_flow(hass, coordinator.projection_issue_id, issue.data)
@@ -612,7 +621,7 @@ async def test_opening_the_card_shows_a_form_before_doing_anything(
 
     with (
         patch("custom_components.be_water_prices.coordinator.get", return_value=fake),
-        patch(_YTD, new=AsyncMock(return_value=(20.0, 0.0))),
+        patch(_YTD, new=AsyncMock(return_value=(20.0, 0.0, None))),
         patch(_FULL_YEAR, new=AsyncMock(return_value=131.0)),
     ):
         result = await hass.data["repairs"]["flow_manager"].async_init(

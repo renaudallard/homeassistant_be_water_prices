@@ -541,8 +541,8 @@ you paid is worth more than a tidy chart.
 
   The exception is the recorder, and only under four conditions: it holds
   statistics for the meter, it has already reported for this year, its
-  latest answer is at or above every earlier one, which is what says its
-  history has not been half purged, and the same refresh has a meter
+  latest answer is at or above the one before or its history starts as
+  early, which is what says it has not been half purged, and the same refresh has a meter
   reading above 0 that sits in the year's frame.
   A misread the reader has taken back out of its day, as described below,
   is counted back in for that comparison only.
@@ -559,7 +559,9 @@ you paid is worth more than a tidy chart.
   needs no protecting from it. Then it is not a dip but the year's own
   statistics, and the figure is corrected to them, frame and cost floor
   included. That is what takes back a meter spike small enough to have
-  been admitted in the first place, which otherwise stood until January.
+  been admitted in the first place, which otherwise stood until January,
+  also when the recorder was asked while the meter misread. The next
+  refresh asks it once more.
   A spike corrected only after midnight is taken back as well: a register
   that falls back below the spike, but not below where it stood before the
   spike's day, shows the recorder that day was a misread, so its answer no

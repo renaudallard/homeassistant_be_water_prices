@@ -1,0 +1,107 @@
+# Copyright (c) 2026, Renaud Allard <renaud@allard.it>
+# All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are met:
+#
+# 1. Redistributions of source code must retain the above copyright notice,
+#    this list of conditions and the following disclaimer.
+#
+# 2. Redistributions in binary form must reproduce the above copyright notice,
+#    this list of conditions and the following disclaimer in the documentation
+#    and/or other materials provided with the distribution.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+# ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+# LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+# CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+# SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+# INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+# CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+"""The live year after a meter misread for a while and came back.
+
+The reading and the recorder's answer reach the year in different rounds,
+so these drive the coordinator and Home Assistant's own statistics
+compiler together.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+import pytest
+from homeassistant.core import HomeAssistant
+from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
+
+from custom_components.be_water_prices.coordinator import WaterCoordinator
+from tests.harness import async_wait_recording_done, do_adhoc_statistics
+from tests.recorder.test_meter_without_statistics import (
+    _METER,
+    _TOTAL,
+    _setup,
+    _tick,
+    _vivaqua,  # noqa: F401
+    auto_enable_custom_integrations,  # noqa: F401
+)
+
+
+async def _read(hass: HomeAssistant, freezer: Any, at: datetime, m3: float) -> None:
+    """The meter showing ``m3`` at ``at``."""
+    freezer.move_to(at.replace(tzinfo=dt_util.get_default_time_zone()))
+    hass.states.async_set(_METER, str(round(m3, 3)), _TOTAL)
+    await hass.async_block_till_done()
+    await async_wait_recording_done(hass)
+
+
+async def _hour_read(hass: HomeAssistant, freezer: Any, at: datetime, m3: float) -> None:
+    """The same, with the hour closed and compiled after it."""
+    await _read(hass, freezer, at, m3)
+    end = at.replace(tzinfo=dt_util.get_default_time_zone(), minute=55)
+    freezer.move_to(end.replace(second=1))
+    do_adhoc_statistics(hass, start=end.astimezone(dt_util.UTC))
+    await async_wait_recording_done(hass)
+
+
+async def _started(
+    hass: HomeAssistant, freezer: Any, before: list[tuple[datetime, float]]
+) -> WaterCoordinator:
+    await hass.config.async_set_time_zone("Europe/Brussels")
+    assert await async_setup_component(hass, "sensor", {})
+    for at, m3 in before:
+        await _hour_read(hass, freezer, at, m3)
+    _entry, coordinator = await _setup(hass)
+    return coordinator
+
+
+@pytest.mark.usefixtures("_vivaqua")
+@pytest.mark.asyncio
+async def test_a_misread_the_recorder_was_asked_during_comes_back_out(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """50 m3 too high for half an hour, with a refresh in between."""
+    coordinator = await _started(
+        hass,
+        freezer,
+        [
+            (datetime(2026, 12, 30, 23, 50), 499.8),
+            (datetime(2026, 12, 31, 23, 50), 500.0),
+            (datetime(2027, 3, 1, 23, 50), 510.0),
+            (datetime(2027, 3, 2, 8, 50), 510.3),
+        ],
+    )
+    await _tick(hass, coordinator)
+    await _read(hass, freezer, datetime(2027, 3, 2, 10, 20), 560.6)
+    await _hour_read(hass, freezer, datetime(2027, 3, 2, 10, 40), 560.7)
+    await _tick(hass, coordinator)
+    assert coordinator.data.ytd_consumption_m3 == pytest.approx(60.7)
+
+    await _hour_read(hass, freezer, datetime(2027, 3, 2, 11, 20), 510.4)
+    for day in (3, 4):
+        await _hour_read(hass, freezer, datetime(2027, 3, day, 9, 50), 510.4 + day / 10)
+        await _tick(hass, coordinator)
+
+    assert coordinator.data.ytd_consumption_m3 == pytest.approx(10.8)

@@ -69,6 +69,7 @@ def _round(
     reading: float | None = None,
     recorder_m3: float | None = None,
     recorder_taken_back: float = 0.0,
+    recorder_since: float | None = None,
     recorder_has_statistic: bool = True,
     recorder_ok: bool | None = True,
     hold_m3: float | None = None,
@@ -90,6 +91,7 @@ def _round(
         reading=reading,
         recorder_m3=recorder_m3,
         recorder_taken_back=recorder_taken_back,
+        recorder_since=recorder_since,
         recorder_has_statistic=recorder_has_statistic,
         recorder_ok=recorder_ok,
         hold_m3=hold_m3,
@@ -109,6 +111,7 @@ def _anchored(
     offset_m3: float,
     cost: float | None = None,
     recorder_hwm: float | None = None,
+    recorder_since: float | None = None,
     away_s: float = 0.0,
     started_at: float | None = None,
 ) -> _YtdCycle:
@@ -126,6 +129,7 @@ def _anchored(
         offset_m3=offset_m3,
         basis=_BASIS,
         recorder_hwm=recorder_hwm,
+        recorder_since=recorder_since,
         seen_at=_NOW_TS - away_s,
         started_at=started_at,
     )
@@ -925,6 +929,7 @@ def test_a_frame_built_on_a_recorder_answer_asks_it_once_more() -> None:
         reading=1000.3,
         recorder_m3=100.2,
         recorder_taken_back=5.0,
+        recorder_since=None,
         high_m3=framed.high_m3,
     )
     assert corrected.m3 == pytest.approx(100.2)
@@ -1732,7 +1737,35 @@ def test_an_answer_lower_only_by_a_spike_taken_back_is_believed() -> None:
     out = _round(misread, reading=corrected, recorder_m3=later, recorder_taken_back=taken)
 
     assert out.m3 == pytest.approx(0.5)
-    assert out.cycle.recorder_hwm == earlier
+    assert out.cycle.recorder_hwm == pytest.approx(earlier)
+
+
+_JAN_1 = 1_767_222_000.0
+
+
+def test_a_spike_corrected_the_same_day_comes_down() -> None:
+    """The day just holds less than when it was read, and no take-back says so.
+
+    The answer read while the meter misread 50 m3 high was the bar every
+    later one failed, so the year stood 50 m3 over until January.
+    """
+    misread = _anchored(90.4, 1000.0, recorder_hwm=90.4, recorder_since=_JAN_1)
+    out = _round(misread, reading=1040.5, recorder_m3=40.5, recorder_since=_JAN_1)
+
+    assert out.m3 == 40.5
+    assert out.cost == _bill(40.5)
+    assert out.cycle.recorder_hwm == 40.5
+    assert out.arbitrate  # and the next tick checks the answer it came down to
+
+
+@pytest.mark.parametrize("since", [_JAN_1 + _DAY_S, None])
+def test_a_history_that_begins_later_does_not_bring_the_year_down(since: float | None) -> None:
+    purged = _anchored(90.4, 1000.0, recorder_hwm=90.4, recorder_since=_JAN_1)
+    out = _round(purged, reading=1090.6, recorder_m3=40.5, recorder_since=since)
+
+    assert out.m3 == pytest.approx(90.6)
+    assert out.cycle.recorder_hwm == 90.4
+    assert out.cycle.recorder_since == _JAN_1
 
 
 def test_a_take_back_does_not_excuse_a_database_that_lost_more() -> None:
