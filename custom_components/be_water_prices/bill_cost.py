@@ -234,6 +234,27 @@ async def _periods(
     return periods, stand_ins
 
 
+# The card's figures a period repeats.
+_PRINTED = (
+    "yearly_fixed_fee",
+    "yearly_fixed_fee_per_resident_discount",
+    "cvd_eur_per_m3",
+    "cva_eur_per_m3",
+    "fse_eur_per_m3",
+    "basis_eur_per_m3",
+    "comfort_eur_per_m3",
+    "linear_eur_per_m3",
+    "sanering_bovengemeentelijk_eur_per_m3",
+    "sanering_gemeentelijk_eur_per_m3",
+)
+
+
+def _printed(figure: float | None) -> float | None:
+    """A card's figure without the binary residue of the sum or the VAT
+    division it came out of. No card prints more than four decimals."""
+    return None if figure is None else round(figure, 4)
+
+
 async def window_cost(
     entry: WaterConfigEntry, start: date, end: date, volume: float
 ) -> dict[str, JsonValueType]:
@@ -284,20 +305,7 @@ async def window_cost(
                     card.publication_label, tokens
                 ),
                 "vat_rate": card.vat_rate,
-                "yearly_fixed_fee": card.yearly_fixed_fee,
-                "yearly_fixed_fee_per_resident_discount": (
-                    card.yearly_fixed_fee_per_resident_discount
-                ),
-                "cvd_eur_per_m3": card.cvd_eur_per_m3,
-                "cva_eur_per_m3": card.cva_eur_per_m3,
-                "fse_eur_per_m3": card.fse_eur_per_m3,
-                "basis_eur_per_m3": card.basis_eur_per_m3,
-                "comfort_eur_per_m3": card.comfort_eur_per_m3,
-                "linear_eur_per_m3": card.linear_eur_per_m3,
-                "sanering_bovengemeentelijk_eur_per_m3": (
-                    card.sanering_bovengemeentelijk_eur_per_m3
-                ),
-                "sanering_gemeentelijk_eur_per_m3": card.sanering_gemeentelijk_eur_per_m3,
+                **{name: _printed(getattr(card, name)) for name in _PRINTED},
                 "fixed": round(fixed, 2),
                 "volumetric": round(cost - fixed, 2),
                 "cost": round(cost, 2),

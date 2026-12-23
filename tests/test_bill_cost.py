@@ -660,3 +660,20 @@ async def test_it_only_answers(hass: HomeAssistant, freezer: Any) -> None:
 
     await _setup(hass, freezer, _inbw_2026())
     assert hass.services.supports_response(DOMAIN, SERVICE_BILL_COST) is SupportsResponse.ONLY
+
+
+async def test_the_answers_figures_carry_no_binary_residue(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """A fee summed off the rates, or a rate divided by the VAT, came out with
+    sixteen digits."""
+    card = replace(
+        _inbw_2026(), yearly_fixed_fee=134.44000000000003, cvd_eur_per_m3=5.150943396226415
+    )
+    entry = await _setup(hass, freezer, card)
+    out = await _call(
+        hass, {"entry_id": entry.entry_id, "start": "2026-03-01", "end": "2026-03-31", "volume": 5}
+    )
+    (period,) = out["periods"]
+    assert (period["yearly_fixed_fee"], period["cvd_eur_per_m3"]) == (134.44, 5.1509)
+    assert period["linear_eur_per_m3"] is None

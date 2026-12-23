@@ -950,8 +950,8 @@ The answer has `start`, `end`, `days`, `volume`, `utility`, `region`,
 for want of their own) and `periods`. Each period has its `start`, `end`, `days`,
 `volume` and `stand_in`, its card's `valid_from`, `valid_until`,
 `publication_label`, `vat_rate`, `yearly_fixed_fee`,
-`yearly_fixed_fee_per_resident_discount` and rates per m³ as printed, VAT
-excluded (`cvd_eur_per_m3`, `cva_eur_per_m3`, `fse_eur_per_m3`,
+`yearly_fixed_fee_per_resident_discount` and rates per m³, VAT excluded
+and to four decimals (`cvd_eur_per_m3`, `cva_eur_per_m3`, `fse_eur_per_m3`,
 `basis_eur_per_m3`, `comfort_eur_per_m3`, `linear_eur_per_m3`,
 `sanering_bovengemeentelijk_eur_per_m3`,
 `sanering_gemeentelijk_eur_per_m3`), and `fixed`, `volumetric` and `cost`,
