@@ -172,14 +172,17 @@ a recorder answer, a meter event a reading only. In outline:
 - A recorder answer counts only for a meter it holds a statistic for and
   only while it is not below `recorder_hwm` (the water the reader took
   back out of misread days added back for that comparison), or its first
-  bucket is as early as that answer's (`recorder_since`): a day corrected
-  before midnight simply holds less, while a database that lost some of the
-  year begins later. One that begins later than the year itself did, after
-  a restart of the year (`started_at`), lowers nothing. It then beats
-  a reading more than `_RECORDER_LAG_M3` (2 m³) above it. Once the
-  recorder has spoken for the year before, and the same round has a
-  reading above 0 inside the frame, it also lowers a mark more than 2 m³
-  above it to its figure, rebuilding the frame and dropping the floor.
+  bucket is less than a day later than that answer's (`recorder_since`): a
+  day corrected before midnight simply holds less, while a database that
+  lost some of the year begins later. One that begins a day or more after
+  the year itself did, after a restart of the year (`started_at`), lowers
+  nothing. Hours do not count: the first bucket of a year that started late
+  in the evening is dated the next midnight, and a change of time zone moves
+  every midnight. It then beats a reading more than `_RECORDER_LAG_M3`
+  (2 m³) above it. Once the recorder has spoken for the year before, and the
+  same round has a reading above 0 inside the frame, it also lowers a mark
+  more than 2 m³ above it to its figure, rebuilding the frame and dropping
+  the floor.
 - The published figure is the highest of the mark, the reading's figure
   and the recorder's. Its cost (`_ytd_cost_from_m3`, the fixed fee
   pro-rated to the day) is clamped to the floor while `basis` holds.

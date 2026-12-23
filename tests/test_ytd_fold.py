@@ -1744,14 +1744,18 @@ def test_an_answer_lower_only_by_a_spike_taken_back_is_believed() -> None:
 _JAN_1 = 1_767_222_000.0
 
 
-def test_a_spike_corrected_the_same_day_comes_down() -> None:
+@pytest.mark.parametrize("moved_h", [0, 1, -8, 23])
+def test_a_spike_corrected_the_same_day_comes_down(moved_h: int) -> None:
     """The day just holds less than when it was read, and no take-back says so.
 
     The answer read while the meter misread 50 m3 high was the bar every
-    later one failed, so the year stood 50 m3 over until January.
+    later one failed, so the year stood 50 m3 over until January. Nor does
+    a change of time zone in between, which moves the midnights, shut the
+    recorder out.
     """
     misread = _anchored(90.4, 1000.0, recorder_hwm=90.4, recorder_since=_JAN_1)
-    out = _round(misread, reading=1040.5, recorder_m3=40.5, recorder_since=_JAN_1)
+    since = _JAN_1 + moved_h * 3600.0
+    out = _round(misread, reading=1040.5, recorder_m3=40.5, recorder_since=since)
 
     assert out.m3 == 40.5
     assert out.cost == _bill(40.5)
@@ -1848,7 +1852,14 @@ def test_a_missing_statistic_does_not_refuse_a_reading() -> None:
 
 
 @pytest.mark.parametrize(
-    ("since", "m3"), [(_NOW_TS - 90 * _DAY_S, 0.6), (_NOW_TS - _DAY_S, 30.0), (None, 0.6)]
+    ("since", "m3"),
+    [
+        (_NOW_TS - 90 * _DAY_S, 0.6),
+        (_NOW_TS - _DAY_S, 30.0),
+        (None, 0.6),
+        # The midnight after a year that started at 23:58.
+        (_NOW_TS - 60 * _DAY_S + 120.0, 0.6),
+    ],
 )
 def test_statistics_younger_than_a_restarted_year_do_not_lower_it(
     since: float | None, m3: float

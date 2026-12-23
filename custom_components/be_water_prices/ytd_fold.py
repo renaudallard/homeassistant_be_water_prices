@@ -518,9 +518,16 @@ def _fold(
 
     # Days that begin after the year did say nothing of the water before
     # them: a meter given a state class in June has statistics from June.
-    # A year that restarted dates itself until an answer does.
+    # A year that restarted dates itself until an answer does. Within a day
+    # they are the same days: a bucket is dated by its midnight, the next one
+    # for a year that started late in the evening, and a change of time zone
+    # moves them all.
     began = started_at if since is None else since
-    begins_late = began is not None and recorder_since is not None and recorder_since > began
+    begins_late = (
+        began is not None
+        and recorder_since is not None
+        and recorder_since - began >= _SECONDS_PER_DAY
+    )
     spoken_before = recorder_hwm is not None and not begins_late
     if (
         recorder_has_statistic
