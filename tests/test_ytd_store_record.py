@@ -220,3 +220,10 @@ def test_a_stored_figure_past_any_float_is_refused() -> None:
         f'{{"meter": "sensor.water_meter", "read_on": "2026-11-01", "days": {{"2026-10-31": {huge}}}}}'
     )
     assert _metered_from_record(days) is None
+
+
+@pytest.mark.parametrize("stamp", [1_767_222_000_000.0, -1e300, 1e18])
+def test_a_start_no_date_can_be_made_of_is_refused(stamp: float) -> None:
+    """It raised out of every refresh when the sensors asked for their reset."""
+    base = {"meter": "sensor.water_meter", "year": 2026, "m3": 40.0, "offset_m3": 1000.0}
+    assert _cycle_from_record({**base, "started_at": stamp}) is None

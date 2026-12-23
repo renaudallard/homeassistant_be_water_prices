@@ -235,7 +235,7 @@ def _cycle_from_record(data: object) -> _YtdCycle | None:
     }
     if any(value is not None and finite_figure(value) is None for value in figures.values()):
         return None
-    return _YtdCycle(
+    cycle = _YtdCycle(
         meter=meter,
         year=year,
         m3=finite_figure(figures["m3"]),
@@ -252,6 +252,12 @@ def _cycle_from_record(data: object) -> _YtdCycle | None:
         seen_at=finite_figure(figures["seen_at"]),
         started_at=finite_figure(figures["started_at"]),
     )
+    try:
+        # A number no date can be made of, a stamp in milliseconds say.
+        _ = cycle.started
+    except (OverflowError, OSError, ValueError):
+        return None
+    return cycle
 
 
 def _card_from_record(data: object) -> tuple[WaterTariff, str | None] | None:
@@ -272,7 +278,7 @@ def _card_from_record(data: object) -> tuple[WaterTariff, str | None] | None:
 def _held_from_record(data: object) -> tuple[WaterTariff, datetime, str | None] | None:
     """The persisted last good card, its fetch time and the commune it was
     fetched for, or None when the record holds none it can read."""
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or not isinstance(data.get("card"), dict):
         return None
     commune = data.get("commune")
     if commune is not None and not isinstance(commune, str):

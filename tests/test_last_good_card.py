@@ -32,6 +32,7 @@ from datetime import date, timedelta
 from typing import Any
 from unittest.mock import patch
 
+import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
@@ -133,13 +134,14 @@ async def test_a_card_of_another_operator_is_not_served(
     assert entry.state is ConfigEntryState.SETUP_RETRY
 
 
+@pytest.mark.parametrize("card", [{"utility": "vivaqua"}, None, [], "vivaqua"])
 async def test_an_unreadable_card_record_is_dropped(
-    hass: HomeAssistant, hass_storage: dict[str, Any]
+    hass: HomeAssistant, hass_storage: dict[str, Any], card: Any
 ) -> None:
     entry = _entry(hass)
     hass_storage[f"{DOMAIN}.{entry.entry_id}.card"] = {
         "version": 1,
-        "data": {"card": {"utility": "vivaqua"}, "fetched_at": "yesterday"},
+        "data": {"card": card, "fetched_at": "2026-01-01T00:00:00+00:00"},
     }
     await _setup(hass, entry, _down)
     assert entry.state is ConfigEntryState.SETUP_RETRY
