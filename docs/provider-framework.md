@@ -141,8 +141,8 @@ The module is a vendored subset of the electricity integration's reader.
   as text, sending `USER_AGENT` (`Home Assistant be_water_prices/<version>`).
   `ssl_context` verifies the request and its redirects against that context
   instead of the session's: inBW is the one user, with a context that also
-  trusts the intermediates its server does not send. Verification is never
-  turned off.
+  trusts the intermediates its server did not send until December 2026.
+  Verification is never turned off.
 - Status mapping (`_http_error`): 5xx and 429 are `TransientFetchError`,
   any other non-2xx (a 3xx that reaches the caller included) is
   `ExtractorError`. A network error or timeout is `TransientFetchError`.
