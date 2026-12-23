@@ -709,7 +709,7 @@ def _took_back_a_spike(
             continue
         if index < last:
             on_top = sum(water for _, water in admitted[index + 1 :])
-            if m3 - (register - before) <= _RECORDER_LAG_M3 + on_top:
+            if m3 - (register - before) <= _RECORDER_LAG_M3 or m3 <= _RECORDER_LAG_M3 + on_top:
                 return None
         taken = 0.0
         for later in range(index, len(admitted)):

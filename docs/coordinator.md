@@ -270,7 +270,7 @@ history leaves it, is not measured against) and of the day after one that
 ended on a reading more than 2 m³ low, caps a bucket that a later
 register shows was a misread (`_took_back_a_spike`, over the last admitted
 bucket, or up to `_MISREAD_DAYS` (7) back for a jump more than 2 m³ above
-all the water of the days after it), and
+all the water of the days after it, more than 2 m³ of which goes), and
 refuses a day claiming more than `_IMPLAUSIBLE_JUMP_M3` (100 m³) plus 1 m³
 per day without a bucket (`_exceeds_a_day`).
 

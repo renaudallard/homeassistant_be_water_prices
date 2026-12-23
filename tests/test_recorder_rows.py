@@ -327,31 +327,35 @@ async def test_a_refused_bucket_does_not_hide_the_spike_before_it() -> None:
     assert round(total, 3) == 0.9  # 4000.0 -> 4000.9
 
 
-def _spike_over(*nights: float) -> list[dict[str, Any]]:
-    """A register 50 too high from 2 March, corrected after ``nights`` more days of water."""
+def _spike_over(*nights: float, spike: float = 50.0) -> list[dict[str, Any]]:
+    """A register ``spike`` too high from 2 March, corrected after ``nights`` more days of water."""
+    register, total = 400.7 + spike, 100.7 + spike
     rows = [
         _row(date(2026, 3, 1), change=0.3, state=400.3, total=100.3),
-        _row(date(2026, 3, 2), change=50.4, state=450.7, total=150.7),
+        _row(date(2026, 3, 2), change=0.4 + spike, state=register, total=total),
     ]
-    register, total = 450.7, 150.7
     for index, m3 in enumerate(nights):
         register, total = register + m3, total + m3
         rows.append(_row(date(2026, 3, 3 + index), change=m3, state=register, total=total))
     after = date(2026, 3, 3 + len(nights))
-    rows.append(_row(after, change=-49.8, state=register - 49.8, total=total - 49.8))
+    back = spike - 0.2
+    rows.append(_row(after, change=-back, state=register - back, total=total - back))
     return rows
 
 
-@pytest.mark.parametrize("nights", [(0.3,), (0.3, 0.2), (0.3, 0.2, 0.0, 0.4)])
-async def test_a_misread_that_stood_for_days_is_taken_back(nights: tuple[float, ...]) -> None:
+@pytest.mark.parametrize("spike", [50.0, 5.0])
+@pytest.mark.parametrize("nights", [(0.3,), (0.3, 0.2), (0.3, 0.2, 0.0, 0.4), (0.7, 0.7, 0.7, 0.7)])
+async def test_a_misread_that_stood_for_days_is_taken_back(
+    nights: tuple[float, ...], spike: float
+) -> None:
     """The correction names the day the register jumped, however many it stood."""
-    rows = _spike_over(*nights)
+    rows = _spike_over(*nights, spike=spike)
     with patch(_ROWS, new=AsyncMock(return_value=rows)):
         total, back, _ = await co._recorder_ytd_m3(
             None, "sensor.m", date(2026, 1, 1), date(2026, 3, 9)
         )  # type: ignore[arg-type,misc]
     assert total == pytest.approx(rows[-1]["state"] - 400.0)
-    assert back == pytest.approx(49.8)
+    assert back == pytest.approx(spike - 0.2)
 
 
 @pytest.mark.parametrize(("nights", "back"), [(6, 49.8), (7, None)])
