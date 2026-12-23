@@ -44,7 +44,7 @@ same `parse_card`.
 
 - `valid_from` is the newest of the three headings' dates, 1 April 2026 on
   the fixture; `valid_until` is 31 December of that year, or 31 March of
-  the current year for a card of an earlier year.
+  the current year for a card of the year before.
 
 ## Failures
 

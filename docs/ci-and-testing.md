@@ -120,7 +120,7 @@ Each workflow grants its job token only the permissions it uses.
 Every action they use is pinned to a commit, with the release or the
 branch it was taken from in a comment beside it: a tag or a branch is
 whatever its repository makes it next, and the archive's push job holds a
-token that writes this repository (`tests/test_workflows.py`). To move one,
+token that writes the cards repository (`tests/test_workflows.py`). To move one,
 look up the commit the new tag names (`gh api
 repos/OWNER/REPO/commits/TAG --jq .sha`) and change the hash and its
 comment together. The pins stop at the action: hacs runs the
@@ -381,7 +381,7 @@ written there one per line.
 
 `archive_cards.yml` runs the archiver every morning at 05:23 UTC against
 `water/` in the cards repository. It walks the communes of the per-commune utilities
-on Sundays and the seventeen default rows only on the other days (the
+on Sundays and the sixteen default rows a runner can reach only on the other days (the
 tariffs are annual, and De Watergroep alone lists about seven hundred
 communes); a manual run walks them unless its `communes` input is
 unticked, and `--defaults-only` is the local equivalent. It installs

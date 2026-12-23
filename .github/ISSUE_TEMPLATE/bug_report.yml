@@ -82,6 +82,7 @@ body:
         - AIEC
         - CIESAC
         - IDEN
+        - Saint-Léger
     validations:
       required: true
 

@@ -79,7 +79,7 @@ as printed. A figure the page does not print, or one outside its window
   from 1 January. A figure already dated next year makes the card next
   year's.
 - `valid_until` is 31 December, or 31 March of the current year for a card
-  of an earlier year (`carry_prior_year_card`).
+  of the year before (`carry_prior_year_card`).
 
 ## Failures
 

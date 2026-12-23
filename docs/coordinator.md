@@ -41,8 +41,9 @@ history once the year publishes a figure.
 ## One tick
 
 `_async_update_data` fetches the card for the commune the entry is billed
-at (`_fetched_commune`: the `commune` option when the extractor has a
-`fetch_for_commune`, else the utility's default card through `fetch`), and
+at (`_fetched_commune`: the `commune` option the coordinator was built on
+when the extractor has a `fetch_for_commune`, else the utility's default card
+through `fetch`; one saved since takes the reload it brings), and
 puts the commune's human label back into the publication label
 (`relabel_with_human_commune`). The fetch runs under
 `asyncio.timeout(FETCH_BUDGET_S)`, 180 s, parse included. Any exception is
@@ -77,7 +78,9 @@ not finish within 180 s". It then picks a card:
 
 - When nothing is held, when what is held is stale, or when it is last
   year's card, it asks the card archive (`_from_card_archive`) and takes
-  the archived card only if it was captured after the held one.
+  the archived card only if it was captured after the held one. A card
+  without the intervention sociale takes the held one's, as a fetched one
+  does (`_with_held_intervention`).
 - Otherwise it serves the held card with its original fetch time, so
   `snapshot_age_hours` keeps counting.
 - With neither it raises `UpdateFailed`, which on the first refresh is the
@@ -171,7 +174,8 @@ a recorder answer, a meter event a reading only. In outline:
   back out of misread days added back for that comparison), or its first
   bucket is as early as that answer's (`recorder_since`): a day corrected
   before midnight simply holds less, while a database that lost some of the
-  year begins later. It then beats
+  year begins later. One that begins later than the year itself did, after
+  a restart of the year (`started_at`), lowers nothing. It then beats
   a reading more than `_RECORDER_LAG_M3` (2 m³) above it. Once the
   recorder has spoken for the year before, and the same round has a
   reading above 0 inside the frame, it also lowers a mark more than 2 m³
@@ -263,9 +267,10 @@ first bucket whose change is the meter's whole running total, nets a
 negative day against the next one, keeps only the climb of a day whose
 change is at least its own register (a register below zero, as imported
 history leaves it, is not measured against) and of the day after one that
-ended on a low reading, caps a bucket that a later
+ended on a reading more than 2 m³ low, caps a bucket that a later
 register shows was a misread (`_took_back_a_spike`, over the last admitted
-bucket, or up to `_MISREAD_DAYS` (7) back for a jump of more than 2 m³), and
+bucket, or up to `_MISREAD_DAYS` (7) back for a jump more than 2 m³ above
+all the water of the days after it), and
 refuses a day claiming more than `_IMPLAUSIBLE_JUMP_M3` (100 m³) plus 1 m³
 per day without a bucket (`_exceeds_a_day`).
 
@@ -379,7 +384,9 @@ what the Repairs flows and the price history use.
 after a tick. It is scheduled, not awaited, and not started eagerly: the
 gate reads `coordinator.data`, which Home Assistant replaces only once the
 tick has returned. The gate (`backfill_year` in the entry's data) is the
-year, the utility, the card's year and the commune, so a card published
+year, the utility, the card's year and the commune, all as the coordinator
+holds them, so a change saved while the rows are being written redraws them
+once the reload has applied it. A card published
 late redraws January's line on the tick that brings it. A stale snapshot
 leaves the gate unstamped. Writing the gate updates the entry, and the
 update listener reloads it. The rest is in

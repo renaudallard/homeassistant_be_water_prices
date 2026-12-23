@@ -34,8 +34,9 @@ unit price ("Prix unitaire" column), so we read CVD straight off the
 against the "Redevance annuelle (20 x CVD)" row. CVA / FSE are the
 SPGE flat-Wallonia figures, read off the same table.
 
-inBW's server does not send its GoDaddy intermediate certificate, so the
-default trust path fails. GoDaddy's public intermediates ship in
+Until the renewal of December 2026 inBW's server did not send its GoDaddy
+intermediate certificate, so the default trust path failed; it sends the
+whole chain now. In case it stops again, GoDaddy's public intermediates ship in
 ``certs/godaddy_intermediates.pem`` and are added, for this fetch alone,
 to a context on certifi's roots, the ones Home Assistant's own client
 context trusts; verification is never turned off.
@@ -195,7 +196,7 @@ def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
 @functools.cache
 def ssl_context() -> ssl.SSLContext:
     """A client context on certifi's roots, as Home Assistant's is, also
-    trusting the intermediates inBW does not send. Not Home Assistant's own
+    trusting the intermediates inBW did not always send. Not Home Assistant's own
     helper: the live check and the card archive load this module without
     Home Assistant. Blocking: it reads the CA bundle and the certificates
     from disk, so it is built in a worker thread, once."""

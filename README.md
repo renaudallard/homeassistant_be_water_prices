@@ -569,7 +569,7 @@ you paid is worth more than a tidy chart.
   that falls back below the spike, but not below where it stood before the
   spike's day, shows the recorder that day was a misread, so its answer no
   longer holds it. So is one that stood up to a week before anyone put it
-  right, when it added more than 2 m³. The refresh the correction brings usually asks before
+  right, when it added at least 2 m³ more than was drawn while it stood. The refresh the correction brings usually asks before
   Home Assistant has compiled the hour holding it, so that answer still
   carries the spike, and the corrected one an hour later is lower. That
   is why the misread is counted back in when the answers are compared.
@@ -775,8 +775,9 @@ date, so a bucket claiming more water than the days behind it could hold
 is dropped, and a register that went backwards is netted against the day
 after it, unless it comes back between where it stood before the last
 counted day and that day's own end: then that day was a misread and keeps
-only the climb to where the register came back. A jump of more than 2 m³
-is taken back the same way when it stood for up to a week. Until the recorder holds
+only the climb to where the register came back. One that stood for up to a
+week is taken back the same way when it added at least 2 m³ more than was
+drawn while it stood. Until the recorder holds
 about a year of the meter, all four report `unknown`. A read that fails
 keeps the last one for up to a week, across restarts too, so a database
 hiccup leaves the figures a day behind rather than `unknown`.
@@ -849,10 +850,10 @@ hourly flat-line rows from **1 January of the current year up to the
 last hour Home Assistant's recorder has compiled** for the five
 flat-line price sensors on the entry
 (`yearly_fixed_fee`, `basis_rate`, `comfort_rate` on Flemish entries,
-`sewerage_rate`, `all_in_basis_rate`). `projected_annual_cost` is
-`MEASUREMENT`-class too but is deliberately not among them: it moves
-with your options rather than with the tariff, so a flat line back to
-January would be fiction. The start is clamped to the
+`sewerage_rate`, `all_in_basis_rate`). `projected_annual_cost` and
+`yearly_fixed_fee_charged` are `MEASUREMENT`-class too but are
+deliberately not among them: they move with your options as well as
+with the tariff, so a flat line back to January would be fiction. The start is clamped to the
 tariff snapshot's `valid_from` so periods with no published source
 are not invented. The auto-once gate is stamped onto the config
 entry's data and carries the calendar year, the operator, the year of
@@ -1092,8 +1093,8 @@ asks for both.
   snapshot carries one rate and the previous one is not published, so
   when a utility changes a rate mid-year the year-to-date cost bills
   the whole year's volume at the current rate. INASEP moved its CVD
-  from 2,9952 to 3,6734 on 27 April 2026, which is € 13,71/year too
-  much on an 80 m³ bill and € 28,05 at 150 m³. Pricing the two periods
+  from 2,9952 to 3,6734 on 27 April 2026, which is € 19,42/year too
+  much on an 80 m³ bill and € 35,41 at 150 m³. Pricing the two periods
   apart would need the superseded rate, which no page publishes and a
   fresh install has never seen. The tariff's `valid_from` attribute and
   the price backfill do follow the published date.

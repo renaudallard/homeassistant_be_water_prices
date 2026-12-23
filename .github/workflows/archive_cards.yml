@@ -188,7 +188,7 @@ jobs:
 
   ocr:
     # Files the card pictures the walk read and the check refused. A
-    # picture refused leaves installations on the aggregator until a person
+    # picture refused leaves installations on the card they hold until a person
     # transcribes it, and a reading that disagrees with a transcription
     # means one of the two is wrong, so a person has to look.
     needs: walk
@@ -227,7 +227,7 @@ jobs:
             tr '\r' ' ' < tmp/ocr/ocr_failures.txt | sed 's/^/- /'
             echo '```'
             echo
-            echo "Until a reading checks out, installations price on the aggregator. Read the"
+            echo "Until a reading checks out, installations keep the card they hold. Read the"
             echo "picture and add its figures to \`_TRANSCRIBED\` in \`providers/aiec.py\`."
           } > ocr_body.md
           bash scripts/file_ci_issue.sh \

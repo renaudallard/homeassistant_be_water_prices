@@ -238,10 +238,6 @@ async def _discover_energy_water_meter(
     return stats[0], len(stats)
 
 
-# Units the recorder hands back untouched and which need no conversion,
-# because the figures behind them already are cubic metres. ``None`` is a
-# sensor with no unit, which _state_volume_m3 reads as m3 on the live
-# side; ``m3`` is the ASCII spelling of the same thing.
 async def _refuse_an_unconvertible_unit(hass: HomeAssistant, instance: Any, entity_id: str) -> bool:
     """Stop before reading a statistic Home Assistant cannot put into m³.
 

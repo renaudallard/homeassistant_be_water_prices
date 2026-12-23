@@ -65,7 +65,7 @@ window (1 to 10 EUR/m³ for the CVA, 0,01 to 0,2 for the FSE).
 - `valid_from` is the day in that heading (`card_dates`), so a card headed
   "A partir du 1er avril 2027" runs from 1 April.
 - `valid_until` is 31 December, or 31 March of the current year for a card
-  of an earlier year (`carry_prior_year_card`): a page still on last year's
+  of the year before (`carry_prior_year_card`): a page still on last year's
   card in January stands until then and goes stale after.
 
 ## Failures

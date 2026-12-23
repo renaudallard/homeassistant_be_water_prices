@@ -56,9 +56,9 @@ re-derive it.
 
 The page states no year. The card is dated by the clock, so a page
 left on last year's rates in January is served as this year's and is
-never stale by date. Nothing detects a CVD left on last year's value:
-the CVA / FSE hold fails the fetch only when those two move, and the
-daily live check only validates ranges.
+never stale by date. Nothing detects a CVD left on last year's value.
+A CVA or FSE left behind shows in the daily live check, which compares
+the Walloon cards with one another.
 """
 
 from __future__ import annotations

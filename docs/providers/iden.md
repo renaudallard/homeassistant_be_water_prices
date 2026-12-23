@@ -69,7 +69,7 @@ to 10 EUR/m³ for the CVA, 0,01 to 0,2 for the FSE) fails the fetch.
 - Each field has its own "Depuis le 1er janvier 2026 :" heading, and the
   newest of the three dates the card: `valid_from` is that day,
   `valid_until` 31 December of its year, or 31 March of the current year
-  for a card of an earlier year. A December page whose CVA is already next
+  for a card of the year before. A December page whose CVA is already next
   year's is therefore next year's card. A heading that is no date, or one
   more than a year ahead, is refused.
 

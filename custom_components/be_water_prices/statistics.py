@@ -32,8 +32,9 @@ line only appears from the install moment forward.
 
 This module backfills hourly rows from the configured start
 (default Jan 1 of the current year) up to the last hour the recorder
-has compiled, flat-lining at the currently-known tariff value for every
-``MEASUREMENT``-class price sensor on the entry. The ``TOTAL`` YTD
+has compiled, flat-lining at the currently-known tariff value for the
+price sensors read straight off the card (``_BACKFILL_KEYS``), not for
+those that move with the entry's options. The ``TOTAL`` YTD
 sensors are written apart, from the meter's own history, by
 :func:`async_backfill_year`.
 """
@@ -80,7 +81,7 @@ _JOIN_LOCKS: HassKey[dict[str, asyncio.Lock]] = HassKey("be_water_prices_year_jo
 # Sensor keys eligible for the flat-line backfill: the card's rates and fee,
 # read straight off the latest tariff. The year-to-date sensors come from
 # the meter's history instead (_YEAR_KEYS), and the projected annual cost
-# is computed from the configured consumption rather than read off the card.
+# and the fee charged are computed from the entry's options as well.
 _BACKFILL_KEYS: tuple[str, ...] = (
     "yearly_fee",
     "basis_rate",

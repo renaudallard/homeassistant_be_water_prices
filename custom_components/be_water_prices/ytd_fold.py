@@ -62,15 +62,15 @@ _SWAP_CONFIRM_SPAN_S = 600.0
 # from the run before it a sub-baseline reading may stand and still join it.
 #
 # It was the bound on a single live report too, and _MAX_STEP_M3 took that
-# over because at ten times the size it tested nothing: a reading 90 m3
+# over because at three times the size it tested too little: a reading 90 m3
 # above where the meter stood was taken on sight and pinned the year.
 _IMPLAUSIBLE_JUMP_M3 = 100.0
 
 
 # The most one meter report may add to the year before it is held for
-# confirmation. A household uses 80-100 m3 in a year, so ten of them in a
-# single step is already far past anything real. _IMPLAUSIBLE_JUMP_M3 was
-# the only bound here and it is ten times looser: below it nothing was
+# confirmation. A household uses 80-100 m3 in a year, so a third of that in
+# a single step is already far past anything real. _IMPLAUSIBLE_JUMP_M3 was
+# the only bound here and it is three times looser: below it nothing was
 # tested at all, and a reading 90 m3 above where the meter stood was taken
 # on sight and pinned the year 1254 EUR over. Refusing here only ever
 # delays a figure -- the next reading confirms it, or the recorder settles
