@@ -243,6 +243,20 @@ async def test_a_redirect_nowhere_a_fetch_can_go_is_refused(location: str) -> No
     assert session.asked == ["https://water-link.be/x"]
 
 
+@pytest.mark.parametrize(
+    "host", ["192.168.1.1\0.water-link.be", "192.168.1.1\0.water-link.be:8443", ""]
+)
+async def test_a_host_no_name_can_be_is_never_asked(host: str) -> None:
+    """The C resolver stops at the NUL, so what stands before it was dialled."""
+    session = _Stub({"https://water-link.be/x": _Answer(302, f"https://{host}/x")})
+    with pytest.raises(ExtractorError):
+        await _pdf.fetch_text(session, f"https://{host}/x")  # type: ignore[arg-type]
+    assert session.asked == []
+    with pytest.raises(ExtractorError):
+        await _pdf.fetch_text(session, "https://water-link.be/x")  # type: ignore[arg-type]
+    assert session.asked == ["https://water-link.be/x"]
+
+
 async def test_a_redirect_with_no_location_is_an_http_error() -> None:
     session = _Stub({"https://water-link.be/x": _Answer(302)})
     with pytest.raises(ExtractorError, match="HTTP 302"):

@@ -185,6 +185,22 @@ def _local_address(host: str) -> bool:
     return not address.is_global or address.is_multicast
 
 
+# What a host name or address is made of. aiohttp and yarl carry a NUL in
+# one along, and the C resolver stops at it: a name that ended on the
+# utility's own domain opened a connection to the address in front of it.
+_HOST_RE = re.compile(r"[\w.:%-]+")
+
+
+def _guard_host(url: str | URL) -> None:
+    """Refuse a URL whose host is no host name, before it is resolved."""
+    try:
+        host = URL(url).host or ""
+    except ValueError:
+        host = ""
+    if _HOST_RE.fullmatch(host) is None:
+        raise ExtractorError("the address to fetch names no valid host; refusing to ask it")
+
+
 def _redirect_target(url: str, current: URL, location: str) -> URL:
     """Where a redirect from ``current`` points, checked before it is asked for.
 
@@ -254,6 +270,7 @@ async def _get(
         left = deadline - loop.time()
         if left <= 0:
             raise TimeoutError
+        _guard_host(target)
         async with session.get(
             target, allow_redirects=False, timeout=aiohttp.ClientTimeout(total=left), **kwargs
         ) as resp:
