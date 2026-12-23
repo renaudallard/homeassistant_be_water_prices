@@ -872,6 +872,7 @@ def test_two_years_on_one_page_do_not_mix(
         "2,87€ ",
         "à partir du ",
         "2,87€ à partir du 01/01/2026 ",
+        "2,87€ HTVA TVAC ",
         "à partir du 1er mars 2026, le prix ",
         "Tarifs 2026 ",
         "Tarifs 2026 CVD 2,87€ ",
@@ -947,6 +948,7 @@ _ANNOUNCED = (
     "À partir du 1er janvier 2027, le prix de l'eau sera adapté.",
     "À partir du 1er janvier 2027, le prix du CVA sera de 2,900 €/m³.",
     "Le CVA passera à 2,900 € à partir du 1er janvier 2027.",
+    "Tarif à partir du 1er janvier 2027 : voir ci-dessous.",
     "Les tarifs 2027 seront publiés en janvier.",
     "Location du compteur : 25,00 € par an à partir du 1er septembre 2026.",
 )
@@ -966,6 +968,14 @@ def test_an_announcement_changes_nothing(name: str, today: date) -> None:
             places += [html.rindex("<", 0, at), html.index("</", at)]
     with _on(today):
         card = parse(html)
+        # And at the end of the line each figure of the card stands in.
+        for figure in (card.cvd_eur_per_m3, card.cva_eur_per_m3, card.fse_eur_per_m3):
+            printed = str(figure).replace(".", ",")
+            stands = re.search(
+                rf"\b{printed}0*\s?(?:€|&euro;).*?(?=</(?:li|p|td)>)", html, re.DOTALL
+            )
+            assert stands is not None, printed
+            places.append(stands.end())
         for sentence, at in itertools.product(_ANNOUNCED, places):
             assert parse(f"{html[:at]}<p>{sentence}</p>{html[at:]}") == card, (sentence, at)
 

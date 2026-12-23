@@ -366,7 +366,8 @@ pieces:
   what `detect_published_year` finds, then None. The newest day beside one
   of the `figures` is the day the card runs from, in its year or the next;
   a figure dated twice, one said to stay the same next year, counts from
-  the first. A day beside any other amount is not the card's.
+  the first. A day beside any other amount is not the card's, nor is one that
+  opens the next sentence or stands behind the next label.
 - `card_label(prefix, year)`: the publication label, "(page states no
   year)" added when the year is None and `build_tariff` takes the clock's.
 - `detect_published_year(text, today=None)`: the tariff year a page

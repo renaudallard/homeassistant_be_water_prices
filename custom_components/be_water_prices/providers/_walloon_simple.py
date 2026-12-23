@@ -334,9 +334,11 @@ DAY = (
     r"(?:\s{1,3}au\s{1,3}\d{1,2}\s?(?:er)?\s{1,3}[^\W\d]{3,9})?[\s/]{1,3}(20\d\d)\b"
 )
 # A day glued to the figure it dates: "2,87€ HTVA 6% (à partir du 01/02/2025)",
-# "3,6734 €/m³ depuis le 27 avril 2026".
+# "3,6734 €/m³ depuis le 27 avril 2026". A capital but a tax mark's, or a
+# colon, begins the next sentence or label, and the day is not the figure's.
 _SINCE_RE = re.compile(
-    rf"(?<![\d,])(\d{{1,3}},\d{{1,5}})\s?€[^,]{{0,25}}?(?:\bà\s+partir\s+du|\bdepuis\s+le)\s+{DAY}",
+    r"(?<![\d,])(\d{1,3},\d{1,5})\s?€(?-i:(?:H?TVAC?|[^,:A-ZÀ-Þ]){0,25}?"
+    rf"\b(?:à\s+partir\s+du|depuis\s+le))\s+{DAY}",
     re.IGNORECASE,
 )
 # How INASEP and inBW head their card, by its capital: a sentence speaks of
