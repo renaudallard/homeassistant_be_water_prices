@@ -27,6 +27,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
 from datetime import date, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -75,6 +76,36 @@ def _year_rows(
             rows.append(_row(day, change=change, state=register, total=running))
         day += timedelta(days=1)
     return rows
+
+
+def _compiled(
+    first: date, days: Iterable[Sequence[float]], *, stood: float
+) -> list[dict[str, Any]]:
+    """The rows Home Assistant compiles for a total_increasing meter that
+    reads ``days`` from ``first`` on, one day's readings in each.
+
+    Less than nine tenths of the reading before, ``stood`` ahead of the
+    first, is a meter that started again, and all it then reads is added to
+    the sum. A day without a reading has no row.
+    """
+    rows, total = [], 5000.0
+    for offset, readings in enumerate(days):
+        was = total
+        for reading in readings:
+            total += reading if reading < 0.9 * stood else reading - stood
+            stood = reading
+        if readings:
+            day = first + timedelta(days=offset)
+            rows.append(_row(day, change=total - was, state=stood, total=total))
+    return rows
+
+
+async def _year_to_date(rows: list[dict[str, Any]], until: date) -> tuple[float, float, Any]:
+    """What the reader makes of ``rows`` for 2026 up to ``until``."""
+    with patch(_ROWS, new=AsyncMock(return_value=rows)):
+        read = await co._recorder_ytd_m3(None, "sensor.m", date(2026, 1, 1), until)  # type: ignore[arg-type]
+    assert read is not None
+    return read
 
 
 async def test_a_day_whose_change_is_the_whole_register_is_not_water() -> None:
@@ -258,17 +289,24 @@ async def test_a_register_carrying_its_own_total_is_refused_however_long_the_gap
         assert await co._recorder_full_year_m3(None, "sensor.m", 2026) is None  # type: ignore[arg-type]
 
 
-async def test_a_dip_that_recovers_across_midnight_nets_to_the_water_used() -> None:
+@pytest.mark.parametrize("with_register", [True, False])
+async def test_a_dip_that_recovers_across_midnight_nets_to_the_water_used(
+    with_register: bool,
+) -> None:
     """A `total` meter that rebooted at 23:59 and came back at 00:01.
 
     The drop and the recovery land in two buckets. Dropping only the
-    negative half billed the whole register into the year.
+    negative half billed the whole register into the year. A statistic read
+    without its register has only the two changes to go by.
     """
     rows = [
         _row(date(2026, 3, 1), change=0.3, state=4000.3, total=100.3),
-        _row(date(2026, 3, 2), change=-4050.0, state=0.0, total=-3949.7),
-        _row(date(2026, 3, 3), change=4050.2, state=4050.2, total=100.5),
+        _row(date(2026, 3, 2), change=-4000.3, state=0.0, total=-3900.0),
+        _row(date(2026, 3, 3), change=4000.5, state=4000.5, total=100.5),
     ]
+    if not with_register:
+        for row in rows:
+            del row["state"]
     with patch(_ROWS, new=AsyncMock(return_value=rows)):
         total, *_ = await co._recorder_ytd_m3(None, "sensor.m", date(2026, 1, 1), date(2026, 3, 3))  # type: ignore[arg-type]
     assert round(total, 3) == 0.5
@@ -495,6 +533,114 @@ async def test_a_day_that_ends_on_a_low_reading_loses_only_its_own_water(low: fl
     assert total == pytest.approx(0.9)  # 40.0 -> 40.9
 
 
+@pytest.mark.parametrize(
+    "low",
+    [
+        [(4.1,), (4.3,), (4.6,)],
+        # Within a tenth of the register, which Home Assistant takes for a
+        # correction rather than a restart.
+        [(37.0,), (37.2,), (37.5,)],
+        # Near 0, climbing on from there as a counter that restarted would.
+        [(0.1,), (0.3,), (0.6,)],
+        [(0.0,), (0.0,), (0.0,)],
+        # Lower still in between, back at once or by way of the first.
+        [(20.0,), (20.1,), (5.0,), (5.2,)],
+        [(20.0,), (20.1,), (5.0,), (5.2,), (20.4,)],
+        # Longer than the week a reading too high is looked for in.
+        [(4.0 + 0.1 * night,) for night in range(12)],
+    ],
+)
+async def test_a_register_read_too_low_for_days_is_taken_back(
+    low: list[tuple[float, ...]],
+) -> None:
+    """Back where it stood, the climb from there holds the water of the days
+    in between, and what they climbed on the wrong register is not counted
+    as well."""
+    until = date(2026, 3, 20)
+    rows = _compiled(date(2026, 3, 1), [(40.3,), *low, (41.7,), (41.9,)], stood=40.0)
+    total, back, _since = await _year_to_date(rows, until)
+    assert total == pytest.approx(1.9)  # 40.0 -> 41.9
+    # On no day before was it more, and all that was booked while the
+    # register was low is said to be taken back.
+    earlier = [await _year_to_date(rows[:known], until) for known in range(1, len(rows))]
+    assert max(m3 for m3, *_ in earlier) < 1.9
+    assert back == pytest.approx(sum(earlier[-2][:2]) - 0.3)
+
+
+@pytest.mark.parametrize(
+    ("stood", "days", "water"),
+    [
+        # A replaced meter that climbs past where the old one stood, a day's
+        # water at a time.
+        (1.3, [(1.6,), (2.0,), (0.5,), (1.4,), (2.1,)], 2.8),
+        # Put right 2.3 lower, at the cost of the next day, then a night too
+        # low: back from that one alone.
+        (40.0, [(40.3,), (38.0,), (38.2,), (39.9,), (5.0,), (40.4,)], 2.5),
+        # Back by just as much as it fell, a float step short of it.
+        (40.0, [(40.2,), (4.9,), (5.2,), (40.5,)], 0.5),
+        # Too high before and after it was too low.
+        (40.0, [(40.3,), (60.5,), (4.0,), (4.2,), (60.9,), (41.3,), (41.5,)], 1.5),
+        # An 8 for a 0 or a 1, down by less than a cubic metre on the way: a
+        # night of 9 for 2 weeks later is no way back up from there.
+        (
+            1920.1,
+            [
+                *[(1920.3,), (1928.6,), (1928.9,), (1928.2,), (1921.5,), (1921.8,)],
+                *[(1922.0,), (1992.3,), (1922.6,), (1922.8,)],
+            ],
+            2.7,
+        ),
+        # The other way about, and past it on a day that draws a lot.
+        (
+            1920.1,
+            [
+                *[(1920.3,), (1928.6,), (1928.9,), (1928.2,), (1928.5,), (1928.8,), (1922.1,)],
+                *[(1922.5 + 0.5 * day,) for day in range(13)],
+                *[(1929.95,), (1930.2,)],
+            ],
+            10.1,
+        ),
+        # A new meter that reads too high for a night does not come back to
+        # where the old one stood. That night and the day after are refused.
+        (742.0, [(742.3,), (742.4, 0.0, 0.2), (1.4,), (2.6,), (3.8, 805.6), (4.1,), (4.3,)], 3.2),
+        # Nor does one that had run before, refused on the day it came as well.
+        (742.0, [(742.3,), (3.5,), (4.7,), (5.9,), (805.6,), (7.1,), (7.3,)], 2.9),
+        # At 0 for days, with no water on record for any of them.
+        (800.0, [(800.3,), (0.0,), (0.0,), (0.0,), (0.0,), (804.0,), (804.3,)], 4.3),
+        # At 0 at midnight between two days that drew more than most.
+        (1529.5, [(1529.8,), (1531.4, 0.0), (1533.1,), (1533.4,)], 3.9),
+        # Its first digits lost: what is left of them is no water.
+        (1001.1, [(1001.4,), (1.6,), (1.9,), (1002.2,), (1002.5,)], 1.4),
+        # Too low, and too high straight after.
+        (
+            1098.9,
+            [
+                *[(1099.1,), (1039.4,), (1039.6,), (1040.0,)],
+                *[(1130.3,), (1130.5,), (1100.9,), (1101.1,)],
+            ],
+            2.2,
+        ),
+        # Near 0 while it is too high, twice, and right again by way of 0.
+        (
+            400.0,
+            [
+                *[(400.3,), (460.5,), (463.5, 0.0, 0.2), (0.0, 401.2)],
+                *[(461.4,), (464.6, 0.0, 0.2), (0.0, 402.0), (462.3,), (402.6,)],
+            ],
+            2.6,
+        ),
+        # Put right too low, and right only after a moment at 0.
+        (400.0, [(400.3,), (430.3,), (399.0,), (0.0, 400.9), (401.2,)], 1.2),
+    ],
+)
+async def test_what_a_register_that_fell_says_of_the_water(
+    stood: float, days: list[tuple[float, ...]], water: float
+) -> None:
+    rows = _compiled(date(2026, 6, 1), days, stood=stood)
+    total, *_ = await _year_to_date(rows, date(2026, 6, 30))
+    assert total == pytest.approx(water)
+
+
 async def test_a_reading_a_little_low_on_a_young_meter_is_not_water() -> None:
     """1.5 below a register of 10 is past the tenth Home Assistant takes for
     a restart, and too little to stand out from a day's water."""
@@ -541,17 +687,12 @@ async def test_a_genuine_swap_is_dropped_whole() -> None:
 
 
 async def test_a_negative_day_does_not_walk_a_reset_into_the_year() -> None:
-    """One day below zero let the whole register in: 0.5 m3 became 4050.5."""
-    glitched = [
-        _row(date(2026, 3, 1), change=0.3, state=4000.3, total=4000.3),
-        _row(date(2026, 3, 2), change=-0.4, state=3999.9, total=3999.9),
-        _row(date(2026, 3, 3), change=4050.4, state=4050.4, total=4050.4),
-        _row(date(2026, 3, 4), change=0.2, state=4050.6, total=4050.6),
-    ]
-    with patch(_ROWS, new=AsyncMock(return_value=glitched)):
+    """One day below zero let the whole register in: 0.6 m3 became 4000.6."""
+    days = [(4000.3,), (3999.9,), (0.0, 4000.4), (4000.6,)]
+    rows = _compiled(date(2026, 3, 1), days, stood=4000.0)
+    with patch(_ROWS, new=AsyncMock(return_value=rows)):
         total, *_ = await co._recorder_ytd_m3(None, "sensor.m", date(2026, 3, 1), date(2026, 3, 4))  # type: ignore[arg-type]
-    assert total < 5.0
-    assert round(total, 3) == 0.5
+    assert total == pytest.approx(0.6)
 
 
 async def test_a_re_based_counter_does_not_bill_its_whole_register() -> None:
