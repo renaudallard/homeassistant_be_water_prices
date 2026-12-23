@@ -544,11 +544,8 @@ def _admitted_changes(
                 entity_id,
                 start,
             )
-            # Deliberately not counted as a refusal. It is a boundary trim
-            # every healthy year takes at most once, and counting it made a
-            # meter whose statistics start today, whose only bucket is this
-            # one, look like a year nothing could read: the year then
-            # refused to anchor at all where it used to anchor at zero.
+            # Not counted as a refusal: a meter whose statistics start today
+            # has no bucket but this one, and its year anchors at zero.
             continue
         if delta < 0:
             # A register that went backwards is not consumption, and
@@ -591,7 +588,8 @@ def _admitted_changes(
         ):
             # Back from a low reading the day before ended on. What Home
             # Assistant adds is the whole way up from that reading, and the
-            # water is the climb since the register last stood right. A
+            # water of both days is the climb since the register last stood
+            # right, so nothing is left counted on the day before. A
             # counter that restarts from 0 ends a day low and passes where
             # it stood before as well, but by drawing it, so neither the
             # low reading nor the way up is more than a day's water.
@@ -599,6 +597,8 @@ def _admitted_changes(
             if _exceeds_a_day(climb, entity_id, "recovered", gap_days, level=level):
                 refused += 1
                 continue
+            if admitted and admitted[-1][0] == rows[index - 1].get("start"):
+                admitted[-1] = (admitted[-1][0], 0.0)
             admitted.append((bucket, climb))
             around.append((came_from, register))
             continue
@@ -624,11 +624,19 @@ def _admitted_changes(
             # bucket instead. One below 0 is imported history joining the
             # live register, see _change_exceeds_the_register, and climbs
             # like any other.
+            #
+            # A change of a day's water at most is no register. A counter
+            # that starts again from 0 shows it, with what it drew before
+            # that added by Home Assistant, and all of it was drawn.
             taken = _took_back_a_spike(admitted, around, register, bucket)
             if taken is not None:
                 taken_back += taken
                 refused += 1
                 fell_from = None
+                continue
+            if delta <= _RECORDER_LAG_M3 and (before is None or before >= 0.0):
+                admitted.append((bucket, float(delta)))
+                around.append(None)
                 continue
             if register is not None and before is not None and before != 0.0 and before <= register:
                 climb = register - before
@@ -750,10 +758,8 @@ def _exceeds_a_day(
     this one. A bucket is not always one day of water: Home Assistant
     carries a meter's running total across a gap and attributes the whole
     of it to the bucket the meter comes back in, so the day a meter returns
-    from an outage holds the outage. Read as one day it looked like a
-    re-based register and was dropped, and losing it cost the whole absence
-    rather than the one day this used to say. The gap buys room at the rate
-    a household plausibly draws, which is generous enough to keep a real
+    from an outage holds the outage. The gap buys room at the rate a
+    household plausibly draws, which is generous enough to keep a real
     catch-up and far too mean to let a re-based register through: a
     register carrying 4050 m3 is still refused after a year out of sight.
     """
@@ -902,13 +908,13 @@ async def _recorder_full_year_m3(
         if _change_exceeds_the_register(row):
             # The same reset arithmetic as above; a year that carries the
             # whole register as one day's water is not a year to offer.
-            if before is None or before >= 0.0 or reading is None:
+            if before is not None and before < 0.0 and reading is not None:
+                # Imported history joining the live register, see
+                # _change_exceeds_the_register. Its water is the climb, as
+                # in _admitted_changes, and the daily bound below judges it.
+                delta = reading - before
+            elif delta > _RECORDER_LAG_M3:
                 return None
-            # After a register below 0 it is imported history joining the
-            # live one, see _change_exceeds_the_register. Its water is the
-            # climb, as in _admitted_changes, and the daily bound below
-            # judges it.
-            delta = reading - before
         if _exceeds_a_day(float(delta), entity_id, "full-year", gap_days, level=logging.WARNING):
             # _change_exceeds_the_register is a shape test and by
             # construction only catches a same-day reset: a counter

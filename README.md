@@ -777,10 +777,12 @@ after it, unless it comes back between where it stood before the last
 counted day and that day's own end: then that day was a misread and keeps
 only the climb to where the register came back. One that stood for up to a
 week is taken back the same way when it added at least 2 m³ more than was
-drawn while it stood. Until the recorder holds
-about a year of the meter, all four report `unknown`. A read that fails
-keeps the last one for up to a week, across restarts too, so a database
-hiccup leaves the figures a day behind rather than `unknown`.
+drawn while it stood. A day the meter passed through 0 keeps only what its
+register climbed, unless it adds up to 2 m³ or less: that is counted whole,
+so a counter that goes back to 0 without saying so keeps its water. Until
+the recorder holds about a year of the meter, all four report `unknown`. A
+read that fails keeps the last one for up to a week, across restarts too,
+so a database hiccup leaves the figures a day behind rather than `unknown`.
 
 ### Failure mode
 

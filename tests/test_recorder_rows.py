@@ -385,7 +385,7 @@ async def test_a_counter_that_restarts_within_a_week_loses_no_days() -> None:
     assert total == pytest.approx(16.8)
 
 
-async def test_a_counter_that_passes_where_it_restarted_keeps_the_day() -> None:
+async def test_a_counter_that_passes_where_it_restarted_keeps_every_day() -> None:
     rows = [
         _row(date(2026, 6, 1), change=0.5, state=2.0, total=100.0),
         _row(date(2026, 6, 2), change=1.6, state=0.8, total=101.6),
@@ -393,7 +393,40 @@ async def test_a_counter_that_passes_where_it_restarted_keeps_the_day() -> None:
     ]
     with patch(_ROWS, new=AsyncMock(return_value=rows)):
         total, *_ = await co._recorder_ytd_m3(None, "sensor.m", date(2026, 1, 1), date(2026, 6, 3))  # type: ignore[arg-type]
-    assert total == pytest.approx(2.1)  # not what it climbed past 2.0
+    assert total == pytest.approx(3.7)  # not what it climbed past 2.0
+
+
+@pytest.mark.parametrize("closes_at_0", [False, True])
+async def test_a_counter_that_goes_back_to_0_every_day_keeps_its_water(closes_at_0: bool) -> None:
+    """Around midnight, without saying it resets as a utility meter does."""
+    rows, total = [], 100.0
+    for day, m3 in enumerate((0.2, 0.4, 0.1, 0.3, 0.3, 1.9), start=1):
+        total += m3
+        state = 0.0 if closes_at_0 else m3
+        rows.append(_row(date(2026, 6, day), change=m3, state=state, total=total))
+    with patch(_ROWS, new=AsyncMock(return_value=rows)):
+        total, *_ = await co._recorder_ytd_m3(None, "sensor.m", date(2026, 1, 1), date(2026, 6, 6))  # type: ignore[arg-type]
+    assert total == pytest.approx(3.2)
+
+
+async def test_a_young_meter_that_misread_does_not_pass_for_a_restart() -> None:
+    """Put right at 1.7, it reads no more than a day's water, as a counter
+    that restarted would, and is no less the end of the misread."""
+    rows = [
+        _row(date(2026, 6, 1), change=0.3, state=1.3, total=100.3),
+        _row(date(2026, 6, 2), change=20.2, state=21.5, total=120.5),
+        _row(date(2026, 6, 3), change=1.7, state=1.7, total=122.2),
+    ]
+    with patch(_ROWS, new=AsyncMock(return_value=rows)):
+        total, *_ = await co._recorder_ytd_m3(None, "sensor.m", date(2026, 1, 1), date(2026, 6, 3))  # type: ignore[arg-type]
+    assert total == pytest.approx(0.7)  # 1.0 -> 1.7
+
+
+async def test_a_year_a_counter_restarted_in_is_offered() -> None:
+    rows = _year_rows(2026, 0.25, reset=date(2026, 6, 10))
+    with patch(_ROWS, new=AsyncMock(return_value=rows)):
+        total = await co._recorder_full_year_m3(None, "sensor.m", 2026)  # type: ignore[arg-type]
+    assert total is not None and round(total, 2) == 365 * 0.25
 
 
 async def test_a_misread_on_new_years_day_is_taken_back() -> None:
@@ -419,7 +452,7 @@ async def test_a_register_replaced_near_zero_takes_no_days_back() -> None:
         total, back, _ = await co._recorder_ytd_m3(
             None, "sensor.m", date(2026, 1, 1), date(2026, 1, 4)
         )  # type: ignore[arg-type,misc]
-    assert total == pytest.approx(0.85)
+    assert total == pytest.approx(1.45)  # what the new one shows was drawn too
     assert back == 0.0
 
 
@@ -549,7 +582,7 @@ async def test_a_year_whose_every_bucket_is_refused_is_unreadable_not_empty() ->
     is no climb to read the day's water from.
     """
     rows = [
-        _row(date(2026, 1, 1 + n), change=0.3, state=0.0, total=0.3 * (n + 1)) for n in range(5)
+        _row(date(2026, 1, 1 + n), change=400.3, state=0.0, total=400.3 * (n + 1)) for n in range(5)
     ]
     with (
         patch(_ROWS, new=AsyncMock(return_value=rows)),
@@ -626,7 +659,7 @@ async def test_two_refusals_are_a_handful_and_three_are_not(buckets: int, unread
     """The first bucket is the boundary trim, every one after it refused:
     two of those may still be a year that used nothing, three may not."""
     rows = [
-        _row(date(2026, 1, 1 + n), change=0.3, state=0.0, total=0.3 * (n + 1))
+        _row(date(2026, 1, 1 + n), change=400.3, state=0.0, total=400.3 * (n + 1))
         for n in range(buckets)
     ]
     with patch(_ROWS, new=AsyncMock(return_value=rows)):
@@ -642,7 +675,8 @@ async def test_two_refusals_are_a_handful_and_three_are_not(buckets: int, unread
 async def test_a_month_of_refusals_is_still_unreadable() -> None:
     """The distinction is how many, not whether."""
     rows = [
-        _row(date(2026, 3, 1 + n), change=0.3, state=0.0, total=0.3 * (n + 1)) for n in range(10)
+        _row(date(2026, 3, 1 + n), change=400.3, state=0.0, total=400.3 * (n + 1))
+        for n in range(10)
     ]
     with (
         patch(_ROWS, new=AsyncMock(return_value=rows)),
