@@ -282,6 +282,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: WaterConfigEntry) -> bo
         # dropped so a reload / restart keeps the climbing high-water
         # mark instead of reverting to the last daily-tick value.
         await coordinator.async_save_ytd_state()
+        await coordinator.async_save_last_good()
     return unloaded
 
 

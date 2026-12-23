@@ -267,6 +267,7 @@ class WaterCoordinator(_MeterMixin, _YtdMixin, DataUpdateCoordinator[Coordinator
         self._store: Store[dict[str, Any]] = _ytd_store(hass, entry.entry_id)
         self._metered_store = _metered_store(hass, entry.entry_id)
         self._card_store = _card_store(hass, entry.entry_id)
+        self._card_record: dict[str, Any] | None = None
         super().__init__(
             hass,
             _LOGGER,
@@ -587,7 +588,18 @@ class WaterCoordinator(_MeterMixin, _YtdMixin, DataUpdateCoordinator[Coordinator
             "fetched_at": fetched_at.isoformat(),
             "commune": self._fetched_commune(),
         }
+        self._card_record = record
         self._card_store.async_delay_save(lambda: record, 1)
+
+    async def async_save_last_good(self) -> None:
+        """Write the held card now, on unload.
+
+        A delayed save still pending then would land after a removal had
+        deleted the file. The record is the one :meth:`_hold` made: a
+        reconfigure has already changed the commune when the entry unloads.
+        """
+        if self._card_record is not None:
+            await self._card_store.async_save(self._card_record)
 
     async def async_load_last_good(self) -> None:
         """Restore the last good card before the first refresh.

@@ -162,6 +162,37 @@ async def test_removing_the_entry_deletes_the_stored_card(
     assert key not in hass_storage
 
 
+async def test_an_entry_removed_within_a_second_of_a_fetch_leaves_no_card(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """The save is a second behind the fetch, and wrote the file back after
+    the removal had deleted it."""
+
+    async def _up(_session: Any) -> WaterTariff:
+        return _this_years_card()
+
+    entry = _entry(hass)
+    await _setup(hass, entry, _up)
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=2))
+    await hass.async_block_till_done()
+    assert f"{DOMAIN}.{entry.entry_id}.card" not in hass_storage
+
+
+async def test_a_card_unloaded_after_a_reconfigure_keeps_the_commune_it_was_read_for(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    async def _up(_session: Any) -> WaterTariff:
+        return _this_years_card()
+
+    entry = _entry(hass)
+    await _setup(hass, entry, _up)
+    coordinator = entry.runtime_data
+    with patch.object(coordinator, "_fetched_commune", return_value="elsewhere"):
+        assert await hass.config_entries.async_unload(entry.entry_id)
+    assert hass_storage[f"{DOMAIN}.{entry.entry_id}.card"]["data"]["commune"] is None
+
+
 def _year_older(card: WaterTariff) -> WaterTariff:
     """The card of the year before ``card``, valid to 31 March as the
     extractors carry it."""
