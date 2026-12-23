@@ -27,6 +27,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 from unittest.mock import patch
@@ -140,4 +141,61 @@ async def test_a_fault_on_the_cached_path_does_not_print_the_raw_fetch_error(
             await hass.async_block_till_done()
 
     assert "fault" in caplog.text
+    assert "je-gemeente/mol" not in caplog.text
+
+
+async def test_a_fetch_that_outlives_its_commune_does_not_name_it(
+    hass: HomeAssistant, caplog: Any
+) -> None:
+    """A refresh asked for from the Repair card goes on through the reload a
+    new commune brings, and fails on the address of the old one."""
+    caplog.set_level(logging.DEBUG)
+    asked, answer = asyncio.Event(), asyncio.Event()
+
+    async def _fetch(_session: Any) -> WaterTariff:
+        raise AssertionError("not used")
+
+    async def _fetch_for_commune(_session: Any, slug: str) -> WaterTariff:
+        if slug == "mol" and coordinator is not None:
+            asked.set()
+            await answer.wait()
+            raise TransientFetchError(
+                f"network error fetching https://www.pidpa.be/ons-aanbod/je-gemeente/{slug}: timeout"
+            )
+        return _fresh_tariff()
+
+    coordinator = None
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Pidpa",
+        data={CONF_UTILITY: "pidpa"},
+        options={
+            CONF_CONSUMPTION_M3_PER_YEAR: 80,
+            CONF_COMMUNE: "mol",
+            CONF_COMMUNE_LABEL: "2400 - Mol",
+        },
+        unique_id=f"{DOMAIN}_pidpa",
+    )
+    entry.add_to_hass(hass)
+    fake = WaterExtractor(
+        id="pidpa",
+        label="Pidpa",
+        region="flanders",
+        fetch=_fetch,
+        fetch_for_commune=_fetch_for_commune,
+    )
+    with patch("custom_components.be_water_prices.coordinator.get", return_value=fake):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        coordinator = entry.runtime_data
+        let_the_fetch_interval_pass(coordinator)
+        refresh = asyncio.ensure_future(coordinator.async_refresh())
+        await asked.wait()
+        options = {**entry.options, CONF_COMMUNE: "geel", CONF_COMMUNE_LABEL: "2440 - Geel"}
+        hass.config_entries.async_update_entry(entry, options=options)
+        answer.set()
+        await refresh
+        await hass.async_block_till_done()
+
+    assert "water tariff fetch failed" in caplog.text
     assert "je-gemeente/mol" not in caplog.text

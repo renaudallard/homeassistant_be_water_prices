@@ -171,6 +171,8 @@ class WaterCoordinator(_MeterMixin, _YtdMixin, DataUpdateCoordinator[Coordinator
         # read from the options again after the fetch, it put the old
         # commune's card and cost floor down as the new one's.
         self.commune: str | None = entry.options.get(CONF_COMMUNE)
+        # What names it, for the message of a fetch of its card that fails.
+        self._commune_tokens = sensitive_tokens(entry)
         # The last good card and when it was fetched or captured, restored
         # from _card_store at setup: what a failed refresh serves.
         self._last_good: tuple[WaterTariff, datetime] | None = None
@@ -505,7 +507,7 @@ class WaterCoordinator(_MeterMixin, _YtdMixin, DataUpdateCoordinator[Coordinator
         # publishing it. Scrubbed whole before it is cut, so a town name
         # cannot straddle the cut and leave its first letters behind.
         scrubbed = first_line(
-            scrub_tokens(str(failure), sensitive_tokens(self.entry), placeholder="**redacted**"),
+            scrub_tokens(str(failure), self._commune_tokens, placeholder="**redacted**"),
             _LAST_ERROR_CHARS,
         )
         held = self._last_good

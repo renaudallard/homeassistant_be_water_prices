@@ -68,8 +68,9 @@ On success the tick:
 
 ## What a failed refresh serves
 
-`_serve_cached` scrubs the failure (`scrub_tokens`, with
-`sensitive_tokens` of the entry) into `last_error`, keeping the first line
+`_serve_cached` scrubs the failure (`scrub_tokens`, with the
+`sensitive_tokens` the entry had when this coordinator was made, which name
+the commune it fetches) into `last_error`, keeping the first line
 of the scrubbed message cut to `_LAST_ERROR_CHARS` (500) characters
 (`first_line` from `providers/_pdf.py`), since a card host can make the
 message as long as it likes and it is copied onto every sensor, the
