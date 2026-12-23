@@ -56,8 +56,22 @@ __all__ = [
     "fetch_and_parse",
     "fetch_html",
     "first_href",
+    "parse_page",
     "to_float",
 ]
+
+
+# Inline tags between two halves of a number. AIEM's page printed
+# "0,0332</span><span>0€" all through 2025: one figure in a browser, two once
+# a space stands for every tag. <sup> is left out, "m<sup>3" being no number.
+_SPLIT_NUMBER_RE = re.compile(
+    r"(?<=[\d.,])(?:</?(?:span|strong|b|em|i|font)\b[^<>]*+>)++(?=[\d.,])", re.IGNORECASE
+)
+
+
+def parse_page(html: str) -> BeautifulSoup:
+    """The page's tree, a number split over inline tags put back in one piece."""
+    return BeautifulSoup(_SPLIT_NUMBER_RE.sub("", html), "html.parser")
 
 
 async def fetch_and_parse[T](

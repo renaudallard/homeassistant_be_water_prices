@@ -57,11 +57,11 @@ import logging
 import re
 
 import aiohttp
-from bs4 import BeautifulSoup, Tag
+from bs4 import Tag
 
 from ..const import REGION_FLANDERS
 from ._flanders import build_flanders_tariff, leg_total
-from ._html import extract_amounts, fetch_and_parse
+from ._html import extract_amounts, fetch_and_parse, parse_page
 from .base import (
     ExtractorError,
     WaterExtractor,
@@ -192,7 +192,7 @@ def _year_for_table(table: Tag) -> int | None:
 
 def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
     """Parse a captured AGSO Knokke-Heist tarieven page."""
-    soup = BeautifulSoup(html, "html.parser")
+    soup = parse_page(html)
     tables = soup.find_all("table")
     if not tables:
         raise ExtractorError("could not locate AGSO Knokke tariff tables")

@@ -29,7 +29,11 @@ from __future__ import annotations
 
 import pytest
 
-from custom_components.be_water_prices.providers._html import extract_amounts
+from custom_components.be_water_prices.providers._html import (
+    _SPLIT_NUMBER_RE,
+    extract_amounts,
+    parse_page,
+)
 
 
 def test_extract_amounts_handles_belgian_decimals() -> None:
@@ -75,3 +79,27 @@ def test_extract_amounts_stays_linear_on_a_long_space_grouped_run() -> None:
     """
     assert extract_amounts("1" + " 234" * 50_000) == []
     assert extract_amounts("€ 1\u202f234 567,89 et 2,10 €") == [1234567.89, 2.10]
+
+
+@pytest.mark.parametrize(
+    ("html", "text"),
+    [
+        ("<p>FSE 0,0332</span><span>0€</p>", "FSE 0,03320€"),
+        ("<p><b>2</b></span><span class='x 1'>,748 €</p>", "2,748 €"),
+        ("<td>2,748</td><td>3,05</td>", "2,748 3,05"),
+        ("<p>30 m<sup>3</sup> 4,90</p>", "30 m 3 4,90"),
+        ("<p>2026<br>3,05</p>", "2026 3,05"),
+        ("<p>2026 <span>3,05</span></p>", "2026 3,05"),
+    ],
+)
+def test_a_number_split_over_inline_tags_is_read_whole(html: str, text: str) -> None:
+    assert parse_page(html).get_text(" ", strip=True) == text
+
+
+def test_the_split_number_scan_stays_linear() -> None:
+    import time
+
+    for page in ("1<span>" * 200_000, "1" + "<span>" * 200_000, "1<span " * 200_000):
+        start = time.perf_counter()
+        _SPLIT_NUMBER_RE.sub("", page)
+        assert time.perf_counter() - start < 1.0

@@ -287,6 +287,8 @@ April 2026 (`tests/fixtures/aiec_ocr_<date>.txt`). See
 ### `_html.py`: HTML
 
 - `fetch_html` is `fetch_text` under another name.
+- `parse_page(html)` is the page's BeautifulSoup tree, with the inline tags
+  inside a number dropped first, so "0,0332</span><span>0" is one figure.
 - `fetch_and_parse(session, url, parser, *args, **kwargs)` fetches a page
   and runs `parser(html, *args, **kwargs)` in a worker thread, so
   BeautifulSoup does not block the event loop. Every HTML extractor goes

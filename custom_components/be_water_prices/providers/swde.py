@@ -69,7 +69,7 @@ from bs4 import BeautifulSoup, Tag
 from ..const import (
     REGION_WALLONIA,
 )
-from ._html import extract_amounts, fetch_and_parse
+from ._html import extract_amounts, fetch_and_parse, parse_page
 from ._pdf import fold_accents
 from ._walloon_simple import build_tariff, spge_components, stated_vat_rate
 from .base import ExtractorError, WaterExtractor, WaterTariff, belgian_today
@@ -129,7 +129,7 @@ def _find_component(soup: BeautifulSoup, keywords: tuple[str, ...]) -> float | N
 
 def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
     """Parse a captured ``swde.be/en/water-prices-swde`` page."""
-    soup = BeautifulSoup(html, "html.parser")
+    soup = parse_page(html)
     cvd = _find_component(soup, _CVD_HEADINGS)
     if cvd is None:
         raise ExtractorError("could not find SWDE CVD on the tariff page")

@@ -77,7 +77,7 @@ import aiohttp
 from bs4 import BeautifulSoup, Tag
 
 from ..const import REGION_BRUSSELS
-from ._html import extract_amounts, fetch_and_parse
+from ._html import extract_amounts, fetch_and_parse, parse_page
 from ._pdf import error_text, first_line, fold_accents, to_float
 from .base import (
     ExtractorError,
@@ -262,7 +262,7 @@ def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
     the previous year if the page has not yet been refreshed (Brugel
     typically publishes the new card in late December).
     """
-    soup = BeautifulSoup(html, "html.parser")
+    soup = parse_page(html)
     target = year or belgian_today().year
     snapshot = _parse_year_table(soup, target)
     if snapshot is not None:
@@ -296,7 +296,7 @@ def parse_intervention(html: str, year: int | None = None) -> tuple[float, float
     the page turns over some days after the tariff card does, and the
     amounts are indexed by a few percent a year. Anything else raises.
     """
-    text = fold_accents(BeautifulSoup(html, "html.parser").get_text(" ", strip=True))
+    text = fold_accents(parse_page(html).get_text(" ", strip=True))
     target = year or belgian_today().year
     anchor = _INTERVENTION_YEAR_RE.search(text)
     if anchor is None:

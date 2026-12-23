@@ -50,10 +50,10 @@ branch of :func:`pricing.compute_annual_cost` handles the tier math.
 from __future__ import annotations
 
 import aiohttp
-from bs4 import BeautifulSoup, Tag
+from bs4 import Tag
 
 from ..const import REGION_WALLONIA
-from ._html import extract_amounts, fetch_and_parse
+from ._html import extract_amounts, fetch_and_parse, parse_page
 from ._walloon_simple import (
     build_tariff,
     card_dates,
@@ -112,7 +112,7 @@ def _row_amount(table: Tag, row_label: str, column: int = -1) -> float | None:
 
 def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
     """Parse a captured ``cile.be/facturation/le-prix-de-leau`` page."""
-    soup = BeautifulSoup(html, "html.parser")
+    soup = parse_page(html)
     if soup.find("table") is None:
         raise ExtractorError("could not locate CILE tariff table")
     tables = [t for t in soup.find_all("table") if _row_amount(t, "c.v.d") is not None]

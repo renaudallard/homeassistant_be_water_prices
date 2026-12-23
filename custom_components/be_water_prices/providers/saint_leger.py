@@ -58,11 +58,10 @@ import dataclasses
 import re
 
 import aiohttp
-from bs4 import BeautifulSoup
 
 from ..const import REGION_WALLONIA
 from . import swde
-from ._html import fetch_html
+from ._html import fetch_html, parse_page
 from ._pdf import fold_accents
 from ._walloon_simple import build_tariff
 from .base import ExtractorError, WaterExtractor, WaterTariff
@@ -110,7 +109,7 @@ _TRANSCRIBED: dict[int, _Decision] = {
 def listed_exercises(html: str) -> dict[int, bool]:
     """The exercises the water tariff decisions on the list are for, and
     whether the list shows one amended."""
-    soup = BeautifulSoup(html, "html.parser")
+    soup = parse_page(html)
     found: dict[int, bool] = {}
     for link in soup.find_all("a"):
         text = " ".join(fold_accents(link.get_text(" ", strip=True)).split())

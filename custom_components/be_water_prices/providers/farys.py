@@ -64,7 +64,7 @@ from .._phantom_blocklists import (
 )
 from ..const import REGION_FLANDERS
 from ._flanders import build_flanders_tariff
-from ._html import dropdown_options
+from ._html import dropdown_options, parse_page
 from ._pdf import (
     USER_AGENT,
     _http_error,
@@ -300,7 +300,7 @@ def parse_tariff(
 ) -> WaterTariff:
     """Parse a captured Farys AJAX response (JSON envelope of HTML)."""
     html_payload = _extract_html_payload(ajax_response_text)
-    soup = BeautifulSoup(html_payload, "html.parser")
+    soup = parse_page(html_payload)
     text = soup.get_text(" ", strip=True)
 
     vat = _vat_rate(text)

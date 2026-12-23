@@ -45,8 +45,8 @@ Commune list discovery: scrape the dropdown on
 ``/nl-be/drinkwater/tarieven`` (700+ ``<option>`` entries with GUID
 values).
 
-Comforttarief is exactly ``2 ×`` the basistarief by VMM mandate; we
-materialise it.
+Comforttarief is exactly ``2 ×`` the basistarief by VMM mandate, and a
+page that prints another is refused.
 """
 
 from __future__ import annotations
@@ -56,11 +56,10 @@ import logging
 import re
 
 import aiohttp
-from bs4 import BeautifulSoup
 
 from ..const import REGION_FLANDERS
 from ._flanders import build_flanders_tariff
-from ._html import dropdown_options, fetch_html
+from ._html import dropdown_options, fetch_html, parse_page
 from ._pdf import USER_AGENT, _http_error, _read_text_capped, error_text, memoised_text, to_float
 from .base import (
     CardNotPublished,
@@ -235,7 +234,7 @@ def parse_commune_tariff(
 
     Drinkwater stays required: without it there is no tariff at all.
     """
-    soup = BeautifulSoup(html, "html.parser")
+    soup = parse_page(html)
     text = soup.get_text(" ", strip=True)
     found = _basis_per_m3_block(text)
     if found is None:

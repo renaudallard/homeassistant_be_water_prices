@@ -58,10 +58,9 @@ import re
 from datetime import date
 
 import aiohttp
-from bs4 import BeautifulSoup
 
 from ..const import DEFAULT_VAT_RATE, REGION_WALLONIA
-from ._html import fetch_and_parse
+from ._html import fetch_and_parse, parse_page
 from ._pdf import to_float
 from .base import (
     ExtractorError,
@@ -236,7 +235,7 @@ def read_spge(text: str, page: str, *, utility_id: str) -> tuple[float, float]:
 
 def page_text(html: str) -> str:
     """A page as its visible text."""
-    soup = BeautifulSoup(html, "html.parser")
+    soup = parse_page(html)
     for tag in soup(["script", "style"]):
         tag.decompose()
     return soup.get_text(" ", strip=True)

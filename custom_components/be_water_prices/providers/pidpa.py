@@ -109,7 +109,7 @@ from bs4 import BeautifulSoup, Tag
 from .._phantom_blocklists import PIDPA_UNSERVABLE_SLUGS as _UNSERVABLE_COMMUNE_SLUGS
 from ..const import DEFAULT_VAT_RATE, REGION_FLANDERS
 from ._flanders import build_flanders_tariff, leg_total
-from ._html import fetch_and_parse, fetch_html
+from ._html import fetch_and_parse, fetch_html, parse_page
 from ._pdf import fetch_pdf_text_layout, to_float
 from .base import (
     CommuneOption,
@@ -395,7 +395,7 @@ def parse_commune_tariff(
     """
     target = year or belgian_today().year
     asked = target
-    soup = BeautifulSoup(html, "html.parser")
+    soup = parse_page(html)
     table = _find_year_table(soup, year=target)
     if table is None and year is None:
         # Production path (year not pinned): the page tops out at the

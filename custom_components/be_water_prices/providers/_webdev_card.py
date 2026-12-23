@@ -44,8 +44,7 @@ from __future__ import annotations
 import re
 from datetime import date
 
-from bs4 import BeautifulSoup
-
+from ._html import parse_page
 from ._pdf import to_float
 from ._walloon_simple import FR_MONTHS, build_tariff, spge_components, stated_vat_rate
 from .base import ExtractorError, WaterTariff, belgian_today
@@ -97,7 +96,7 @@ def _inlined(field: re.Match[str]) -> str:
 def _text_with_field_values(html: str) -> str:
     """The page's text with each input's value inlined where the input sits."""
     inlined = _INPUT_RE.sub(_inlined, html)
-    soup = BeautifulSoup(inlined, "html.parser")
+    soup = parse_page(inlined)
     for tag in soup(["script", "style"]):
         tag.decompose()
     return re.sub(r"\s+", " ", soup.get_text(" ", strip=True))

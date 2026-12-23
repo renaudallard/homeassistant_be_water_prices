@@ -58,10 +58,10 @@ from pathlib import Path
 
 import aiohttp
 import certifi
-from bs4 import BeautifulSoup, Tag
+from bs4 import Tag
 
 from ..const import REGION_WALLONIA
-from ._html import extract_amounts, fetch_html
+from ._html import extract_amounts, fetch_html, parse_page
 from ._walloon_simple import (
     build_tariff,
     card_dates,
@@ -125,7 +125,7 @@ def _row_amount_after_label(table: Tag, label_keywords: tuple[str, ...]) -> floa
 
 def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
     """Parse a captured ``eau.inbw.be/prix-de-leau`` page."""
-    soup = BeautifulSoup(html, "html.parser")
+    soup = parse_page(html)
     if soup.find("table") is None:
         raise ExtractorError("could not locate inBW tariff table")
     priced = [
