@@ -409,6 +409,8 @@ class _ReplaySession:
         # Set when a kept card the manifest names could not be downloaded:
         # the rows that read it kept their old text.
         self.download_failed = False
+        # Set when a card the row names could not be served.
+        self.missed = False
 
     def get(self, url: str, **_kw: Any) -> _Pending:
         return _Pending(self._fetch(url))
@@ -430,6 +432,7 @@ class _ReplaySession:
         if cached.exists():
             return cached.read_bytes()
         path = self._kept.get(digest)
+        self.missed = True
         if self._pdf_base_url is None or path is None:
             raise aiohttp.ClientConnectionError(f"no kept copy of {url} to replay from")
         try:
@@ -445,6 +448,7 @@ class _ReplaySession:
             self.download_failed = True
             raise
         cached.write_bytes(payload)
+        self.missed = False
         return payload
 
 
@@ -1040,6 +1044,7 @@ async def _replay_row(
     }
     cards.digests.update(replay.pdfs)
     cards.calls.clear()
+    replay.missed = False
     try:
         seen_on = date.fromisoformat(row["_seen_on"])
     except (KeyError, ValueError):
@@ -1060,6 +1065,11 @@ async def _replay_row(
         except Exception as err:  # a row that will not replay is reported, not fatal
             summary.unreplayable.append(f"{label}: {type(err).__name__}: {err}")
             return
+    if replay.missed:
+        # AIEC's figures stand without its picture, which it only compares:
+        # the row would have lost the picture it names.
+        summary.unreplayable.append(f"{label}: a card it names could not be read back")
+        return
     sources = _sources_of(memo, cards)
     meta: dict[str, str] = {k: row[k] for k in ("_commune", "_commune_label") if k in row}
     try:

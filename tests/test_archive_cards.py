@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import dataclasses
 import hashlib
 import io
@@ -1631,6 +1632,41 @@ async def test_a_tesseract_upgrade_reads_every_picture_again(
     row = _row(out)
     assert [s["ocr"] for s in row["_sources"]] == ["tesseract==6 -l fra --psm 6 prep=a"]
     assert row["yearly_fixed_fee"] == 100.0
+
+
+async def test_a_picture_not_read_back_leaves_its_row_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ocr: list[bytes]
+) -> None:
+    """AIEC's transcribed card stands when its picture cannot be fetched, and
+    the replay wrote the row back without the picture it names."""
+    session = _Session({PAGE_URL: b"fee=100.0", PICTURE_URL: JPEG_V1})
+
+    async def fetch(given: Any) -> WaterTariff:
+        reader: Any = session if PICTURE_URL in session.pages else given
+
+        async def unread() -> str | None:
+            return None
+
+        await fetch_text(session, PAGE_URL)  # type: ignore[arg-type]
+        with contextlib.suppress(TransientFetchError):
+            await _pdf.fetch_picture_text(reader, PICTURE_URL, unread)
+        return _tariff()
+
+    await ac.archive(tmp_path, extractors=[_extractor(fetch)], now=NOW, sleep=_no_sleep)
+    before = _row(tmp_path)
+    assert len(before["_sources"]) == 2
+    del session.pages[PICTURE_URL]
+    _tesseract(monkeypatch, "tesseract==6 -l fra --psm 6 prep=a")
+    # The walk itself finds no card today, so only the replay meets the row.
+    summary = await ac.archive(
+        tmp_path,
+        extractors=[_extractor(fetch)],
+        only={"nothing"},
+        now=NOW,
+        sleep=_no_sleep,
+    )
+    assert summary.unreplayable == ["acme/default/2026-09: a card it names could not be read back"]
+    assert _row(tmp_path) == before
 
 
 async def test_without_tesseract_a_picture_is_left_to_the_archive(
