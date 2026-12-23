@@ -590,7 +590,9 @@ async def async_backfill_year(hass: HomeAssistant, entry: WaterConfigEntry) -> i
         hours.append(hour)
         hour += timedelta(hours=1)
     if not hours:
-        return 0
+        # The year's first hour, or a recorder still catching up on an
+        # outage over New Year.
+        return None
     ent_reg = er.async_get(hass)
     wanted: list[tuple[int, str, str, str | None, Callable[[float], float]]] = []
     for key, column, ours in _YEAR_KEYS:

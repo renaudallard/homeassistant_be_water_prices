@@ -66,6 +66,7 @@ from custom_components.be_water_prices.coordinator import WaterCoordinator
 from custom_components.be_water_prices.statistics import (
     _import_year_rows,
     async_backfill_year,
+    async_maybe_backfill_year,
 )
 from tests.harness import (
     MockConfigEntry,
@@ -634,3 +635,29 @@ async def test_the_year_is_built_in_slices(
     assert year[-1][0] == pytest.approx(60.0)
     # Two passes over the hours, each giving way every 744 of them.
     assert turns >= 2 * (len(hours) // BACKFILL_YIELD_EVERY), turns
+
+
+async def test_a_recorder_still_in_december_leaves_the_new_year_to_write(
+    recorder_mock: None, hass: HomeAssistant, freezer: Any
+) -> None:
+    """Down over New Year, the recorder catches up after the start. The year
+    was settled at once with nothing written, and never asked for again."""
+    await _sensor(hass)
+    freezer.move_to("2027-01-01T06:10:00+00:00")
+    entry = MockConfigEntry(domain=DOMAIN, data={CONF_UTILITY: "vivaqua"})
+    entry.add_to_hass(hass)
+    coordinator = MagicMock()
+    coordinator.data = SimpleNamespace(ytd_consumption_m3=1.0, current_year_cost_eur=12.0)
+    coordinator.year_backfilled = 2026
+    coordinator.year_backfill_tried = None
+    entry.runtime_data = coordinator
+    until = AsyncMock(return_value=NEW - timedelta(hours=3))
+    with patch.object(statistics_module, "_async_compiled_until", until):
+        await async_maybe_backfill_year(hass, entry)
+    assert coordinator.year_backfilled == 2026
+    # Caught up an hour later, with nothing to write: settled.
+    freezer.move_to("2027-01-01T07:10:00+00:00")
+    until.return_value = NEW + timedelta(hours=7)
+    with patch.object(statistics_module, "_async_compiled_until", until):
+        await async_maybe_backfill_year(hass, entry)
+    assert coordinator.year_backfilled == 2027
