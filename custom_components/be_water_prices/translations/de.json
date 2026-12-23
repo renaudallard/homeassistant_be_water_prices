@@ -263,7 +263,7 @@
       "message": "Vor dem Import löschen erfordert einen Konfigurationseintrag: alle geladenen Einträge auf einmal zu löschen ist unumkehrbar."
     },
     "refresh_pressed_recently": {
-      "message": "Der Tarif wurde zuletzt um {last} abgerufen; ab {next} kann er erneut abgerufen werden."
+      "message": "Der Tarif wurde zuletzt um {last} angefragt; ab {next} kann er erneut angefragt werden."
     },
     "window_reversed": {
       "message": "Das Enddatum liegt vor dem Startdatum."

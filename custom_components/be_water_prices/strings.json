@@ -235,7 +235,7 @@
       "message": "Clear before importing needs a config entry: clearing every loaded entry at once cannot be undone."
     },
     "refresh_pressed_recently": {
-      "message": "The tariff was last fetched at {last}; the next fetch can start from {next}."
+      "message": "The tariff was last asked for at {last}; it can be asked for again from {next}."
     },
     "window_reversed": {
       "message": "The end date comes before the start date."

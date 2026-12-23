@@ -263,7 +263,7 @@
       "message": "Effacer avant import nécessite une entrée de configuration : tout effacer d'un coup est irréversible."
     },
     "refresh_pressed_recently": {
-      "message": "Le tarif a été récupéré pour la dernière fois à {last} ; la prochaine récupération peut commencer à partir de {next}."
+      "message": "Le tarif a été demandé pour la dernière fois à {last} ; il peut l'être à nouveau à partir de {next}."
     },
     "window_reversed": {
       "message": "La date de fin précède la date de début."
