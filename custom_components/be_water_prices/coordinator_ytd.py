@@ -567,7 +567,7 @@ class _YtdMixin:
         register = self._sees_a_register(meter, self.hass.states.get(meter))
         try:
             daily = await meter_reads._recorder_daily_rows(
-                self.hass, meter, jan1, last_day, register=register
+                self.hass, meter, jan1 - meter_reads._LOOK_BACK, last_day, register=register
             )
             hourly = await meter_reads._recorder_daily_rows(
                 self.hass, meter, jan1, last_day, register=register, period="hour"

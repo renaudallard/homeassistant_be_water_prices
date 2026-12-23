@@ -119,6 +119,9 @@ def _admitted_changes(
     refused for claiming more than its days could hold is logged at
     ``level``.
 
+    ``rows`` may begin before ``start``. Those are not returned, and tell
+    what the register did until then.
+
     A counter that starts again from 0 every so often without saying so,
     one that forgets its total when it reboots for instance, is known by
     its habit: more than once it falls to near 0 and climbs on from there,
@@ -150,6 +153,7 @@ def _read_registers(
     Registers up to ``counter_up_to`` are those of a counter known to do
     that, whose changes are taken as they come.
     """
+    opens = dt_util.start_of_local_day(start).timestamp()
     # Asking for a day period makes Home Assistant re-align the end of the
     # window to the following local midnight, and the end handed over is
     # already midnight, so the query comes back one day longer than it was
@@ -181,7 +185,7 @@ def _read_registers(
     # following on rather than as arriving out of nowhere. Days with no
     # bucket of their own sit between this and the next one, and their
     # water is in whichever bucket comes next.
-    previous = dt_util.start_of_local_day(start).timestamp() - _SECONDS_PER_DAY
+    previous = opens - _SECONDS_PER_DAY
     # The last bucket the register moved in. An entity keeps its old reading
     # on some days and has none to show on others, and the water of both is
     # in the bucket the register moves in again.
@@ -221,7 +225,8 @@ def _read_registers(
             # Not counted as a refusal: a meter whose statistics start today
             # has no bucket but this one, and its year anchors at zero.
             continue
-        judged += 1
+        inside = bucket is None or bucket >= opens
+        judged += inside
         exceeds = _change_exceeds_the_register(row)
         # What can have been drawn since the register last moved.
         room = _DAYS_WATER_M3 + _days_between(last_moved, bucket) * _AWAY_M3_PER_DAY
@@ -317,12 +322,13 @@ def _read_registers(
                 # The first bucket has none before it to start from, and its
                 # own change says where the register stood, to a float step.
                 span = (register - delta if before is None else before, register)
-        if _exceeds_a_day(m3, entity_id, kind, gap_days, level=level):
+        if _exceeds_a_day(m3, entity_id, kind, gap_days, level=level if inside else logging.DEBUG):
             continue
         if low is not None:
             for day in days[low.admitted :]:
                 day.m3, day.span = 0.0, (low.stood, low.stood)
         days.append(_Day(bucket, m3, m3, span))
+    days = [day for day in days if day.start is None or day.start >= opens]
     taken_back = sum(day.booked - day.m3 for day in days)
     return ([(day.start, day.m3) for day in days], judged - len(days), taken_back), restarts
 

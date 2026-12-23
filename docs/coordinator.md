@@ -317,10 +317,13 @@ and 2 m³ more, and the one before was too or it has just fallen to near 0.
 The sum of a `total` sensor follows such a counter down, so there a fall of
 more than a tenth counts the register it ends on.
 
-`_recorder_ytd_m3` sums what was admitted and returns it with the amount
-taken back and the start of the first bucket; a year whose buckets were all
-refused, more than `_REFUSALS_BEFORE_UNREADABLE` of them, is unreadable
-rather than empty.
+`_recorder_ytd_m3` sums what was admitted since 1 January and returns it
+with the amount taken back and the start of the year's first bucket; a year
+whose buckets were all refused, more than `_REFUSALS_BEFORE_UNREADABLE` of
+them, is unreadable rather than empty. The rows it reads begin `_LOOK_BACK`
+(31 days) earlier: what the register did in December tells a counter from a
+meter on 1 January, and where a meter stood before a misread that lasts into
+the year.
 `_recorder_full_year_m3` reads a closed calendar year for the projection
 Repair: it needs a bucket before 1 January, one in December and buckets on
 two days in three (`_enough_days`), and offers nothing for a year with a

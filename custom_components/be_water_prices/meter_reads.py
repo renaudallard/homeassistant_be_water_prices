@@ -74,6 +74,12 @@ _ENERGY_MANAGER_TIMEOUT_S = 10.0
 _REFUSALS_BEFORE_UNREADABLE = 2
 
 
+# How far before 1 January a year's days are read from. What the register
+# did until then tells a counter that starts again from 0 from a meter, and
+# where a meter stood before a misread that lasts into the year.
+_LOOK_BACK = timedelta(days=31)
+
+
 # Units that need no conversion because the figure behind them already is
 # cubic metres. A reading with no unit at all is the common case, and
 # ASCII "m3" is the superscript one typed on a keyboard: Home Assistant's
@@ -415,8 +421,9 @@ async def _recorder_ytd_m3(
     days a later register showed to be misreads. Such a take-back lowers an
     answer below one read before the correction's day was compiled, so the
     caller adds it back to tell a corrected answer from a database that
-    lost some of the year. The start of the first bucket read comes third,
-    for the same end: a database that lost some begins later than it did.
+    lost some of the year. The start of the period's first bucket comes
+    third, for the same end: a database that lost some begins later than it
+    did.
 
     Those are different answers and the caller has to tell them apart: a
     year with no statistics may be anchored at zero, a query that failed may
@@ -426,7 +433,7 @@ async def _recorder_ytd_m3(
     statistic may anchor an empty year too, but a zero from it is no
     evidence against a year that already has a figure.
     """
-    rows = await _recorder_daily_rows(hass, entity_id, start, end, register=register)
+    rows = await _recorder_daily_rows(hass, entity_id, start - _LOOK_BACK, end, register=register)
     if rows is None:
         return None
     admitted, refused, taken_back = _admitted_changes(
@@ -444,7 +451,8 @@ async def _recorder_ytd_m3(
         )
     # No admitted change is negative any more, but the floor stays: it
     # costs nothing and the sensor must never read negative.
-    since = rows[0].get("start") if rows else None
+    opens = dt_util.start_of_local_day(start).timestamp()
+    since = next((row["start"] for row in rows if (row.get("start") or 0.0) >= opens), None)
     return max(0.0, sum(m3 for _bucket, m3 in admitted)), taken_back, since
 
 

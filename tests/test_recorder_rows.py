@@ -512,6 +512,24 @@ async def test_a_total_sensor_that_starts_again_from_0_loses_only_the_water_befo
     assert total == pytest.approx((1.3 - 0.3) + 0.9 + 2.9 + 2.2 + (2.4 - 2.15))
 
 
+async def test_a_counter_is_known_on_1_january_by_what_it_did_in_december() -> None:
+    """A year begins with no restart of its own to know a counter by."""
+    december = [(0.6,), (1.3,), (1.7, 0.0, 0.2), (0.9,), (1.4, 0.0, 0.1), (0.4,), (3.4,)]
+    january = [(3.8, 0.0, 2.6), (2.9,)]
+    rows = _compiled(date(2025, 12, 25), december + january, stood=0.3)
+    read = AsyncMock(return_value=rows)
+    with patch(_ROWS, new=read):
+        total, back, since = await co._recorder_ytd_m3(
+            None, "sensor.m", date(2026, 1, 1), date(2026, 1, 2)
+        )  # type: ignore[arg-type,misc]
+    assert total == pytest.approx(0.4 + 2.6 + 0.3)
+    assert back == 0.0
+    # Read from a month before, and dated by the year's own first bucket.
+    assert read.await_args is not None
+    assert read.await_args.args[2:] == (date(2025, 12, 1), date(2026, 1, 2))
+    assert since == dt_util.start_of_local_day(date(2026, 1, 1)).timestamp()
+
+
 async def test_a_counter_given_the_meters_reading_is_a_meter_from_then_on() -> None:
     """Being set up it starts again from 0 a few times. On the meter's own
     reading, 0 is a moment without one."""
@@ -656,6 +674,16 @@ async def test_a_meter_that_reads_too_low_twice_is_no_counter() -> None:
     assert total == pytest.approx(2.0)
 
 
+async def test_a_register_read_too_low_over_new_year_is_measured_from_december() -> None:
+    days = [(400.3,), (4.0,), (4.2,), (4.5,), (401.6,), (401.9,)]
+    rows = _compiled(date(2025, 12, 29), days, stood=400.0)
+    total, back, _since = await _year_to_date(rows, date(2026, 1, 3))
+    # The days it read low are booked on the one it was right again, as an
+    # absence is, and the 397.1 m3 it jumped back are not water.
+    assert total == pytest.approx(401.9 - 400.3)
+    assert back == pytest.approx(0.3)  # of 1 January, not of the year before
+
+
 async def test_a_new_meter_that_reads_0_counts_only_its_climb() -> None:
     """Back at a register no higher than a day's water, all of which would
     pass for drawn that day."""
@@ -666,23 +694,26 @@ async def test_a_new_meter_that_reads_0_counts_only_its_climb() -> None:
 
 
 @pytest.mark.parametrize(
-    ("old", "counted"),
+    ("first", "old", "counted"),
     [
-        ([(800.3,)], False),
-        ([(800.3,), ()], True),
-        ([(800.3,), *[()] * 9], True),
+        (date(2026, 6, 1), [(800.3,)], False),
+        (date(2026, 6, 1), [(800.3,), ()], True),
+        (date(2026, 6, 1), [(800.3,), *[()] * 9], True),
         # An entity that keeps the old reading until the new meter is set up.
-        ([(800.3,), (800.3,)], True),
-        ([(800.0,), (800.0,)], True),
+        (date(2026, 6, 1), [(800.3,), (800.3,)], True),
+        (date(2026, 6, 1), [(800.0,), (800.0,)], True),
+        # Over New Year, the days before it count as well.
+        (date(2025, 12, 30), [(800.3,), ()], True),
     ],
 )
 async def test_a_replaced_meter_counts_what_its_days_could_have_drawn(
-    old: list[tuple[float, ...]], counted: bool
+    first: date, old: list[tuple[float, ...]], counted: bool
 ) -> None:
     """2.9 m3 on the new one is more than a day's water, not than two days'."""
-    rows = _compiled(date(2026, 6, 1), [*old, (2.9,), (3.2,)], stood=800.0)
+    rows = _compiled(first, [*old, (2.9,), (3.2,)], stood=800.0)
     total, *_ = await _year_to_date(rows, date(2026, 6, 20))
-    assert total == pytest.approx(old[0][0] - 800.0 + (2.9 if counted else 0.0) + 0.3)
+    before = old[0][0] - 800.0 if first.year == 2026 else 0.0
+    assert total == pytest.approx(before + (2.9 if counted else 0.0) + 0.3)
 
 
 @pytest.mark.parametrize(

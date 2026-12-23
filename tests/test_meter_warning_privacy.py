@@ -170,6 +170,20 @@ async def test_the_full_year_reader_warns_without_the_entity(
     assert _METER not in caplog.text
 
 
+async def test_a_day_of_the_month_before_is_not_warned_about(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The year reads it again on every day of January."""
+    rows = _rows({date(2025, 12, 28): 0.3, date(2025, 12, 29): 1189.6, date(2026, 1, 1): 0.3})
+    with (
+        patch.object(module, "_recorder_daily_rows", new=AsyncMock(return_value=rows)),
+        caplog.at_level(logging.WARNING),
+    ):
+        read = await _recorder_ytd_m3(hass, _METER, date(2026, 1, 1), date(2026, 1, 1))
+    assert read is not None and read[0] == pytest.approx(0.3)
+    assert not caplog.records
+
+
 async def test_a_counter_read_twice_is_warned_about_once(
     hass: HomeAssistant, caplog: pytest.LogCaptureFixture
 ) -> None:

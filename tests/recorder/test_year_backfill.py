@@ -637,6 +637,55 @@ async def test_the_year_is_built_in_slices(
     assert turns >= 2 * (len(hours) // BACKFILL_YIELD_EVERY), turns
 
 
+async def test_the_year_reads_a_counter_by_the_month_before_it(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As the year's own reading does. Taken for a meter, one that starts
+    again from 0 loses the days it does so, and the figure of the year was
+    shared over the others."""
+    await hass.config.async_set_time_zone("Europe/Brussels")
+    first = date(2025, 12, 25)
+    # The register each day closes on and what was drawn, the last two in 2026.
+    days = [(0.6, 0.3), (1.3, 0.7), (0.2, 0.6), (0.9, 0.7), (0.1, 0.6), (0.4, 0.3), (3.4, 3.0)]
+    days += [(2.6, 3.5), (2.9, 0.3)]
+    jan1 = dt_util.as_utc(dt_util.start_of_local_day(date(2026, 1, 1)))
+
+    async def _rows(
+        _hass: Any, _meter: str, start: date, _end: date, *, register: bool, period: str = "day"
+    ) -> list[dict[str, float]]:
+        if period == "hour":
+            return [
+                {"start": (jan1 + timedelta(hours=n)).timestamp(), "change": m3}
+                for n, m3 in ((9, 0.4), (10, 3.1), (33, 0.3))
+            ]
+        rows = [
+            {
+                "start": dt_util.start_of_local_day(first + timedelta(days=n)).timestamp(),
+                "change": m3,
+                "state": state,
+            }
+            for n, (state, m3) in enumerate(days)
+        ]
+        return [
+            row for row in rows if row["start"] >= dt_util.start_of_local_day(start).timestamp()
+        ]
+
+    monkeypatch.setattr(meter_reads, "_recorder_daily_rows", _rows)
+    owner = SimpleNamespace(
+        hass=hass,
+        data=SimpleNamespace(ytd_consumption_m3=3.8, tariff=None),
+        _meter_entity_id=METER,
+        _ytd=SimpleNamespace(year=2026),
+        _card_in_force=lambda tariff, year: tariff,
+        _sees_a_register=lambda meter, state: True,
+        _ytd_cost_from_m3=lambda tariff, m3, year, day: m3,
+    )
+    hours = [jan1 + timedelta(hours=n) for n in range(48)]
+    year = await WaterCoordinator.async_year_by_hour(owner, hours)  # type: ignore[arg-type]
+    assert year is not None
+    assert [year[n][0] for n in (8, 9, 10, 32, 33)] == pytest.approx([0.0, 0.4, 3.5, 3.5, 3.8])
+
+
 async def test_a_recorder_still_in_december_leaves_the_new_year_to_write(
     recorder_mock: None, hass: HomeAssistant, freezer: Any
 ) -> None:

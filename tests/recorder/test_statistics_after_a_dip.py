@@ -128,8 +128,8 @@ async def test_a_meter_that_reads_0_every_night_keeps_only_its_water(
 
     total, *_ = await _recorder_ytd_m3(hass, _METER, date(2026, 3, 1), date(2026, 3, 8))
 
-    # The first day has none before it to climb from.
-    assert total == pytest.approx(7 * 0.213)
+    # 28 February, read with the month before, gives 1 March its start.
+    assert total == pytest.approx(8 * 0.213)
 
 
 @pytest.mark.parametrize(

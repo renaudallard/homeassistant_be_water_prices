@@ -786,14 +786,14 @@ week is taken back the same way when it added at least 2 m³ more than was
 drawn while it stood. A register read too low counts only what it climbed
 from where it stood before, once it is back there. A counter that goes back
 to 0 now and then without saying so keeps its water: once it has done so
-twice and climbed on from there, what each day adds is counted whole, as
-long as it reads no more than twice what it did before those restarts and 2
-m³. Until then, and for a meter that was replaced, a day that ends lower
-counts when it adds 2 m³ or less, or 1 m³ more for each day before it on
-which the meter showed nothing new. Until the recorder holds about a year
-of the meter, all four report `unknown`. A read that fails keeps the last
-one for up to a week, across restarts too, so a database hiccup leaves the
-figures a day behind rather than `unknown`.
+twice and climbed on from there, in the year or the month before it, what
+each day adds is counted whole, as long as it reads no more than twice what
+it did before those restarts and 2 m³. Until then, and for a meter that was
+replaced, a day that ends lower counts when it adds 2 m³ or less, or 1 m³
+more for each day before it on which the meter showed nothing new. Until
+the recorder holds about a year of the meter, all four report `unknown`. A
+read that fails keeps the last one for up to a week, across restarts too,
+so a database hiccup leaves the figures a day behind rather than `unknown`.
 
 ### Failure mode
 
