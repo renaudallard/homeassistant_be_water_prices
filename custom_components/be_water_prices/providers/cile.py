@@ -49,6 +49,7 @@ branch of :func:`pricing.compute_annual_cost` handles the tier math.
 
 from __future__ import annotations
 
+import itertools
 import re
 from datetime import date
 
@@ -80,10 +81,13 @@ _HEADING_RE = re.compile(rf"{DAY}|\b(20\d\d)\b", re.IGNORECASE)
 
 def _dated_columns(rows: list[list[str]]) -> list[tuple[date, int]]:
     """The day each value column of a table is headed with, and the column. One
-    that stands alone and undated is dated by the title of its table."""
+    that stands alone and undated is dated by the title of its table. A day
+    beside an amount or below one, of a change to come or of the last update,
+    heads nothing."""
+    heads = itertools.takewhile(lambda row: not any(map(extract_amounts, row)), rows)
     dated = [
         (day, index)
-        for row in rows
+        for row in heads
         for index, cell in enumerate(row)
         if (match := _HEADING_RE.search(cell)) is not None and (day := named_day(match)) is not None
     ]

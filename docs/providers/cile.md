@@ -41,8 +41,10 @@ parsed live, the CVA and FSE read off the table.
 - The table with a C.V.D row is the card; none raises.
 - Year and column (`_card_in_force`): each value column is dated by its
   own heading, "Tarif au 1er janvier 2026", "Tarif du 1er janvier au 31
-  décembre 2026" or a year alone, in whichever row it stands
-  (`_dated_columns`). Where two cards are shown, in two columns or in
+  décembre 2026" or a year alone, in whichever row above the first amount it
+  stands (`_dated_columns`): a day in a cell of the figures or in a row below
+  them, of the last update or of a change to come, heads no column. Where two
+  cards are shown, in two columns or in
   two tables, the one whose day came last is read, or the first to come
   when none has; two tables for one day that differ are refused. With no
   date in a heading, a single value column is read and dated by its

@@ -1135,6 +1135,21 @@ def test_a_notice_does_not_date_a_cile_table_that_names_no_year() -> None:
     assert card.valid_from == date(2026, 1, 1)
 
 
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("TVA 6%</td>", "Mise à jour</td><td>15 janvier 2027</td></tr><tr><td>TVA 6%</td>"),
+        ("3,5552 €/m³", "3,5552 €/m³ (3,6000 €/m³ au 1er janvier 2027)"),
+    ],
+)
+def test_a_day_beside_or_below_ciles_figures_heads_no_column(old: str, new: str) -> None:
+    """Last year's table went out as this year's card, good until December."""
+    with _on(date(2027, 1, 20)):
+        card = parse_cile(_changed("cile_2026.html", (old, new)))
+    assert (card.valid_from, card.valid_until) == (date(2026, 1, 1), date(2027, 3, 31))
+    assert card.cvd_eur_per_m3 == 3.5552
+
+
 def test_a_title_dates_a_cile_table_whose_column_names_no_day() -> None:
     table = _cile_table(("Tarif", "2,7480 €", "3,5552 €"))
     html = _cile_page(table.replace("<table>", "<table><tr><td>Prix de l'eau 2026</td></tr>"))
