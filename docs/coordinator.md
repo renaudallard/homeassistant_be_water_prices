@@ -324,10 +324,10 @@ them, is unreadable rather than empty. The rows it reads begin `_LOOK_BACK`
 (31 days) earlier: what the register did in December tells a counter from a
 meter on 1 January, and where a meter stood before a misread that lasts into
 the year.
-`_recorder_full_year_m3` reads a closed calendar year for the projection
-Repair: it needs a bucket before 1 January, one in December and buckets on
-two days in three (`_enough_days`), and offers nothing for a year with a
-negative day or a day either guard refuses.
+`_recorder_full_year_m3` reads a closed calendar year the same way for the
+projection Repair: it needs a bucket before 1 January, one in December and
+buckets on two days in three (`_enough_days`), and offers nothing for a year
+with a refused day.
 
 ### Deferred meter history at setup
 

@@ -566,6 +566,44 @@ async def test_a_year_a_counter_restarted_in_is_offered() -> None:
     assert total is not None and round(total, 2) == 365 * 0.25
 
 
+@pytest.mark.parametrize(
+    ("low", "offered"),
+    [
+        # A moment at 0 as a day closed, and one near it.
+        ([(0.0,)], True),
+        ([(1.4,)], True),
+        # More than a day's water below where it stood: that day is refused,
+        # and the rest is not the year.
+        ([(30.0,)], False),
+        ([(4.0,), (4.2,), (4.3,)], False),
+    ],
+)
+async def test_a_closed_year_is_read_as_the_running_one_is(
+    low: list[tuple[float, ...]], offered: bool
+) -> None:
+    """Back from a low reading, the way up was taken for the year's water."""
+    registers = [56.0 + 0.25 * day for day in range(32 + 365)]
+    days: list[tuple[float, ...]] = [(register,) for register in registers]
+    days[200 : 200 + len(low)] = low
+    rows = _compiled(date(2025, 11, 30), days, stood=55.75)
+    with patch(_ROWS, new=AsyncMock(return_value=rows)):
+        total = await co._recorder_full_year_m3(None, "sensor.m", 2026)  # type: ignore[arg-type]
+    assert total == (pytest.approx(365 * 0.25) if offered else None)
+
+
+async def test_a_closed_year_of_a_counter_that_restarts_each_month_is_offered() -> None:
+    """A run of a month is far more than the day it restarts on can hold."""
+    register, days = 3.0, []
+    for day in range(32 + 365):
+        restarts = day % 30 == 11
+        days.append((register + 0.1, 0.0, 0.15) if restarts else (register + 0.25,))
+        register = days[-1][-1]
+    rows = _compiled(date(2025, 11, 30), days, stood=3.0)
+    with patch(_ROWS, new=AsyncMock(return_value=rows)):
+        total = await co._recorder_full_year_m3(None, "sensor.m", 2026)  # type: ignore[arg-type]
+    assert total == pytest.approx(365 * 0.25)
+
+
 async def test_a_misread_on_new_years_day_is_taken_back() -> None:
     """The window holds no bucket before it, but its own change says where it began."""
     rows = [

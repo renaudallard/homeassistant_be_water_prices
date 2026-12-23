@@ -737,14 +737,15 @@ check is also why the prompt can appear the first day you wire up a
 meter that has been recording in Home Assistant since before last
 January, rather than only after a January 1 rollover.
 
-A year in which the recorded register went backwards is skipped too,
-which is what replacing a `total` meter looks like. A
-`total_increasing` meter never gets that far: Home Assistant reads the
-drop as a new cycle and its running sum climbs through the swap, which
-already yields the figure this wants. A day within a thousandth of a
-litre of zero is a day that stood still, not a register going
-backwards: after adjusted statistics such a day can come out one
-rounding step below zero.
+A year with a day whose water cannot be told is skipped too: one the
+recorded register went backwards on, which is what replacing a `total`
+meter looks like, or one that claims more than a day can hold. Replacing a
+`total_increasing` meter does not cost the year: Home Assistant reads the
+drop as a new cycle and its running sum climbs through the swap, so the day
+counts as long as it adds 2 m³ or less, or 1 m³ more for each day before it
+on which the meter showed nothing new. A day within a thousandth of a litre
+of zero is a day that stood still, not a register going backwards: after
+adjusted statistics such a day can come out one rounding step below zero.
 
 The year-to-date sensors are unaffected either way: they always read the
 meter, never this setting.

@@ -166,7 +166,7 @@ async def test_the_full_year_reader_warns_without_the_entity(
         caplog.at_level(logging.WARNING),
     ):
         assert await _recorder_full_year_m3(hass, _METER, 2025) is None
-    assert _warned(caplog, "ignoring a full-year change of 1180.0 m3")
+    assert _warned(caplog, "ignoring a single change of 1180.0 m3")
     assert _METER not in caplog.text
 
 
