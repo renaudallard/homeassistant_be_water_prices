@@ -448,6 +448,19 @@ async def test_a_day_that_ends_on_a_low_reading_loses_only_its_own_water(low: fl
     assert total == pytest.approx(0.9)  # 40.0 -> 40.9
 
 
+async def test_a_reading_a_little_low_on_a_young_meter_is_not_water() -> None:
+    """1.5 below a register of 10 is past the tenth Home Assistant takes for
+    a restart, and too little to stand out from a day's water."""
+    rows = [
+        _row(date(2026, 3, 1), change=0.1, state=10.0, total=100.0),
+        _row(date(2026, 3, 2), change=8.6, state=8.6, total=108.6),
+        _row(date(2026, 3, 3), change=1.6, state=10.2, total=110.2),
+    ]
+    with patch(_ROWS, new=AsyncMock(return_value=rows)):
+        total, *_ = await co._recorder_ytd_m3(None, "sensor.m", date(2026, 1, 1), date(2026, 3, 3))  # type: ignore[arg-type]
+    assert total == pytest.approx(0.3)  # 9.9 -> 10.2
+
+
 async def test_a_fall_after_a_netted_day_is_not_read_against_the_dip() -> None:
     """A netted day's water is measured across the drop before it.
 

@@ -587,13 +587,14 @@ def _admitted_changes(
             came_from is not None
             and register is not None
             and register >= came_from
-            and float(delta) - (register - came_from) > _RECORDER_LAG_M3
+            and max(float(delta) - (register - came_from), before or 0.0) > _RECORDER_LAG_M3
         ):
             # Back from a low reading the day before ended on. What Home
             # Assistant adds is the whole way up from that reading, and the
-            # water is the climb since the register last stood right. Only
-            # for a way up no day's water explains: a counter that restarts
-            # from 0 passes where it stood before by drawing it.
+            # water is the climb since the register last stood right. A
+            # counter that restarts from 0 ends a day low and passes where
+            # it stood before as well, but by drawing it, so neither the
+            # low reading nor the way up is more than a day's water.
             climb = register - came_from
             if _exceeds_a_day(climb, entity_id, "recovered", gap_days, level=level):
                 refused += 1

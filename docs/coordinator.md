@@ -267,7 +267,8 @@ first bucket whose change is the meter's whole running total, nets a
 negative day against the next one, keeps only the climb of a day whose
 change is at least its own register (a register below zero, as imported
 history leaves it, is not measured against) and of the day after one that
-ended on a reading more than 2 m³ low, caps a bucket that a later
+ended on a low reading, unless a counter that restarted from 0 could have
+left it (at most 2 m³ low, and at 2 m³ at most), caps a bucket that a later
 register shows was a misread (`_took_back_a_spike`, over the last admitted
 bucket, or up to `_MISREAD_DAYS` (7) back for a jump more than 2 m³ above
 all the water of the days after it, more than 2 m³ of which goes), and
