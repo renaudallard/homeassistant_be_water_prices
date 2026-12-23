@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import hashlib
 import io
 import json
@@ -16,6 +17,7 @@ from typing import Any
 
 import aiohttp
 import pytest
+from freezegun import freeze_time
 
 from custom_components.be_water_prices.providers import _pdf
 from custom_components.be_water_prices.providers._pdf import fetch_pdf_text_layout, fetch_text
@@ -1689,3 +1691,49 @@ def test_prune_keeps_a_picture_a_remaining_month_still_names(tmp_path: Path) -> 
     (out / "pdfs.json").write_text(json.dumps({digest: f"water-2024-01/{digest}.jpg"}))
     ac._prune(out, 12, date(2026, 9, 12))
     assert json.loads((out / "pdfs.json").read_text()) == {digest: f"water-2024-01/{digest}.jpg"}
+
+
+@pytest.mark.parametrize("utility", ["aquaduin", "de_watergroep", "water_link"])
+async def test_a_january_row_replays_although_this_years_page_was_not_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, utility: str
+) -> None:
+    """This year's page answered 404 on the day, which leaves nothing in the
+    row, and the replay took the missing text for a dead network."""
+    from custom_components.be_water_prices.providers import get
+    from tests import fixture_bytes
+
+    href = "https://www.aquaduin.be/volumes/overzicht-tarieven-2026.pdf"
+    page, card = {
+        "aquaduin": (f'<a href="{href}">2026</a>'.encode(), "aquaduin_2026.pdf"),
+        "de_watergroep": (fixture_bytes("dewatergroep_halle_2026.html"), None),
+        "water_link": (b"<html>tarieven</html>", "water_link_2026.pdf"),
+    }[utility]
+    extractor = dataclasses.replace(get(utility), list_communes=None)
+
+    class _January(_Offline):
+        cookie_jar = ac._NoJar()
+
+        def get(self, url: str, **_kw: Any) -> Any:
+            if "2027" in url:
+                return ac._Pending(_none())
+            if card is not None and url.endswith(".pdf"):
+                return _Response(fixture_bytes(card), "application/pdf")
+            return _Response(page, "text/html")
+
+    async def _none() -> None:
+        return None
+
+    monkeypatch.setattr(ac.aiohttp, "ClientSession", lambda *_a, **_kw: _January())
+    monkeypatch.setattr(ac, "_parser_digest", lambda: "digest-a")
+    january = datetime(2027, 1, 5, 6, 0, tzinfo=UTC)
+    with freeze_time(january, tick=True):
+        summary = await ac.archive(
+            tmp_path, extractors=[extractor], now=january, sleep=_no_sleep, on_ci=False
+        )
+    assert (summary.stored, summary.failed) == (1, [])
+    monkeypatch.setattr(ac, "_parser_digest", lambda: "digest-b")
+    monkeypatch.setattr(ac.aiohttp, "ClientSession", lambda *_a, **_kw: _Offline())
+    summary = await ac.archive(
+        tmp_path, extractors=[extractor], now=january, sleep=_no_sleep, on_ci=False
+    )
+    assert (summary.replayed, summary.reparsed, summary.unreplayable) == (1, 0, [])

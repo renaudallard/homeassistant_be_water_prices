@@ -347,16 +347,16 @@ class _Chunks:
 
 
 class _KeptResponse:
-    """The response shape the readers use, over a kept card."""
+    """The response shape the readers use, over a kept card, or a 404."""
 
-    status = 200
     content_length = None
     content_type = "application/pdf"
     charset = None
     history: tuple[object, ...] = ()
 
-    def __init__(self, payload: bytes) -> None:
-        self.content = _Chunks(payload)
+    def __init__(self, payload: bytes | None) -> None:
+        self.status = 404 if payload is None else 200
+        self.content = _Chunks(payload or b"")
 
     async def __aenter__(self) -> _KeptResponse:
         return self
@@ -383,6 +383,9 @@ class _ReplaySession:
     disk for the sibling rows that read the same card. Anything else is
     refused as a network error, which the readers wrap the way they wrap
     a real one, and the row is left as it was and reported.
+
+    A row that held last year's card asked for this year's first and found
+    none, which it has no text to show for: there the answer is a 404.
     """
 
     def __init__(
@@ -399,6 +402,8 @@ class _ReplaySession:
         self._kept = kept or {}
         # url -> digest for the row being replayed.
         self.pdfs: dict[str, str] = {}
+        # Whether that row held last year's card.
+        self.prior_year = False
         self._cache = Path(tempfile.mkdtemp(prefix="cards-replay-"))
         self.cookie_jar = _NoJar()
         # Set when a kept card the manifest names could not be downloaded:
@@ -411,9 +416,11 @@ class _ReplaySession:
     def post(self, url: str, **_kw: Any) -> _Pending:
         return _Pending(self._fetch(url))
 
-    async def _fetch(self, url: str) -> bytes:
+    async def _fetch(self, url: str) -> bytes | None:
         digest = self.pdfs.get(url)
         if digest is None:
+            if self.prior_year:
+                return None
             raise aiohttp.ClientConnectionError(f"offline replay has nothing for {url}")
         if self._pdf_dir is not None:
             local = next(self._pdf_dir.glob(f"*/{digest}.*"), None)
@@ -444,7 +451,7 @@ class _ReplaySession:
 class _Pending:
     """An enterable stand-in for aiohttp's request context."""
 
-    def __init__(self, fetch: Awaitable[bytes]) -> None:
+    def __init__(self, fetch: Awaitable[bytes | None]) -> None:
         self._fetch = fetch
 
     async def __aenter__(self) -> _KeptResponse:
@@ -1038,6 +1045,7 @@ async def _replay_row(
     except (KeyError, ValueError):
         summary.unreplayable.append(f"{label}: no capture date")
         return
+    replay.prior_year = str(row.get("valid_from", ""))[:4] < str(seen_on.year)
     session: Any = replay
     with _readers(memo, cards, summary):
         try:
