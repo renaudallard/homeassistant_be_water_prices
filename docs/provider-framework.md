@@ -292,8 +292,11 @@ April 2026 (`tests/fixtures/aiec_ocr_<date>.txt`). See
 - `fetch_html` is `fetch_text` under another name.
 - `parse_page(html)` is the page's BeautifulSoup tree, with the inline tags
   inside a number dropped first, so "0,0332</span><span>0" is one figure.
-- `innermost_tables(tree)` lists the tables that hold no other. Scan these
-  rather than every `<table>`: a cell's text takes in the tables nested in it.
+- `table_rows(table)` is the text of each cell of each row of a table, and
+  `own_text(tag)` the text of any tag, both without the tags of the same name
+  nested in it. A tag left unclosed holds all that follow it: read a run of
+  them through these, as `get_text` on each in turn takes the square or the
+  cube of the page's length.
 - `fetch_and_parse(session, url, parser, *args, **kwargs)` fetches a page
   and runs `parser(html, *args, **kwargs)` in a worker thread, so
   BeautifulSoup does not block the event loop. Every HTML extractor goes

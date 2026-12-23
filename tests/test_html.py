@@ -27,13 +27,27 @@
 
 from __future__ import annotations
 
-import pytest
+import re
+from functools import partial
 
+import pytest
+from bs4 import Tag
+
+from custom_components.be_water_prices.providers import (
+    ExtractorError,
+    agso_knokke,
+    cile,
+    inbw,
+    pidpa,
+    vivaqua,
+)
 from custom_components.be_water_prices.providers._html import (
     _SPLIT_NUMBER_RE,
     extract_amounts,
     parse_page,
+    table_rows,
 )
+from tests import fixture_html
 
 
 def test_extract_amounts_handles_belgian_decimals() -> None:
@@ -103,3 +117,62 @@ def test_the_split_number_scan_stays_linear() -> None:
         start = time.perf_counter()
         _SPLIT_NUMBER_RE.sub("", page)
         assert time.perf_counter() - start < 1.0
+
+
+_NOTE = "<table><tr><td>noot</td></tr></table>"
+
+
+@pytest.mark.parametrize(
+    ("html", "rows"),
+    [
+        ("<tr><th>a</th><td> 1 <b>€</b></td><td></td></tr>", [["a", "1 €", ""]]),
+        # Left unclosed, as HTML allows.
+        ("<tr><td>a<td>1 €<tr><td>b<td>2 €", [["a", "1 €"], ["b", "2 €"]]),
+        (f"<tr><td>a{_NOTE}</td><td>1 €</td></tr>", [["a", "1 €"]]),
+        (f"<tr><td>a</td></tr>{_NOTE}<tr><td>b</td></tr>", [["a"], ["b"]]),
+        ("<caption>x</caption><tr><td>a<!-- 2 € --></td></tr>", [["a"]]),
+        ("", []),
+    ],
+)
+def test_table_rows_are_those_a_browser_shows(html: str, rows: list[list[str]]) -> None:
+    table = parse_page(f"<table>{html}</table>").find("table")
+    assert isinstance(table, Tag)
+    assert table_rows(table) == rows
+
+
+_READ_BY_TABLE = {
+    "agso_knokke_2026.html": agso_knokke.parse_tariff,
+    "cile_2026.html": cile.parse_tariff,
+    "inbw_2026.html": inbw.parse_tariff,
+    "pidpa_geel_2026.html": partial(pidpa.parse_commune_tariff, commune_slug="geel"),
+    "vivaqua_linear_2026.html": vivaqua.parse_tariff,
+}
+
+
+@pytest.mark.parametrize("name", _READ_BY_TABLE)
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        # A remark in a table of its own, in the last cell of every table.
+        (r"</t[dh]>(?=\s*</tr>\s*(?:</tbody>\s*)?</table>)", rf"{_NOTE}\g<0>"),
+        # The first table never closed: all the others are in it.
+        (r"(?s)</table>(.*)", r"\1"),
+        (r"</t[dhr]>", ""),
+    ],
+)
+def test_a_tariff_table_is_read_whatever_is_nested_in_it(name: str, old: str, new: str) -> None:
+    html, read = fixture_html(name), partial(_READ_BY_TABLE[name], year=2026)
+    changed = re.sub(old, new, html)
+    assert changed != html
+    assert read(changed) == read(html)
+
+
+@pytest.mark.timeout(10)
+@pytest.mark.parametrize("name", _READ_BY_TABLE)
+def test_unclosed_rows_are_read_in_time(name: str) -> None:
+    """400 of them took from 16 to 25 seconds."""
+    tab = '<div class="tariff-tab-content" id="t-tab-{}">'
+    with pytest.raises(ExtractorError):
+        _READ_BY_TABLE[name](
+            f"{tab.format(0)}{tab.format(2026)}<table>" + "<tr><td>2026 VAT 6%" * 2000, year=2026
+        )

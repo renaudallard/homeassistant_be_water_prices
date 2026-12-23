@@ -77,7 +77,7 @@ import aiohttp
 from bs4 import BeautifulSoup, Tag
 
 from ..const import REGION_BRUSSELS
-from ._html import extract_amounts, fetch_and_parse, innermost_tables, parse_page
+from ._html import extract_amounts, fetch_and_parse, own_text, parse_page, table_rows
 from ._pdf import error_text, first_line, fold_accents, to_float
 from .base import (
     ExtractorError,
@@ -124,8 +124,8 @@ def _residential_table(soup: BeautifulSoup, year: int) -> tuple[Tag, float] | No
     year and VAT.
     """
     cards: list[tuple[float, Tag]] = []
-    for table in innermost_tables(soup):
-        text = fold_accents(table.get_text(" ", strip=True))
+    for table in soup.find_all("table"):
+        text = fold_accents(own_text(table))
         stated = _VAT_PERCENT_RE.search(text)
         named = _CARD_YEAR_RE.search(text)
         if named is None or int(named.group(0)) != year:
@@ -157,8 +157,8 @@ def _parse_year_table(soup: BeautifulSoup, year: int) -> WaterTariff | None:
     fixed_total = fixed_supply = fixed_sanitation = None
     var_total = var_supply = var_sanitation = None
 
-    for tr in table.find_all("tr"):
-        cells = [td.get_text(" ", strip=True).lower() for td in tr.find_all(["td", "th"])]
+    for row in table_rows(table):
+        cells = [cell.lower() for cell in row]
         if len(cells) < 2:
             continue
         label_only = cells[0]

@@ -44,6 +44,7 @@ from typing import Any
 
 import aiohttp
 from bs4 import BeautifulSoup, Tag
+from bs4.element import CData, NavigableString, PageElement
 
 from ._pdf import fetch_text, to_float
 
@@ -56,7 +57,9 @@ __all__ = [
     "fetch_and_parse",
     "fetch_html",
     "first_href",
+    "own_text",
     "parse_page",
+    "table_rows",
     "to_float",
 ]
 
@@ -74,11 +77,43 @@ def parse_page(html: str) -> BeautifulSoup:
     return BeautifulSoup(_SPLIT_NUMBER_RE.sub("", html), "html.parser")
 
 
-def innermost_tables(tree: Tag) -> list[Tag]:
-    """The tables under ``tree`` that hold no other. A row's text takes in every
-    table nested in it, so reading the outer ones too, as an unclosed tag
-    makes them, took half a minute over a hundred levels in 2 kB."""
-    return [table for table in tree.find_all("table") if table.find("table") is None]
+def _own_content(tag: Tag) -> Iterator[Tag | str]:
+    """The tags and the stripped texts ``tag`` holds, in the page's order, up to
+    any tag of its own name nested in it, which is read for itself.
+
+    An unclosed one holds all that follow it. Read with them, each in turn, a
+    page took the square or the cube of its length: 3.6 kB took 25 seconds.
+    """
+    todo: list[PageElement] = [*reversed(tag.contents)]
+    while todo:
+        node = todo.pop()
+        if isinstance(node, Tag):
+            if node.name != tag.name:
+                yield node
+                todo.extend(reversed(node.contents))
+        elif type(node) in (NavigableString, CData) and (text := str(node).strip()):
+            yield text
+
+
+def own_text(tag: Tag) -> str:
+    """The text of ``tag``, without the tags of its own name nested in it."""
+    return " ".join(part for part in _own_content(tag) if isinstance(part, str))
+
+
+def table_rows(table: Tag) -> list[list[str]]:
+    """The text of each cell of each row of ``table``, without the tables nested
+    in it. A row or a cell left unclosed ends where the next one begins, as it
+    does in a browser."""
+    rows: list[list[list[str]]] = []
+    for part in _own_content(table):
+        if isinstance(part, str):
+            if rows and rows[-1]:
+                rows[-1][-1].append(part)
+        elif part.name == "tr":
+            rows.append([])
+        elif part.name in ("td", "th") and rows:
+            rows[-1].append([])
+    return [[" ".join(cell) for cell in row] for row in rows]
 
 
 async def fetch_and_parse[T](

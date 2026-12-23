@@ -59,10 +59,9 @@ from pathlib import Path
 
 import aiohttp
 import certifi
-from bs4 import Tag
 
 from ..const import REGION_WALLONIA
-from ._html import extract_amounts, fetch_html, innermost_tables, parse_page
+from ._html import extract_amounts, fetch_html, parse_page, table_rows
 from ._walloon_simple import (
     build_tariff,
     card_dates,
@@ -83,7 +82,7 @@ _INTERMEDIATES = Path(__file__).parent.parent / "certs" / "godaddy_intermediates
 _REDEVANCE_ROW_RE = re.compile(r"redevance.{0,100}?20\s*[x×*]\s*cvd")
 
 
-def _row_amount_after_label(table: Tag, label_keywords: tuple[str, ...]) -> float | None:
+def _row_amount_after_label(rows: list[list[str]], label_keywords: tuple[str, ...]) -> float | None:
     """Return the *Prix unitaire* (3rd cell) for the row whose first cell
     contains every keyword in ``label_keywords`` (case-insensitive).
 
@@ -99,9 +98,7 @@ def _row_amount_after_label(table: Tag, label_keywords: tuple[str, ...]) -> floa
     to the 0,0339 €/m³ rate published just below it.
     """
     needles = tuple(k.lower() for k in label_keywords)
-    rows = list(table.find_all("tr"))
-    for idx, tr in enumerate(rows):
-        cells = [c.get_text(" ", strip=True) for c in tr.find_all(["td", "th"])]
+    for idx, cells in enumerate(rows):
         if len(cells) < 3:
             continue
         rubrique = cells[0].lower()
@@ -109,8 +106,7 @@ def _row_amount_after_label(table: Tag, label_keywords: tuple[str, ...]) -> floa
             amounts = extract_amounts(cells[2])
             if amounts:
                 return amounts[0]
-            for next_tr in rows[idx + 1 :]:
-                next_cells = [c.get_text(" ", strip=True) for c in next_tr.find_all(["td", "th"])]
+            for next_cells in rows[idx + 1 :]:
                 if len(next_cells) < 3:
                     continue
                 if next_cells[0].strip():
@@ -130,9 +126,9 @@ def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
     if soup.find("table") is None:
         raise ExtractorError("could not locate inBW tariff table")
     priced = [
-        (table, cvd, _row_amount_after_label(table, ("redevance", "30", "cva")))
-        for table in innermost_tables(soup)
-        if (cvd := _row_amount_after_label(table, ("consommation", "30", "5000"))) is not None
+        (rows, cvd, _row_amount_after_label(rows, ("redevance", "30", "cva")))
+        for rows in map(table_rows, soup.find_all("table"))
+        if (cvd := _row_amount_after_label(rows, ("consommation", "30", "5000"))) is not None
     ]
     if not priced:
         raise ExtractorError("could not find inBW full-CVD row (Consommation entre 30 et 5000 m³)")
@@ -140,10 +136,10 @@ def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
     # The CVA moves every January and the CVD need not.
     if len({(cvd, cva) for _, cvd, cva in priced}) > 1:
         raise ExtractorError(f"inBW shows {len(priced)} tariff tables with different figures")
-    table, cvd, cva_row = priced[0]
+    rows, cvd, cva_row = priced[0]
 
     # Cross-check: row "0 et 30 m³" should be exactly half the full CVD.
-    half_cvd = _row_amount_after_label(table, ("consommation", "entre 0", "30"))
+    half_cvd = _row_amount_after_label(rows, ("consommation", "entre 0", "30"))
     if half_cvd is not None and abs(half_cvd - 0.5 * cvd) > 0.005:
         raise ExtractorError(
             f"inBW first-block rate {half_cvd} is not 0.5×{cvd} (CWaPE residential rule)"
@@ -151,10 +147,8 @@ def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
 
     # Cross-check the redevance: should equal 20·CVD.
     redevance_cvd_text = None
-    for tr in table.find_all("tr"):
-        text = tr.get_text(" ", strip=True).lower()
-        if _REDEVANCE_ROW_RE.search(text):
-            cells = [c.get_text(" ", strip=True) for c in tr.find_all(["td", "th"])]
+    for cells in rows:
+        if _REDEVANCE_ROW_RE.search(" ".join(cells).lower()):
             if len(cells) >= 4:
                 amts = extract_amounts(cells[3])  # Hors TVA total
                 if amts:
@@ -176,7 +170,7 @@ def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
     # over 30 is 2,7479999 in floating point.
     cva, fse = spge_components(
         cva=round(cva_row / 30.0, 4) if cva_row is not None else None,
-        fse=_row_amount_after_label(table, ("fonds social",)),
+        fse=_row_amount_after_label(rows, ("fonds social",)),
         label="inBW",
     )
     target, since = card_dates(text, year or detect_published_year(text), (cvd, cva, fse))

@@ -61,7 +61,7 @@ from bs4 import Tag
 
 from ..const import REGION_FLANDERS
 from ._flanders import build_flanders_tariff, leg_total
-from ._html import extract_amounts, fetch_and_parse, innermost_tables, parse_page
+from ._html import extract_amounts, fetch_and_parse, parse_page, table_rows
 from .base import (
     ExtractorError,
     WaterExtractor,
@@ -78,14 +78,13 @@ LABEL = "AGSO Knokke-Heist"
 SOURCE_URL = "https://www.agsoknokke-heist.be/waterbedrijf/tarieven/tarieven-kleinverbruikers"
 
 
-def _row_first_amount(table: Tag, row_label: str, column: int = 1) -> float | None:
+def _row_first_amount(rows: list[list[str]], row_label: str, column: int = 1) -> float | None:
     """Return the amount in ``column`` (the basis column by default) for the
     row whose first cell contains ``row_label`` (case-insensitive substring
     match).
     """
     needle = row_label.lower()
-    for tr in table.find_all("tr"):
-        cells = [c.get_text(" ", strip=True) for c in tr.find_all(["td", "th"])]
+    for cells in rows:
         if len(cells) <= column:
             continue
         if needle in cells[0].lower():
@@ -95,15 +94,15 @@ def _row_first_amount(table: Tag, row_label: str, column: int = 1) -> float | No
     return None
 
 
-def _table_integrale_basis(table: Tag) -> float | None:
+def _table_integrale_basis(rows: list[list[str]]) -> float | None:
     """Return the integrale basis ex-BTW total used to rank tables."""
-    return _row_first_amount(table, "integrale")
+    return _row_first_amount(rows, "integrale")
 
 
-def _parse_one(table: Tag, year: int) -> WaterTariff | None:
-    drinkwater = _row_first_amount(table, "drinkwater")
-    afvoer = _row_first_amount(table, "afvoer")
-    zuivering = _row_first_amount(table, "zuivering")
+def _parse_one(rows: list[list[str]], year: int) -> WaterTariff | None:
+    drinkwater = _row_first_amount(rows, "drinkwater")
+    afvoer = _row_first_amount(rows, "afvoer")
+    zuivering = _row_first_amount(rows, "zuivering")
     if drinkwater is None or afvoer is None or zuivering is None:
         return None
     # The page prints the comforttarief right next to the basis column.
@@ -111,7 +110,7 @@ def _parse_one(table: Tag, year: int) -> WaterTariff | None:
     # reorder, an inserted incl-BTW column or a swapped cell from a real
     # rate: read by position alone, a swap shipped twice the drinkwater
     # rate with no error. The sanering comfort rates are still derived.
-    comfort = _row_first_amount(table, "drinkwater", column=2)
+    comfort = _row_first_amount(rows, "drinkwater", column=2)
     if comfort is None:
         raise ExtractorError("AGSO Knokke drinkwater row carries no comforttarief cell")
     if abs(comfort - 2.0 * drinkwater) > 0.01:
@@ -123,7 +122,7 @@ def _parse_one(table: Tag, year: int) -> WaterTariff | None:
     # and is the one guard that does not go stale: the 2x rule holds just
     # as well when a cell has been read from the wrong column, and a
     # Flanders-wide constant would have to be re-pinned every January.
-    integrale = _table_integrale_basis(table)
+    integrale = _table_integrale_basis(rows)
     if integrale is not None and abs(drinkwater + afvoer + zuivering - integrale) > 0.0001:
         raise ExtractorError(
             f"AGSO Knokke rows {drinkwater} + {afvoer} + {zuivering} do not add up to the "
@@ -134,7 +133,7 @@ def _parse_one(table: Tag, year: int) -> WaterTariff | None:
     fixed: list[float] = []
     for column, name in ((5, "vastrecht"), (6, "korting")):
         cells = [
-            _row_first_amount(table, row, column)
+            _row_first_amount(rows, row, column)
             for row in ("drinkwater", "afvoer", "zuivering", "integrale")
         ]
         amounts = [abs(cell) for cell in cells if cell is not None]
@@ -144,7 +143,7 @@ def _parse_one(table: Tag, year: int) -> WaterTariff | None:
     vastrecht, korting = fixed
     # The "Incl. BTW" row under the integrale one prints the vastrecht with
     # VAT, which gives the rate the card bills.
-    with_vat = _row_first_amount(table, "incl", 5)
+    with_vat = _row_first_amount(rows, "incl", 5)
     if with_vat is None:
         raise ExtractorError("AGSO Knokke table carries no VAT-inclusive vastrecht")
     return build_flanders_tariff(
@@ -193,13 +192,13 @@ def _year_for_table(table: Tag) -> int | None:
 def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
     """Parse a captured AGSO Knokke-Heist tarieven page."""
     soup = parse_page(html)
-    tables = innermost_tables(soup)
+    tables = soup.find_all("table")
     if not tables:
         raise ExtractorError("could not locate AGSO Knokke tariff tables")
 
     ranked: list[tuple[float, Tag]] = []
     for table in tables:
-        score = _table_integrale_basis(table)
+        score = _table_integrale_basis(table_rows(table))
         if score is not None:
             ranked.append((score, table))
     if not ranked:
@@ -255,7 +254,7 @@ def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
                 "and its neighbours carry no heading to place it against"
             )
 
-    parsed = _parse_one(chosen, chosen_year)
+    parsed = _parse_one(table_rows(chosen), chosen_year)
     if parsed is None:
         raise ExtractorError(
             "AGSO Knokke chosen table missing drinkwater / afvoer / zuivering rows"
