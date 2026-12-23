@@ -228,7 +228,7 @@ async def test_a_month_is_billed_on_its_archived_card(
     hass: HomeAssistant, freezer: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """December 2025 on the 2025 card the archive holds, January on the
-    card in hand; each month is asked once, however many days it has."""
+    card in hand; the month is asked once, however many days it has."""
     card = _inbw_2026()
     old = replace(
         card,
@@ -275,12 +275,157 @@ async def test_an_archived_card_not_in_force_that_day_does_not_bill_it(
         hass, {"entry_id": entry.entry_id, "start": "2025-12-15", "end": "2026-01-10", "volume": 5}
     )
 
-    assert asked == [("inbw", "default", "2025-12")]
+    assert [month for _, _, month in asked] == [f"2025-{month:02}" for month in range(12, 0, -1)]
     assert out["months_on_stand_in_card"] == ["2025-12"]
     first, second = out["periods"]
     assert (first["end"], first["stand_in"], first["cvd_eur_per_m3"]) == ("2025-12-31", True, 2.6)
     assert (second["start"], second["stand_in"]) == ("2026-01-01", False)
     assert out["cost"] == round(_days_of(5, 27, card), 2)
+
+
+def _next_year(card: WaterTariff) -> WaterTariff:
+    """inBW's announced 2027 card."""
+    return replace(
+        card,
+        valid_from=date(2027, 1, 1),
+        valid_until=date(2027, 12, 31),
+        publication_label="inBW 2027",
+        cvd_eur_per_m3=2.76,
+        cva_eur_per_m3=2.888,
+        yearly_fixed_fee=20 * 2.76 + 30 * 2.888,
+    )
+
+
+async def test_a_month_before_the_archive_is_billed_on_a_later_row_of_its_card(
+    hass: HomeAssistant, freezer: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The archive's first row is September 2026's, and that card runs from
+    1 January. Asked by the day's own month alone, a bill read in January
+    2027 had January to August 2026 on the 2027 card."""
+    old = _inbw_2026()
+    new = _next_year(old)
+    entry = await _setup(hass, freezer, old)
+    asked = _archive_rows(monkeypatch, {f"2026-{month:02}": old for month in range(9, 13)})
+    freezer.move_to("2027-01-25 11:00:00+00:00")
+    entry.runtime_data.data = replace(entry.runtime_data.data, tariff=new)
+    entry.runtime_data._ytd_card = None
+
+    out = await _call(
+        hass, {"entry_id": entry.entry_id, "start": "2026-01-20", "end": "2027-01-17", "volume": 80}
+    )
+
+    assert out["months_on_stand_in_card"] == []
+    first, second = out["periods"]
+    assert (first["start"], first["end"], first["cvd_eur_per_m3"]) == (
+        "2026-01-20",
+        "2026-12-31",
+        2.6,
+    )
+    assert (second["start"], second["cvd_eur_per_m3"]) == ("2027-01-01", 2.76)
+    expected = _days_of(80 * 346 / 363, 346, old) + _days_of(80 * 17 / 363, 17, new)
+    assert out["cost"] == round(expected, 2)
+    # Each month once: January to August hold nothing, September answers.
+    months = [month for _, _, month in asked]
+    assert months == [f"2026-{month:02}" for month in range(1, 13)]
+
+
+async def test_a_row_changed_mid_year_bills_no_day_before_it(
+    hass: HomeAssistant, freezer: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AIEC's card moved on 1 April: its row says nothing about March, and
+    the row of the card before it, further away, does."""
+    card = _inbw_2026()
+    january = replace(card, cvd_eur_per_m3=2.46, publication_label="January's")
+    april = replace(
+        card, cvd_eur_per_m3=3.05, publication_label="April's", valid_from=date(2026, 4, 1)
+    )
+    entry = await _setup(hass, freezer, card)
+    _archive_rows(monkeypatch, {"2026-01": january, "2026-05": april})
+    freezer.move_to("2027-01-25 11:00:00+00:00")
+    entry.runtime_data.data = replace(entry.runtime_data.data, tariff=_next_year(card))
+    entry.runtime_data._ytd_card = None
+
+    out = await _call(
+        hass, {"entry_id": entry.entry_id, "start": "2026-03-30", "end": "2026-04-02", "volume": 1}
+    )
+
+    assert [(p["start"], p["cvd_eur_per_m3"]) for p in out["periods"]] == [
+        ("2026-03-30", 2.46),
+        ("2026-04-01", 3.05),
+    ]
+    assert out["months_on_stand_in_card"] == []
+
+
+async def test_last_year_s_card_in_its_grace_is_a_stand_in(
+    hass: HomeAssistant, freezer: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Carried to 31 March while the page is late, it prices January but is
+    not January's card, in the entry or in the archive's January row. Once a
+    later row holds the real one, January is billed on that."""
+    old = _inbw_2026()
+    carried = replace(old, valid_until=date(2027, 3, 31))
+    new = _next_year(old)
+    entry = await _setup(hass, freezer, old)
+    data = entry.runtime_data.data
+    window = {"entry_id": entry.entry_id, "start": "2026-12-30", "end": "2027-01-17", "volume": 4}
+
+    freezer.move_to("2027-01-25 11:00:00+00:00")
+    entry.runtime_data.data = replace(data, tariff=carried)
+    entry.runtime_data._ytd_card = (carried, None)
+    _archive_rows(monkeypatch, {"2027-01": carried})
+    late = await _call(hass, window)
+    assert late["months_on_stand_in_card"] == ["2027-01"]
+    assert [p["stand_in"] for p in late["periods"]] == [False, True]
+    assert {p["cvd_eur_per_m3"] for p in late["periods"]} == {2.6}
+
+    freezer.move_to("2028-02-10 11:00:00+00:00")
+    entry.runtime_data.data = replace(
+        data, tariff=replace(new, valid_from=date(2028, 1, 1), valid_until=date(2028, 12, 31))
+    )
+    _archive_rows(monkeypatch, {"2026-12": old, "2027-01": carried, "2027-02": new})
+    settled = await _call(hass, window)
+    assert settled["months_on_stand_in_card"] == []
+    assert [p["cvd_eur_per_m3"] for p in settled["periods"]] == [2.6, 2.76]
+
+
+async def test_december_days_stay_on_the_running_bill_s_card(
+    hass: HomeAssistant, freezer: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Next year's card can be up in December, and the archive's December
+    row with it. The running bill stays on the year's own card, and with no
+    archive to ask, the days billed here do too."""
+    old = _inbw_2026()
+    entry = await _setup(hass, freezer, old, {CONF_CARD_ARCHIVE: False})
+    freezer.move_to("2026-12-29 11:00:00+00:00")
+    entry.runtime_data.data = replace(entry.runtime_data.data, tariff=_next_year(old))
+    window = {"entry_id": entry.entry_id, "start": "2026-12-01", "end": "2026-12-28", "volume": 5}
+
+    entry.runtime_data._ytd_card = (old, None)
+    out = await _call(hass, window)
+    assert out["months_on_stand_in_card"] == []
+    assert out["cost"] == round(_days_of(5, 28, old), 2)
+
+    # Held for another commune it is another card.
+    entry.runtime_data._ytd_card = (old, "elsewhere")
+    assert (await _call(hass, window))["months_on_stand_in_card"] == ["2026-12"]
+
+
+async def test_a_row_that_cannot_price_the_household_gives_way(
+    hass: HomeAssistant, freezer: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """VIVAQUA's September 2026 row has no intervention sociale, so it has
+    no price for a BIM household; October's row is the same card with it."""
+    card = _inbw_2026()
+    old = replace(card, valid_from=date(2025, 1, 1), valid_until=date(2025, 12, 31))
+    entry = await _setup(hass, freezer, card)
+    _archive_rows(monkeypatch, {"2025-09": replace(old, cvd_eur_per_m3=0.0), "2025-10": old})
+
+    out = await _call(
+        hass, {"entry_id": entry.entry_id, "start": "2025-09-01", "end": "2025-09-30", "volume": 5}
+    )
+
+    assert out["months_on_stand_in_card"] == []
+    assert out["cost"] == round(_days_of(5, 30, old), 2)
 
 
 async def test_a_commune_is_asked_for_and_kept_out_of_the_answer(

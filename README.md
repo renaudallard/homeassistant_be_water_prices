@@ -925,10 +925,12 @@ data:
 
 The days are counted with both ends included: 364 here, where inBW's bill
 prints 363, the end minus the start. Each day is billed on the card in
-force that day: the entry's card when its validity holds the day, else
-the card archive's card of that month when the archive box in the options
-is ticked and that card's own validity holds the day, else the entry's
-card stands in. Days in a row on one card make a period. The volume is
+force that day: the entry's card, the card its running bill is on (the
+two differ in December, once next year's card is up), or, when the archive
+box in the options is ticked, a card the archive holds, that month's
+first and then the nearest other month's of that year, as long as the
+card is dated for the day. Else the entry's card stands in. So does last
+year's card in January while the new one is not published. Days in a row on one card make a period. The volume is
 spread over the days evenly, and each period gets its share of the year's
 allowances and fees, days / 365 of them, with the residents and social
 tariff of the options, as the cost sensors take them. An archive that
@@ -937,8 +939,8 @@ stand in.
 
 The answer has `start`, `end`, `days`, `volume`, `utility`, `region`,
 `cost` (EUR, VAT included, the periods' sum rounded once),
-`months_on_stand_in_card` (the months billed on the entry's card for want
-of their own) and `periods`. Each period has its `start`, `end`, `days`,
+`months_on_stand_in_card` (the months with days billed on the entry's card
+for want of their own) and `periods`. Each period has its `start`, `end`, `days`,
 `volume` and `stand_in`, its card's `valid_from`, `valid_until`,
 `publication_label`, `vat_rate`, `yearly_fixed_fee`,
 `yearly_fixed_fee_per_resident_discount` and rates per m³ as printed, VAT

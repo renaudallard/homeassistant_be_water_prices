@@ -217,7 +217,11 @@ async def test_a_fresh_install_in_december_prices_on_the_card_it_has(
 
 
 def _held(card: WaterTariff, commune: str | None, options: dict[str, Any]) -> Any:
-    return SimpleNamespace(_ytd_card=(card, commune), entry=SimpleNamespace(options=options))
+    coordinator = WaterCoordinator.__new__(WaterCoordinator)
+    coordinator._ytd_card = (card, commune)
+    coordinator._extractor = SimpleNamespace(id=_CARD_2026.utility)  # type: ignore[assignment]
+    coordinator.entry = SimpleNamespace(options=options)  # type: ignore[assignment]
+    return coordinator
 
 
 @pytest.mark.parametrize(
@@ -238,7 +242,7 @@ def test_only_this_households_card_stands_in(
 ) -> None:
     freezer.move_to("2026-12-15 11:00:00+00:00")
     early = _next_years_card(1.05)
-    got = WaterCoordinator._card_in_force(_held(held, commune, options), early, 2026)  # type: ignore[arg-type]
+    got = WaterCoordinator._card_in_force(_held(held, commune, options), early, 2026)
     assert got is (held if in_force else early)
 
 

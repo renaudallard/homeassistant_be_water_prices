@@ -278,6 +278,18 @@ def carry_prior_year_card(tariff: WaterTariff, target_year: int) -> WaterTariff:
     return dataclasses.replace(tariff, valid_until=date(target_year, 3, 31))
 
 
+def in_force_on(tariff: WaterTariff, day: date) -> bool:
+    """Whether ``tariff`` is the card of ``day`` by its own dates.
+
+    The grace :func:`carry_prior_year_card` adds is left out: last year's
+    card may stand in for a January day, but it is not that day's card.
+    """
+    until = tariff.valid_until
+    if until is not None and tariff.valid_from.year < until.year:
+        until = min(until, date(tariff.valid_from.year, 12, 31))
+    return tariff.valid_from <= day and (until is None or day <= until)
+
+
 def relabel_with_human_commune(
     tariff: WaterTariff, *, commune_id: str, commune_label: str | None
 ) -> WaterTariff:

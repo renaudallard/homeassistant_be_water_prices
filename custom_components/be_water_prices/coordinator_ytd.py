@@ -73,7 +73,7 @@ from .meter_reads import (
     _state_volume_m3,
 )
 from .pricing import compute_ytd_cost
-from .providers import WaterTariff
+from .providers import WaterExtractor, WaterTariff
 from .providers.base import tariff_to_dict
 from .ytd_fold import _fold, _YtdCycle
 
@@ -153,6 +153,7 @@ class _YtdMixin:
     # State WaterCoordinator.__init__ creates, as bare annotations: a value
     # here would change what hasattr() and the instance dict see.
     _cycle_dirty: bool
+    _extractor: WaterExtractor
     _hourly_unsub: CALLBACK_TYPE | None
     _meter_entity_id: str | None
     _meter_history_deferred: bool
@@ -254,6 +255,17 @@ class _YtdMixin:
             ),
         }
 
+    @property
+    def running_card(self) -> WaterTariff | None:
+        """The card the year's running bill is on, None when it was held for
+        another operator or commune or there is none yet."""
+        if self._ytd_card is None:
+            return None
+        card, commune = self._ytd_card
+        if card.utility != self._extractor.id or commune != self.entry.options.get(CONF_COMMUNE):
+            return None
+        return card
+
     def _card_in_force(self, tariff: WaterTariff, year: int) -> WaterTariff:
         """The card ``year``'s running bill is priced on: ``tariff``, unless
         it is dated after the day the round is priced on.
@@ -268,15 +280,8 @@ class _YtdMixin:
         """
         if tariff.valid_from <= _priced_on(year):
             return tariff
-        if self._ytd_card is not None:
-            card, commune = self._ytd_card
-            if (
-                card.utility == tariff.utility
-                and commune == self.entry.options.get(CONF_COMMUNE)
-                and card.valid_from.year <= year
-            ):
-                return card
-        return tariff
+        card = self.running_card
+        return card if card is not None and card.valid_from.year <= year else tariff
 
     def _fold_cycle(
         self,

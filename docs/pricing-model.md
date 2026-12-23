@@ -265,10 +265,14 @@ fee, scaled by `days / 365`. It is left unrounded: `bill_cost.py` sums the
 periods of a window and rounds once.
 
 The window's days are counted with both ends included. Each is billed on
-the entry's card when its `valid_from` to `valid_until` holds the day,
-else on the card archive's row of that month when the `card_archive`
-option allows it and the row's own validity holds the day, else on the
-entry's card standing in, the month then named in
+the first of these cards that is dated for it (`base.in_force_on`, which
+leaves out the grace `carry_prior_year_card` adds): the entry's card, the
+card of its running bill (`running_card`, which stays on the closing
+year's in December once next year's is up), and, when the `card_archive`
+option allows it, the card archive's rows of that year, the day's own
+month first, then the later months, then the earlier ones. A row that
+cannot price the household gives way to one that can. With none of them
+the entry's card stands in and the month is named in
 `months_on_stand_in_card`. Days in a row on one card make a period. The
 volume is spread over the days evenly, so every period draws at the same
 yearly pace. A period's `fixed` is the same bill at no volume, and its

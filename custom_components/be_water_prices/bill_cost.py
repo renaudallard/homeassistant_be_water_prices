@@ -30,10 +30,10 @@ are counted with both ends included: a bill from 20 November to 18
 November of the next year is 364 days, where inBW prints 363, the end
 minus the start.
 
-Each day is billed on the card in force that day: the entry's card when
-its validity holds the day, else the card archive's row of that month when
-its own validity does, else the entry's card stands in and the month is
-named. Days in a row on one card make a period. The volume is spread over
+Each day is billed on the card in force that day: the entry's card, the
+one its running bill is on, or one the card archive holds, whichever is
+dated for the day; else the entry's card stands in and the month is named.
+Last year's card in its January grace is no card of the new year. Days in a row on one card make a period. The volume is spread over
 the days evenly, and each period is billed with its annual allowances and
 fees counted for its share of a 365-day year.
 """
@@ -41,6 +41,7 @@ fees counted for its share of a 365-day year.
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import TYPE_CHECKING
@@ -65,7 +66,7 @@ from .const import (
 from .coordinator import entry_coordinator, loaded_entries
 from .pricing import period_cost
 from .providers import _archive
-from .providers.base import TransientFetchError, WaterTariff, belgian_today
+from .providers.base import TransientFetchError, WaterTariff, belgian_today, in_force_on
 from .sensor import _publication_label_without_commune
 
 if TYPE_CHECKING:
@@ -119,10 +120,6 @@ def check_window(start: date, end: date, today: date) -> None:
         raise _invalid("bill_start_too_early", earliest=earliest.isoformat())
 
 
-def _holds(card: WaterTariff, day: date) -> bool:
-    return card.valid_from <= day and (card.valid_until is None or day <= card.valid_until)
-
-
 @dataclass
 class _Period:
     card: WaterTariff
@@ -151,31 +148,81 @@ async def _archived_card(coordinator: WaterCoordinator, month: date) -> WaterTar
         return None
 
 
+class _Cards:
+    """The card each day of a window is billed on.
+
+    ``prices`` says whether a card prices the entry's household: a Brussels
+    row stored before the intervention sociale was read prices no BIM one,
+    and another month's row of the same card may.
+    """
+
+    def __init__(
+        self, coordinator: WaterCoordinator, today: date, prices: Callable[[WaterTariff], bool]
+    ) -> None:
+        self._coordinator = coordinator
+        self._today = today
+        self._prices = prices
+        self._archive = coordinator.entry.options.get(CONF_CARD_ARCHIVE, DEFAULT_CARD_ARCHIVE)
+        self._months: dict[date, WaterTariff | None] = {}
+        assert coordinator.data is not None
+        self._snapshot = coordinator.data.tariff
+
+    async def _month(self, month: date) -> WaterTariff | None:
+        if month not in self._months:
+            self._months[month] = await _archived_card(self._coordinator, month)
+        return self._months[month]
+
+    async def _archived(self, day: date) -> WaterTariff | None:
+        """The archive's card in force on ``day``: its own month's row, else
+        the nearest later one of its year, else the nearest earlier one.
+
+        A card runs for months, so a month with no row, one from before the
+        archive began or one already on next year's card, is often covered
+        by the row beside it. A later row that already ran on ``day`` comes
+        first, since it says so in hindsight.
+        """
+        last = 12 if day.year < self._today.year else self._today.month
+        unpriced: WaterTariff | None = None
+        for number in (*range(day.month, last + 1), *range(day.month - 1, 0, -1)):
+            card = await self._month(date(day.year, number, 1))
+            if card is None or not in_force_on(card, day):
+                continue
+            if self._prices(card):
+                return card
+            unpriced = unpriced or card
+        return unpriced
+
+    async def of(self, day: date) -> tuple[WaterTariff, bool]:
+        """The card ``day`` is billed on, and whether it only stands in."""
+        held = [self._snapshot]
+        running = self._coordinator.running_card
+        if running is not None:
+            # In December the page can be on next year's card already. The
+            # year's bill stays on the one it was on, and so do these days.
+            held.append(running)
+        for card in held:
+            if in_force_on(card, day):
+                return card, False
+        if self._archive:
+            archived = await self._archived(day)
+            if archived is not None:
+                return archived, False
+        return self._snapshot, True
+
+
 async def _periods(
-    coordinator: WaterCoordinator, start: date, end: date
+    cards: _Cards, start: date, end: date
 ) -> tuple[list[_Period], list[JsonValueType]]:
     """The window's days in runs on one card, and the months the entry's
     card stands in for."""
-    snapshot = coordinator.data.tariff
-    archive = coordinator.entry.options.get(CONF_CARD_ARCHIVE, DEFAULT_CARD_ARCHIVE)
-    months: dict[date, WaterTariff | None] = {}
     periods: list[_Period] = []
     stand_ins: list[JsonValueType] = []
     day = start
     while day <= end:
-        card, stand_in = snapshot, False
-        if not _holds(snapshot, day):
-            month = day.replace(day=1)
-            if month not in months:
-                months[month] = await _archived_card(coordinator, month) if archive else None
-            archived = months[month]
-            if archived is not None and _holds(archived, day):
-                card = archived
-            else:
-                stand_in = True
-                named = f"{month:%Y-%m}"
-                if named not in stand_ins:
-                    stand_ins.append(named)
+        card, stand_in = await cards.of(day)
+        named = f"{day:%Y-%m}"
+        if stand_in and named not in stand_ins:
+            stand_ins.append(named)
         last = periods[-1] if periods else None
         if last is not None and last.card == card and last.stand_in == stand_in:
             last.end = day
@@ -191,7 +238,8 @@ async def window_cost(
     """What ``volume`` m³ drawn from ``start`` to ``end``, both included,
     cost, VAT included, with each period's card and the months the
     entry's card stood in for."""
-    check_window(start, end, belgian_today())
+    today = belgian_today()
+    check_window(start, end, today)
     coordinator = entry_coordinator(entry)
     if coordinator is None or coordinator.data is None:
         raise _failed("nothing_priced_yet")
@@ -201,7 +249,12 @@ async def window_cost(
     tokens = sensitive_tokens(entry)
     days = (end - start).days + 1
     total = 0.0
-    periods, stand_ins = await _periods(coordinator, start, end)
+    cards = _Cards(
+        coordinator,
+        today,
+        lambda card: period_cost(card, 0.0, 1, persons, social_tariff=social) is not None,
+    )
+    periods, stand_ins = await _periods(cards, start, end)
     out: list[JsonValueType] = []
     for period in periods:
         card = period.card
