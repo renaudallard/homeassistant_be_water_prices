@@ -38,9 +38,8 @@ canonical "Integrale waterprijs" layout::
     Zuivering afvalwater| € 1,7019             | € 3,4038| € 1,9281    | € 1,9281 | € 20,00    | -€ 4,00
     Integrale prijs ex-BTW | €5,9886           | ...
 
-Picks the table the page labels with the year asked for, or the
-newest year that has already started, as long as every table carries
-a heading with a year. When one does not, or none of the dated tables
+Picks the table the page labels with the year asked for, or, when every
+table carries a heading with a year, the newest that has already started. When one does not, or none of the dated tables
 has started yet, the table whose "Integrale waterprijs" total is the
 highest is taken as the current one, since operators only ever index
 up year-on-year.
@@ -163,11 +162,14 @@ def _parse_one(table: Tag, year: int) -> WaterTariff | None:
     )
 
 
-# Each table is introduced by its own heading, in one of the two shapes
-# the page has used: "OVERZICHT TARIEVEN 2025" and "OVERZICHT
-# TARIEVEN&nbsp; PER 1/1/2026".
+# Each table is introduced by its own heading. The page has used
+# "OVERZICHT TARIEVEN 2025", "OVERZICHT TARIEVEN&nbsp; PER 1/1/2026" and
+# "Wijziging per 1 januari 2026" within a year, so the wording and the way
+# the day is written are left open. Matched from the start of its line, as
+# a sentence can name a year too.
 _YEAR_HEADING_RE = re.compile(
-    r"OVERZICHT\s+TARIEVEN[\s\xa0]*(?:PER\s*\d{1,2}/\d{1,2}/)?(\d{4})",
+    r"\s*(?:OVERZICHT|WIJZIGING|TARIEVEN)\b[^\d]{0,40}"
+    r"(?:\d{1,2}(?:\s?[/.-]\s?\d{1,2}\s?[/.-]\s?|\s+[a-z]{3,9}\s+))?(20\d\d)\b",
     re.IGNORECASE,
 )
 
@@ -182,7 +184,7 @@ def _year_for_table(table: Tag) -> int | None:
     for text in table.find_all_previous(string=True):
         if text.find_parent("table") is not None:
             return None
-        match = _YEAR_HEADING_RE.search(str(text))
+        match = _YEAR_HEADING_RE.match(str(text))
         if match:
             return int(match.group(1))
     return None
@@ -209,19 +211,20 @@ def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
     # meant a page publishing next year's card early was read as this
     # year's, which also stopped the stale-snapshot check ever firing:
     # the year was stamped from the clock, so it always looked current.
-    # Only when every table is dated, though: one whose heading no longer
-    # reads as a year is as likely the newest card as any, and dating the
-    # rest around it served the older card as the newest.
+    # The second only when every table is dated, though: one whose heading
+    # no longer reads as a year is as likely the newest card as any, and
+    # dating the rest around it served the older card as the newest.
     dated = [(_year_for_table(table), table) for _, table in ranked]
-    chosen: Tag | None = None
     chosen_year = target
-    if all(y is not None for y, _ in dated):
-        chosen = next((table for y, table in dated if y == target), None)
-        if chosen is None:
-            past = sorted((y for y, _ in dated if y is not None and y <= target), reverse=True)
-            if past:
-                chosen_year = past[0]
-                chosen = next(table for y, table in dated if y == chosen_year)
+    chosen = next((table for y, table in dated if y == target), None)
+    if chosen is None and all(y is not None for y, _ in dated):
+        past = sorted((y for y, _ in dated if y is not None and y <= target), reverse=True)
+        if past:
+            chosen_year = past[0]
+            chosen = next(table for y, table in dated if y == chosen_year)
+    if chosen is not None and len({s for s, t in ranked if _year_for_table(t) == chosen_year}) > 1:
+        # A rate changed halfway through the year, or a table left behind.
+        raise ExtractorError(f"AGSO Knokke shows two different tables for {chosen_year}")
     if chosen is None:
         # Not every table is dated: fall back to the highest integrale
         # basis, since the operator only ever indexes up year on year.

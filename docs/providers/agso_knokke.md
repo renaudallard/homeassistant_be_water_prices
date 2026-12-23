@@ -75,9 +75,10 @@ with an "Integrale" row take part; each is dated by `_year_for_table`, the
 nearest heading above it, the walk stopping at the previous table so a
 heading cannot date the wrong one.
 
-1. Every table dated: the one dated with the target year, else the newest
-   one dated at or before it. This is the year in force.
-2. A heading that carries no year, or no dated table that has started yet:
+1. The table dated with the target year. Without one, when every table is
+   dated, the newest dated at or before it. This is the year in force.
+2. No table for the target year and a heading that carries no year, or no
+   dated table that has started yet:
    the table with the highest integrale price is taken, since rates only
    ever index up. Its year is its own heading's when it has one. An
    undated table is taken as the year after the newest dated one beside
@@ -89,9 +90,7 @@ heading cannot date the wrong one.
 
 So in January, while the page still shows last year's card, that card is
 served dated last year and turns stale after 31 March. That holds when the
-current heading has been reworded and no longer reads as a year:
-`tests/test_agso_knokke.py` pins a 2026 table under "TARIEVEN VANAF 1
-JANUARI 2026" staying 2026 in January and in May 2027.
+current heading has been reworded and no longer reads as a year.
 
 ## Failures
 
@@ -101,7 +100,8 @@ JANUARI 2026" staying 2026 in January and in May 2027.
 - `ExtractorError`: no tables, no table with an Integrale row, the chosen
   table missing a drinkwater, afvoer or zuivering row, no comfort cell, a
   comfort rate that is not twice the basis, legs that do not add up to the
-  printed total, a dearest table dated ahead of the target.
+  printed total, a dearest table dated ahead of the target, two tables of the
+  chosen year that disagree.
 
 ## Checks
 

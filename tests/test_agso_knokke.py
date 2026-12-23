@@ -28,10 +28,11 @@
 from __future__ import annotations
 
 from datetime import date
+from unittest.mock import patch
 
 import pytest
 
-from custom_components.be_water_prices.providers import ExtractorError
+from custom_components.be_water_prices.providers import ExtractorError, agso_knokke
 from custom_components.be_water_prices.providers.agso_knokke import parse_tariff
 from tests import fixture_html
 
@@ -69,6 +70,15 @@ def test_a_reworded_older_heading_keeps_the_newest_card_dated() -> None:
     assert t.valid_from.year == 2026
 
 
+def test_two_different_tables_for_one_year_are_refused() -> None:
+    """The first was served, whichever of the two came later in the year."""
+    html = fixture_html("agso_knokke_2026.html")
+    assert html.count("OVERZICHT TARIEVEN 2025") == 1
+    html = html.replace("OVERZICHT TARIEVEN 2025", "Wijziging per 1 juli 2026")
+    with pytest.raises(ExtractorError, match="two different tables for 2026"):
+        parse_tariff(html, year=2026)
+
+
 def test_raises_when_table_missing() -> None:
     with pytest.raises(ExtractorError):
         parse_tariff("<html><body>nothing here</body></html>")
@@ -97,6 +107,44 @@ def test_in_january_the_newest_started_year_is_served(monkeypatch: pytest.Monkey
     assert t.valid_from.year == 2026
 
 
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "OVERZICHT TARIEVEN PER 1 JANUARI 2026",
+        "OVERZICHT TARIEVEN VANAF 1/1/2026",
+        "OVERZICHT TARIEVEN PER 1-1-2026",
+        "OVERZICHT NIEUWE TARIEVEN 2026",
+        "Wijziging per 1 januari 2026",
+    ],
+)
+def test_a_heading_is_dated_however_it_writes_the_day(heading: str) -> None:
+    """Read a year early, a table dated 2026 is refused and an undated one is not."""
+    page = fixture_html("agso_knokke_2026.html")
+    page = page.replace("OVERZICHT TARIEVEN&nbsp; PER 1/1/2026", heading)
+    page = page.replace("OVERZICHT TARIEVEN 2025", "")
+    with (
+        patch.object(agso_knokke, "belgian_today", return_value=date(2025, 12, 28)),
+        pytest.raises(ExtractorError, match="dated 2026, ahead of 2025"),
+    ):
+        parse_tariff(page)
+
+
+def test_a_table_dated_this_year_wins_over_a_dearer_undated_one() -> None:
+    """In December next year's table, under a heading that names no year, was
+    served as this year's card with this year's table beside it."""
+    page = fixture_html("agso_knokke_2026.html")
+    for old, new in (
+        ("OVERZICHT TARIEVEN&nbsp; PER 1/1/2026", "NIEUWE PRIJZEN"),
+        ("Wijziging per 1 januari 2026", ""),
+        ("OVERZICHT TARIEVEN 2025", "OVERZICHT TARIEVEN 2026"),
+    ):
+        assert old in page
+        page = page.replace(old, new)
+    with patch.object(agso_knokke, "belgian_today", return_value=date(2026, 12, 28)):
+        t = parse_tariff(page)
+    assert (t.basis_eur_per_m3, t.valid_from.year) == (2.2602, 2026)
+
+
 @pytest.mark.parametrize("today", [date(2027, 1, 10), date(2027, 5, 1)])
 def test_a_reworded_current_heading_is_not_dated_by_the_clock(
     monkeypatch: pytest.MonkeyPatch, today: date
@@ -119,8 +167,8 @@ def test_without_headings_the_dearest_table_is_served_as_this_years() -> None:
     import re
 
     page = fixture_html("agso_knokke_2026.html")
-    stripped = re.sub(r"OVERZICHT\s+TARIEVEN", "OVERZICHT", page, flags=re.IGNORECASE)
-    assert stripped != page
+    stripped, n = re.subn(r"OVERZICHT\s+TARIEVEN[^<]*|Wijziging per[^<]*", "", page)
+    assert n >= 3
     t = parse_tariff(stripped, year=2026)
     assert t.basis_eur_per_m3 == 2.3295
     assert t.valid_from.year == 2026
