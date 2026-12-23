@@ -71,8 +71,8 @@ from ..const import (
 )
 from ._html import extract_amounts, fetch_and_parse, own_text, parse_page
 from ._pdf import fold_accents
-from ._walloon_simple import build_tariff, spge_components, stated_vat_rate
-from .base import ExtractorError, WaterExtractor, WaterTariff, belgian_today
+from ._walloon_simple import build_tariff, card_label, spge_components, stated_vat_rate
+from .base import ExtractorError, WaterExtractor, WaterTariff
 
 UTILITY_ID = "swde"
 LABEL = "SWDE"
@@ -140,8 +140,6 @@ def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
     # dated from the clock. That means a page left on last year's rate is
     # served as this year's and the staleness check can never notice, so
     # the label says which it is rather than implying the page said so.
-    stated = year is not None
-    target = year or belgian_today().year
     cva, fse = spge_components(
         cva=_find_component(soup, _CVA_HEADINGS),
         fse=_find_component(soup, _FSE_HEADINGS),
@@ -151,12 +149,8 @@ def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
         utility_id=UTILITY_ID,
         cvd=cvd,
         source_url=SOURCE_URL,
-        publication_label=(
-            f"SWDE water prices {target}"
-            if stated
-            else f"SWDE water prices {target} (page states no year)"
-        ),
-        year=target,
+        publication_label=card_label("SWDE water prices", year),
+        year=year,
         cva=cva,
         fse=fse,
         vat_rate=stated_vat_rate(soup.get_text(" ", strip=True), label="SWDE"),

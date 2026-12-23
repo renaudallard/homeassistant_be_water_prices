@@ -1,7 +1,7 @@
 # INASEP
 
 Module: `custom_components/be_water_prices/providers/inasep.py`, using
-`build_tariff`, `read_spge`, `card_block`, `card_dates` and `detect_published_year` from
+`build_tariff`, `read_spge`, `card_under` and `card_dates` from
 `custom_components/be_water_prices/providers/_walloon_simple.py`.
 Tests: `tests/test_inasep.py`. Fixture: `tests/fixtures/inasep_2026.html`.
 
@@ -44,11 +44,13 @@ style tags dropped.
   accent-stripped spellings bs4 sometimes produces ("Cout", "Verite"), a
   missing "=", the unit rendered as "€ €/m 3", and one to five decimals.
   The fixture reads 3,6734.
-- Year: `detect_published_year` reads the "Tarifs 2026" heading. A
-  "Tarifs" heading wins over the "1er janvier" dates on the SPGE lines
-  below it, which can still carry last year's date under a new heading.
-  With no year it can read, the clock's year is used. On a page with two
-  such headings `card_block` takes the figures from under that year's.
+- Year: the "Tarifs 2026" heading (`TARIFS_RE`). It wins over the "1er
+  janvier" dates on the SPGE lines below it, which can still carry last
+  year's date under a new heading. On a page with two such cards
+  `card_under` takes the one whose day came last, which is the day its CVD
+  is dated from when that is later than 1 January. Without one the
+  dates beside the figures give the year (`card_dates`), and with none of
+  those the clock, which the label then says.
 - `valid_from`: the newest of the days glued to the three figures
   ("3,6734 €/m³ depuis le 27 avril 2026", `card_dates`). Days in earlier
   years leave 1 January. A figure already dated next year makes the card
@@ -81,8 +83,7 @@ FSE), fails the fetch.
   other HTTP errors and a redirect off the site or off https raise
   `ExtractorError`.
 - `ExtractorError`: no CVD heading, a CVD outside the window, a CVA or FSE
-  not printed or outside its window; a page that dates another amount in
-  the card's year, newer than the figures read (`card_dates`).
+  not printed or outside its window.
 
 ## Checks
 

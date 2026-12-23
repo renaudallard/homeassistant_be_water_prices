@@ -36,7 +36,9 @@ Source: https://ieg.be/eau/espace-client/facturation/structure-du-prix-de-leau/
 
 from __future__ import annotations
 
-from ._walloon_simple import build_extractor
+import re
+
+from ._walloon_simple import DAY, build_extractor
 from ._walloon_simple import parse_tariff as _parse_tariff
 from .base import WaterTariff
 
@@ -44,6 +46,9 @@ UTILITY_ID = "ieg"
 LABEL = "IEG"
 SOURCE_URL = "https://ieg.be/eau/espace-client/facturation/structure-du-prix-de-leau/"
 _LABEL_PREFIX = "IEG structure du prix de l'eau"
+# "A partir du 1er janvier 2026, le prix du m³ d'eau distribuée par IEG est
+# établi comme suit".
+_HEADING_RE = re.compile(rf"\b[àa]\s+partir\s+du\s+{DAY}\s?,\s+le\s+prix\s+du\s+m", re.IGNORECASE)
 
 
 def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
@@ -52,6 +57,7 @@ def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
         utility_id=UTILITY_ID,
         source_url=SOURCE_URL,
         label_prefix=_LABEL_PREFIX,
+        heading=_HEADING_RE,
         year=year,
     )
 
@@ -61,4 +67,5 @@ EXTRACTOR = build_extractor(
     label=LABEL,
     source_url=SOURCE_URL,
     publication_label_prefix=_LABEL_PREFIX,
+    heading=_HEADING_RE,
 )

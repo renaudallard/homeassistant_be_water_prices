@@ -49,14 +49,20 @@ branch of :func:`pricing.compute_annual_cost` handles the tier math.
 
 from __future__ import annotations
 
+import re
+from datetime import date
+
 import aiohttp
 
 from ..const import REGION_WALLONIA
 from ._html import extract_amounts, fetch_and_parse, parse_page, table_rows
 from ._walloon_simple import (
+    DAY,
+    TARIFS_RE,
     build_tariff,
-    card_dates,
-    detect_published_year,
+    card_label,
+    in_force,
+    named_day,
     spge_components,
     stated_vat_rate,
 )
@@ -67,25 +73,50 @@ LABEL = "CILE"
 SOURCE_URL = "https://www.cile.be/facturation/le-prix-de-leau"
 
 
-def _value_column(cells: list[str], year: int) -> int:
-    """The column whose heading names ``year``, else the only one there is.
+# What a column of the table is headed with: "Tarif au 1er janvier 2026", or
+# a year alone.
+_HEADING_RE = re.compile(rf"{DAY}|\b(20\d\d)\b", re.IGNORECASE)
 
-    The table has one value column today. Should a comparison column
-    appear, "new | old" or "old | new", the last cell is the right one
-    only half the time; the heading that carries the year is not. Falling
-    back to the last column across a two-column table was a coin toss on
-    which year the household got billed, so a table this cannot place the
-    year in is refused instead.
+
+def _dated_columns(rows: list[list[str]]) -> list[tuple[date, int]]:
+    """The day each value column of a table is headed with, and the column. One
+    that stands alone and undated is dated by the title of its table."""
+    dated = [
+        (day, index)
+        for row in rows
+        for index, cell in enumerate(row)
+        if (match := _HEADING_RE.search(cell)) is not None and (day := named_day(match)) is not None
+    ]
+    headed = [(day, index) for day, index in dated if index > 0]
+    if not headed and max(len(row) for row in rows) == 2:
+        return [(day, -1) for day, _ in dated]
+    return headed
+
+
+def _card_in_force(
+    tables: list[list[list[str]]], year: int | None
+) -> tuple[date | None, list[list[str]], int]:
+    """The day the card in force runs from, its table and its column.
+
+    The page has one table with one value column today. Should it show last
+    year's card or the next one as well, in a second column or a table of its
+    own, the heading says which is which. The last column is the right one
+    only half the time, so a column no heading dates is read only when it is
+    the only one.
     """
-    for index, cell in enumerate(cells):
-        if index > 0 and str(year) in cell:
-            return index
-    if len(cells) > 2:
-        raise ExtractorError(
-            f"CILE's table has {len(cells) - 1} value columns and none of them names "
-            f"{year}; refusing to guess which year the household is billed at"
-        )
-    return -1
+    columns = [(day, (rows, index)) for rows in tables for day, index in _dated_columns(rows)]
+    chosen = in_force(columns, year)
+    if chosen is None:
+        if len(tables) > 1 or max(len(row) for row in tables[0]) > 2:
+            raise ExtractorError(
+                "CILE shows more than one card and names no year for them; "
+                "refusing to guess which one the household is billed at"
+            )
+        return None, tables[0], -1
+    since, (table, column) = chosen
+    if any(rows != table and since in dict(_dated_columns(rows)) for rows in tables):
+        raise ExtractorError(f"CILE shows two different tables for {since}")
+    return since, table, column
 
 
 def _row_amount(rows: list[list[str]], row_label: str, column: int = -1) -> float | None:
@@ -115,24 +146,15 @@ def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
 
     # The table is headed "Tarif au 1er janvier YYYY": date the card from
     # that rather than the clock, so a page still on last year's card in
-    # January looks stale instead of being relabelled as this year's. The
-    # rest of the page, whose alerts are dated too, counts only when the
-    # table names no year.
+    # January looks stale instead of being relabelled as this year's.
     text = soup.get_text(" ", strip=True)
-    headings = " ".join(cell for rows in tables for cell in rows[0])
-    named = year or detect_published_year(headings)
-    if named is None:
-        named, since = card_dates(headings, None)
-        if since is None:
-            named = detect_published_year(text) or named
-    rows = tables[0]
-    if len(tables) > 1:
-        dated = [rows for rows in tables if str(named) in " ".join(rows[0])]
-        if len(dated) != 1:
-            raise ExtractorError(f"CILE shows {len(tables)} tariff tables and not one for {named}")
-        rows = dated[0]
-    column = _value_column(rows[0], named)
-    target, since = card_dates(rows[0][column] if rows[0] else "", named)
+    since, rows, column = _card_in_force(tables, year)
+    if since is None and year is None:
+        # Of the rest of the page only a "Tarifs YYYY" does as well: its
+        # alerts are dated too.
+        stated = in_force([(date(int(named), 1, 1), None) for named in TARIFS_RE.findall(text)])
+        since = stated[0] if stated is not None else None
+    target = since.year if since is not None else year
 
     cvd = _row_amount(rows, "c.v.d", column)
     if cvd is None:
@@ -148,7 +170,7 @@ def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
         utility_id=UTILITY_ID,
         cvd=cvd,
         source_url=SOURCE_URL,
-        publication_label=f"CILE prix de l'eau {target}",
+        publication_label=card_label("CILE prix de l'eau", target),
         year=target,
         cva=cva,
         fse=fse,

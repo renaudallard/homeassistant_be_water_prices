@@ -1,7 +1,7 @@
 # CILE
 
 Module: `custom_components/be_water_prices/providers/cile.py`, using
-`build_tariff`, `detect_published_year` and `spge_components` from
+`build_tariff`, `in_force` and `spge_components` from
 `custom_components/be_water_prices/providers/_walloon_simple.py`.
 Tests: `tests/test_cile.py`, plus the CILE cases in
 `tests/test_walloon_small.py`. Fixture: `tests/fixtures/cile_2026.html`.
@@ -38,16 +38,18 @@ after SWDE.
 `parse_tariff` in the module, the same pattern as SWDE and inBW: the CVD
 parsed live, the CVA and FSE read off the table.
 
-- The table with a C.V.D row is the card; none raises. With several, the
-  one whose heading names the year is taken, and any other count of those
-  is refused.
-- Year: read off the table's own headings, "Tarif au 1er janvier 2026", and
-  nothing else on the page: the alerts above it are dated too. With no
-  year it can read, the clock's year is used.
-- Column (`_value_column`): the value column whose heading names that
-  year. With a single value column that one is read. With two or more and
-  none naming the year the table is refused, since "new | old" and "old |
-  new" put last year's figure in the last cell half the time.
+- The table with a C.V.D row is the card; none raises.
+- Year and column (`_card_in_force`): each value column is dated by its
+  own heading, "Tarif au 1er janvier 2026", "Tarif du 1er janvier au 31
+  décembre 2026" or a year alone, in whichever row it stands
+  (`_dated_columns`). Where two cards are shown, in two columns or in
+  two tables, the one whose day came last is read, or the first to come
+  when none has; two tables for one day that differ are refused. With no
+  date in a heading, a single value column is read and dated by its
+  table's title or a "Tarifs YYYY" on the page, else by the clock and
+  labelled "(page states no year)": the page's alerts are dated too. Two
+  or more are refused, since "new | old" and "old | new" put last year's
+  figure in the last cell half the time.
 - Rows (`_row_amount`): the first cell contains "c.v.d", "c.v.a" or "fonds
   social"; the first euro amount in the chosen column is taken.
 - `cvd_eur_per_m3`: the C.V.D row (3,5552 on the fixture). A missing row
@@ -67,8 +69,8 @@ its window (1 to 10 EUR/m³ for the CVA, 0,01 to 0,2 for the FSE).
 
 ### Dates
 
-- `valid_from` is the day the column's heading names (`card_dates`),
-  `valid_until` 31 December.
+- `valid_from` is the day the column's heading names, `valid_until` 31
+  December.
 - A page still on last year's card in January is dated last year and
   stands until 31 March (`carry_prior_year_card`); `tests/test_cile.py`
   pins it with the clock at 5 January 2027.
@@ -78,9 +80,9 @@ its window (1 to 10 EUR/m³ for the CVA, 0,01 to 0,2 for the FSE).
 - Network errors, timeouts, HTTP 5xx and 429 raise `TransientFetchError`;
   other HTTP errors and a redirect off the site or off https raise
   `ExtractorError`.
-- `ExtractorError`: no table, no C.V.D row, several tables with not one for
-  the year, a multi-column table with no column naming the year, a CVD outside the window, a C.V.A or Fonds
-  social row gone or outside its window.
+- `ExtractorError`: no table, no C.V.D row, two different tables for one
+  day, more than one column or table and none of them dated, a CVD outside
+  the window, a C.V.A or Fonds social row gone or outside its window.
 
 ## Checks
 

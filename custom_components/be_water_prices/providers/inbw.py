@@ -63,9 +63,11 @@ import certifi
 from ..const import REGION_WALLONIA
 from ._html import extract_amounts, fetch_html, parse_page, table_rows
 from ._walloon_simple import (
+    TARIFS_RE,
     build_tariff,
     card_dates,
-    detect_published_year,
+    card_label,
+    card_under,
     spge_components,
     stated_vat_rate,
 )
@@ -173,12 +175,13 @@ def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
         fse=_row_amount_after_label(rows, ("fonds social",)),
         label="inBW",
     )
-    target, since = card_dates(text, year or detect_published_year(text), (cvd, cva, fse))
+    block, headed = card_under(text, TARIFS_RE, year)
+    target, since = card_dates(block, headed, (cvd, cva, fse))
     return build_tariff(
         utility_id=UTILITY_ID,
         cvd=cvd,
         source_url=SOURCE_URL,
-        publication_label=f"inBW prix de l'eau {target}",
+        publication_label=card_label("inBW prix de l'eau", target),
         year=target,
         cva=cva,
         fse=fse,

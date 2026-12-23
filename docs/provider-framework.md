@@ -339,7 +339,7 @@ its comfort rate as twice the basis.
 Shared by every Walloon extractor. The small intercommunales IEG and AIEM
 are built whole with
 `build_extractor(utility_id=, label=, source_url=,
-publication_label_prefix=)`, which wires `fetch_tariff` and
+publication_label_prefix=, heading=None)`, which wires `fetch_tariff` and
 `parse_tariff`. IDEN and CIESAC read their three-field card with
 `_webdev_card.parse_card`. The others parse their own page and use the
 pieces:
@@ -350,9 +350,28 @@ pieces:
   in the window that is not the CVA the page prints. Largest, because a CVD only
   indexes up and pages quote an older one beside the current one. Nothing
   plausible is an `ExtractorError`.
+- `card_under(text, heading, year=None)`: the card on a page, the 400
+  characters under its heading or fewer where the next heading comes first,
+  and the day it runs from. `heading` is the operator's own way to head a
+  card (`TARIFS_RE`, "Tarifs YYYY" with its capital, for INASEP and inBW,
+  which stands for 1 January; `ieg._HEADING_RE`; none for AIEM). A CVD
+  dated later than its heading makes the card run from that day. With
+  several cards, the one whose day came last is taken, or the first to come
+  when none has (`in_force`, which CILE's columns go through too). Only a
+  year within one of today counts, and only a heading with a CVD and a CVA
+  under it: a menu entry, a news item or a line on the CVD alone is no card.
+- `card_dates(text, headed, figures)`: the card's year and the day it runs
+  from. The year is the heading's; without one, that of the 1 January one
+  of the `figures` is dated from ("N € ... depuis le", "à partir du"), then
+  what `detect_published_year` finds, then None. The newest day beside one
+  of the `figures` is the day the card runs from, in its year or the next;
+  a figure dated twice, one said to stay the same next year, counts from
+  the first. A day beside any other amount is not the card's.
+- `card_label(prefix, year)`: the publication label, "(page states no
+  year)" added when the year is None and `build_tariff` takes the clock's.
 - `detect_published_year(text, today=None)`: the tariff year a page
-  states, "Tarifs YYYY" first, then the 1st of January ("1er janvier
-  YYYY", "01 janvier YYYY", "01/01/YYYY"), then "en YYYY",
+  states anywhere, "Tarifs YYYY" first, then the 1st of January ("1er
+  janvier YYYY", "01 janvier YYYY", "01/01/YYYY"), then "en YYYY",
   only years within one of today counting, and the current year winning
   over a neighbour the page also names. None when the page states none.
 - `spge_components(cva=, fse=, label=)`: the CVA and FSE a card is priced
@@ -371,12 +390,6 @@ pieces:
   cva=, fse=, vat_rate=, valid_from=None)`: refuses a CVD outside the window, sets the
   redevance to `20 x CVD + 30 x CVA`, dates the card from `valid_from` or
   1 January to 31 December, and passes it through `carry_prior_year_card`.
-- `card_block(text, stated)`: the part of a page under the heading of the
-  stated year ("Tarifs YYYY", "A partir du ..., le prix"), when headings
-  name more than one; the whole text otherwise.
-- `card_dates(text, stated)`: the card's year and the day it runs from. The
-  newest day the page glues to a figure ("N € ... depuis le", "à partir
-  du") or heads its card with wins over an older stated year.
 
 ### `_postcodes.py`: the postcode resolver
 

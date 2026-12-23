@@ -58,12 +58,14 @@ window (1 to 10 EUR/m³ for the CVA, 0,01 to 0,2 for the FSE).
 
 ### Year and dates
 
-- `detect_published_year` reads "1er janvier 2026" off the page. With no
-  year it can read, the clock's year is used.
-- On a page showing two years' cards, `card_block` takes the figures from
-  under the "A partir du ..., le prix du m³" heading of that year.
-- `valid_from` is the day in that heading (`card_dates`), so a card headed
-  "A partir du 1er avril 2027" runs from 1 April.
+- The card is headed "A partir du 1er janvier 2026, le prix du m³ ..."
+  (`_HEADING_RE`), which gives the year and `valid_from`: a card headed "A
+  partir du 1er avril 2027" runs from 1 April.
+- On a page showing two cards, `card_under` takes the figures from under
+  the heading whose day came last.
+- Without that heading, `detect_published_year` looks for a year anywhere
+  on the page, and a page that states none is dated by the clock and
+  labelled "(page states no year)".
 - `valid_until` is 31 December, or 31 March of the current year for a card
   of the year before (`carry_prior_year_card`): a page still on last year's
   card in January stands until then and goes stale after.

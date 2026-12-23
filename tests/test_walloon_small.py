@@ -28,7 +28,8 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
+import itertools
+import re
 from datetime import date
 from functools import partial
 from typing import Any
@@ -36,10 +37,12 @@ from unittest.mock import patch
 
 import pytest
 
-from custom_components.be_water_prices.providers import ExtractorError, TransientFetchError
+from custom_components.be_water_prices.providers import ExtractorError, TransientFetchError, ieg
+from custom_components.be_water_prices.providers._pdf import to_float
 from custom_components.be_water_prices.providers._walloon_simple import (
-    card_block,
+    TARIFS_RE,
     card_dates,
+    card_under,
     page_text,
     parse_cvd,
     parse_tariff,
@@ -467,16 +470,10 @@ def test_a_december_page_naming_only_next_year_is_still_read() -> None:
 
 def test_a_cile_table_whose_columns_name_no_year_is_refused() -> None:
     """Falling back to the last column was a coin toss on which year."""
-    from custom_components.be_water_prices.providers.cile import _value_column
-
-    with pytest.raises(ExtractorError, match="value columns and none of them names"):
-        _value_column(["Poste", "Nouveau tarif", "Ancien tarif"], 2026)
-
-
-def test_a_cile_table_with_one_value_column_still_reads_it() -> None:
-    from custom_components.be_water_prices.providers.cile import _value_column
-
-    assert _value_column(["Poste", "Tarif"], 2026) == -1
+    new, old = ("Nouveau tarif", "2,9 €", "3,7 €"), ("Ancien tarif", "2,748 €", "3,5552 €")
+    for page in (_cile_page(_cile_table(new, old)), _cile_page(_cile_table(new), _cile_table(old))):
+        with pytest.raises(ExtractorError, match="names no year for them"):
+            parse_cile(page)
 
 
 def test_a_page_that_stops_printing_the_cva_fails_rather_than_stops_checking() -> None:
@@ -712,8 +709,30 @@ def test_aiecs_transcribed_card_carries_the_figures_its_picture_prints() -> None
     assert card.yearly_fixed_fee == pytest.approx(20 * 3.1 + 30 * 2.9)
 
 
+_PARSERS = {
+    "aiem": parse_aiem,
+    "cile": parse_cile,
+    "ieg": parse_ieg,
+    "inasep": parse_inasep,
+    "inbw": parse_inbw,
+}
+
+
 def _on(day: date) -> Any:
     return patch(_TODAY, return_value=day)
+
+
+def _cile_page(*tables: str) -> str:
+    return re.sub(r"(?s)<table.*?</table>", "".join(tables), fixture_html("cile_2026.html"))
+
+
+def _cile_table(*columns: tuple[str, str, str]) -> str:
+    """CILE's table with a column for each heading, CVA and CVD."""
+    heads, cvas, cvds = zip(*columns, strict=True)
+    fse = ["0,0339 €/m³"] * len(columns)
+    rows = [("Poste", *heads), ("C.V.A", *cvas), ("C.V.D", *cvds), ("Fonds social", *fse)]
+    cells = ("".join(f"<td>{cell}</td>" for cell in row) for row in rows)
+    return f"<table><tr>{'</tr><tr>'.join(cells)}</tr></table>"
 
 
 def _changed(name: str, *pairs: tuple[str, str]) -> str:
@@ -737,21 +756,28 @@ def test_cile_showing_two_tables_for_one_year_is_refused() -> None:
     html = fixture_html("cile_2026.html")
     table = html[html.index("<table") : html.index("</table>") + len("</table>")]
     html = html.replace(table, table + table.replace("3,5552", "3,6000"))
-    with _on(date(2026, 7, 1)), pytest.raises(ExtractorError, match="not one for 2026"):
+    with _on(date(2026, 7, 1)), pytest.raises(ExtractorError, match="two different tables"):
         parse_cile(html)
 
 
-def test_a_heading_with_no_cvd_under_it_heads_no_card() -> None:
-    """A menu or a news item can say "Tarifs 2026" as well."""
-    text = "Tarifs 2026 (PDF) Tarifs 2025 (CVD) = 2,4000 € Tarifs 2026 (CVD) = 2,6000 €"
-    assert card_block(text, 2026).endswith("2,6000 €")
+def test_a_heading_with_no_card_under_it_heads_none() -> None:
+    """A menu or a news item can say "Tarifs 2026" as well, and a line on the
+    CVD alone is no card. Of two cards of one year the first is read."""
+    card = "Tarifs 2026 (CVD) = 2,6000 € assainissement (CVA) = 2,7480 €"
+    others = (card.replace("2026", "2025"), card.replace("2,6000", "2,5000"))
+    text = f"Tarifs 2026 (PDF) Tarifs 2026 (CVD) = 2,9000 € {others[0]} {card} {others[1]}"
+    with _on(date(2026, 7, 1)):
+        block, headed = card_under(text, TARIFS_RE)
+    assert (block.strip(), headed) == (card, date(2026, 1, 1))
 
 
 @pytest.mark.parametrize("year", [2019, 2031])
 def test_a_day_years_away_dates_no_card(year: int) -> None:
-    text = f"Tarif au 1er avril {year}"
+    html = _changed("cile_2026.html", ("1er janvier 2026", f"1er avril {year}"))
     with _on(date(2026, 7, 1)):
-        assert card_dates(text, None) == (2026, None)
+        card = parse_cile(html)
+    assert card.valid_from == date(2026, 1, 1)
+    assert card.publication_label.endswith("2026 (page states no year)")
 
 
 @pytest.mark.parametrize("today", [date(2026, 12, 28), date(2027, 1, 4)])
@@ -807,7 +833,7 @@ def test_one_figure_moved_to_next_year_makes_it_next_years_card(
     assert card.cva_eur_per_m3 == 2.85
 
 
-@pytest.mark.parametrize("today", [date(2026, 12, 28), date(2027, 1, 4)])
+@pytest.mark.parametrize("today", [date(2026, 12, 28), date(2027, 5, 4)])
 @pytest.mark.parametrize("new_first", [True, False])
 @pytest.mark.parametrize(
     ("name", "parse", "start", "end", "cvd"),
@@ -841,13 +867,24 @@ def test_two_years_on_one_page_do_not_mix(
 
 @pytest.mark.timeout(10)
 @pytest.mark.parametrize(
-    "piece", ["2,87€ ", "à partir du ", "tarif au 1 ", "1 er ", "Tarifs 2026 ", "2,8 "]
+    "piece",
+    [
+        "2,87€ ",
+        "à partir du ",
+        "2,87€ à partir du 01/01/2026 ",
+        "à partir du 1er mars 2026, le prix ",
+        "Tarifs 2026 ",
+        "Tarifs 2026 CVD 2,87€ ",
+        "Tarifs 2026 CVD 2,87€ assainissement (CVA) 2,748€ ",
+        "2,8 ",
+        "à partir du 1er janvier au 31 décembre ",
+    ],
 )
 def test_reading_the_dates_stays_linear(piece: str) -> None:
-    text = piece * (2_000_000 // len(piece))
-    with contextlib.suppress(ExtractorError):
-        card_dates(text, 2026)
-    card_block(text, 2026)
+    text = piece * (500_000 // len(piece))
+    card_dates(text, None, (2.87,))
+    for heading in (TARIFS_RE, ieg._HEADING_RE):
+        card_under(text, heading)
 
 
 @pytest.mark.parametrize(
@@ -895,34 +932,192 @@ def test_inbw_showing_two_tables_that_disagree_is_refused(
         ),
     ],
 )
+@pytest.mark.parametrize("today", [date(2026, 12, 20), date(2027, 2, 10)])
 def test_a_figure_announced_beside_the_one_in_force_does_not_date_it(
-    name: str, parse: Any, old: str, after: str
+    name: str, parse: Any, old: str, after: str, today: date
 ) -> None:
-    """This year's figures went out as next year's card, valid to its end."""
+    """This year's figures went out as next year's card, valid to its end.
+    Once the new one is in force, they are last year's until 31 March."""
     html = _changed(name, (old, old + after))
-    with _on(date(2026, 12, 20)):
+    with _on(today):
+        assert parse(html) == parse(fixture_html(name))
+
+
+_ANNOUNCED = (
+    "À partir du 1er janvier 2027, le prix de l'eau sera adapté.",
+    "À partir du 1er janvier 2027, le prix du CVA sera de 2,900 €/m³.",
+    "Le CVA passera à 2,900 € à partir du 1er janvier 2027.",
+    "Les tarifs 2027 seront publiés en janvier.",
+    "Location du compteur : 25,00 € par an à partir du 1er septembre 2026.",
+)
+
+
+@pytest.mark.parametrize("today", [date(2026, 12, 23), date(2027, 1, 10)])
+@pytest.mark.parametrize("name", ["aiem", "cile", "ieg", "inasep", "inbw"])
+def test_an_announcement_changes_nothing(name: str, today: date) -> None:
+    """One sentence about 2027 cut INASEP's card off its own page, dated a
+    card a year ahead, or had a page with the right figures refused."""
+    parse, html = _PARSERS[name], fixture_html(f"{name}_2026.html")
+    places = [html.index(">", html.index("<body")) + 1, html.rindex("</body>")]
+    # Right above and right under the heading of a card, and what follows INASEP's.
+    for heading in ("Tarifs 2026", "A partir du 1er janvier 2026", "FAQ li"):
+        if heading in html:
+            at = html.rindex(heading)
+            places += [html.rindex("<", 0, at), html.index("</", at)]
+    with _on(today):
         card = parse(html)
-    with _on(date(2026, 12, 20)):
-        assert card == parse(fixture_html(name))
-    # Once it is in force, the page no longer says what was read off it.
-    with _on(date(2027, 2, 10)), pytest.raises(ExtractorError, match="not the figures read"):
-        parse(html)
+        for sentence, at in itertools.product(_ANNOUNCED, places):
+            assert parse(f"{html[:at]}<p>{sentence}</p>{html[at:]}") == card, (sentence, at)
 
 
-@pytest.mark.parametrize("today", [date(2026, 12, 20), date(2027, 2, 10), date(2027, 3, 30)])
-def test_a_card_from_february_above_last_years_is_read(today: date) -> None:
-    """Only one from 1 January was, and the older block priced the year."""
+@pytest.mark.parametrize("name", ["aiem", "cile", "ieg", "inasep", "inbw"])
+def test_a_figure_said_to_stay_the_same_does_not_date_the_card(name: str) -> None:
+    parse, html = _PARSERS[name], fixture_html(f"{name}_2026.html")
+    line = "<p>Le CVA reste à 2,748 € à partir du 1er janvier 2027.</p>"
+    with _on(date(2026, 12, 23)):
+        card = parse(html)
+        for at in (html.index(">", html.index("<body")) + 1, html.rindex("</body>")):
+            assert parse(html[:at] + line + html[at:]) == card
+
+
+@pytest.mark.parametrize("today", [date(2026, 12, 23), date(2027, 1, 10)])
+@pytest.mark.parametrize("name", ["inasep", "inbw"])
+def test_a_line_on_the_cvd_alone_is_no_card(name: str, today: date) -> None:
+    """How it moved over the years, or will, each year headed like a card."""
+    parse, html = _PARSERS[name], fixture_html(f"{name}_2026.html")
+    lines = (
+        "Tarifs 2025 : CVD 2,3000 €/m³</p><p>Tarifs 2026 : CVD 3,6734 €/m³",
+        "Tarifs 2027 : le CVD passera de 3,6734 € à 3,9000 €/m³ au 1er janvier 2027.",
+    )
+    above = html.rindex("<", 0, html.rindex("Tarifs 2026"))
+    below = html.index("</table>" if name == "inbw" else "</ul>", above)
+    with _on(today):
+        card = parse(html)
+        for line, at in itertools.product(lines, (above, below, html.rindex("</body>"))):
+            assert parse(f"{html[:at]}<p>{line}</p>{html[at:]}") == card, (line, at)
+
+
+@pytest.mark.parametrize(("today", "cvd"), [(date(2026, 4, 10), 3.1), (date(2026, 4, 27), 3.6734)])
+@pytest.mark.parametrize("newest_first", [True, False])
+def test_of_two_inasep_cards_of_one_year_the_day_of_their_cvd_tells(
+    newest_first: bool, today: date, cvd: float
+) -> None:
+    html = fixture_html("inasep_2026.html")
+    start = html.rindex("<", 0, html.index("Tarifs 2026"))
+    end = html.index("</ul>", start) + len("</ul>")
+    newer = html[start:end]
+    older = newer.replace("27 avril 2026", "1er janvier 2026").replace("3,6734", "3,1000")
+    pair = newer + older if newest_first else older + newer
+    with _on(today):
+        assert parse_inasep(html[:start] + pair + html[end:]).cvd_eur_per_m3 == cvd
+
+
+@pytest.mark.parametrize(
+    ("name", "old", "new"),
+    [
+        ("inasep", "3,6734 € €/m<sup>3 </sup>", "3,6734 €/m³ (3,8938 € TVAC) "),
+        ("inbw", "2,748 €/m²", "2,748 €/m³ HTVA (2,913 € TVAC) "),
+    ],
+)
+def test_a_figure_with_its_vat_inclusive_twin_is_read(name: str, old: str, new: str) -> None:
+    """The day after the twin dates the twin, which is no other rate."""
+    html = _changed(f"{name}_2026.html", (old, new))
+    with _on(date(2026, 12, 23)):
+        card, plain = (_PARSERS[name](page) for page in (html, fixture_html(f"{name}_2026.html")))
+    assert card.valid_from.year == 2026
+    assert (card.cvd_eur_per_m3, card.cva_eur_per_m3) == (plain.cvd_eur_per_m3, 2.748)
+
+
+# The day each card runs from, its heading's words for it, its CVD and CVA.
+_CARDS = [
+    (date(2026, 1, 1), "1er janvier 2026", "2,3800", "2,7480"),
+    (date(2027, 1, 1), "1er janvier 2027", "2,3800", "2,9000"),
+    (date(2027, 2, 1), "1er février 2027", "2,6000", "2,9000"),
+    (date(2027, 4, 1), "1er avril 2027", "2,7000", "2,9000"),
+]
+
+
+def _ieg_page(cards: list[tuple[date, str, str, str]]) -> str:
     html = fixture_html("ieg_2026.html")
     start = html.rindex("<p", 0, html.index("A partir du 1er janvier 2026"))
     end = html.index("La redevance annuelle", start)
-    block = html[start:end]
-    newer = block.replace("1er janvier 2026", "1er février 2027")
-    newer = newer.replace("2,3800", "2,6000").replace("2,7480", "2,9000")
-    with _on(today):
-        card = parse_ieg(html[:start] + newer + html[start:])
-    new = today.year == 2027
-    assert card.valid_from == (date(2027, 2, 1) if new else date(2026, 1, 1))
-    assert (card.cvd_eur_per_m3, card.cva_eur_per_m3) == ((2.6, 2.9) if new else (2.38, 2.748))
+    blocks = [
+        html[start:end]
+        .replace("1er janvier 2026", day)
+        .replace("2,3800", cvd)
+        .replace("2,7480", cva)
+        for _, day, cvd, cva in cards
+    ]
+    return html[:start] + "".join(blocks) + html[end:]
+
+
+def _cile_columns_page(cards: list[tuple[date, str, str, str]]) -> str:
+    return _cile_page(
+        _cile_table(*((f"Tarif au {day}", f"{cva} €", f"{cvd} €") for _, day, cvd, cva in cards))
+    )
+
+
+def _cile_periods_page(cards: list[tuple[date, str, str, str]]) -> str:
+    """Each column headed "1er janvier au 31 décembre 2026"."""
+    return _cile_columns_page(
+        [(on, day.replace(" 20", " au 31 décembre 20"), *rest) for on, day, *rest in cards]
+    )
+
+
+def _cile_titled_page(cards: list[tuple[date, str, str, str]]) -> str:
+    title = "<table><tr><td>Tarifs 2026 et 2027</td></tr>"
+    return _cile_columns_page(cards).replace("<table>", title)
+
+
+def _cile_tables_page(cards: list[tuple[date, str, str, str]]) -> str:
+    return _cile_page(
+        *(_cile_table((f"Tarif au {day}", f"{cva} €", f"{cvd} €")) for _, day, cvd, cva in cards)
+    )
+
+
+@pytest.mark.parametrize("today", [date(2026, 12, 20), date(2027, 1, 10), date(2027, 2, 10)])
+@pytest.mark.parametrize("newest_first", [True, False])
+@pytest.mark.parametrize(
+    ("page", "parse"),
+    [
+        (_ieg_page, parse_ieg),
+        (_cile_columns_page, parse_cile),
+        (_cile_periods_page, parse_cile),
+        (_cile_titled_page, parse_cile),
+        (_cile_tables_page, parse_cile),
+    ],
+)
+def test_of_two_cards_the_one_whose_day_came_last_is_read(
+    page: Any, parse: Any, newest_first: bool, today: date
+) -> None:
+    """The year was matched and not the day: a card from April priced January,
+    and one from February was passed over for last year's."""
+    for shown in (*itertools.combinations(_CARDS, 2), _CARDS):
+        due = [card for card in shown if card[0] <= today]
+        day, _, cvd, cva = max(due) if due else min(shown)
+        with _on(today):
+            card = parse(page(sorted(shown, reverse=newest_first)))
+        read = (card.valid_from, card.cvd_eur_per_m3, card.cva_eur_per_m3)
+        assert read == (day, to_float(cvd), to_float(cva)), shown
+
+
+def test_a_notice_does_not_date_a_cile_table_that_names_no_year() -> None:
+    html = _changed(
+        "cile_2026.html",
+        ("Tarif au 1er janvier 2026", "Tarif"),
+        ("4  mai 2026", "Fermé le 1er janvier 2027"),
+    )
+    with _on(date(2026, 12, 23)):
+        card = parse_cile(html)
+    assert card.valid_from == date(2026, 1, 1)
+
+
+def test_a_title_dates_a_cile_table_whose_column_names_no_day() -> None:
+    table = _cile_table(("Tarif", "2,7480 €", "3,5552 €"))
+    html = _cile_page(table.replace("<table>", "<table><tr><td>Prix de l'eau 2026</td></tr>"))
+    with _on(date(2027, 1, 10)):
+        card = parse_cile(html)
+    assert (card.valid_from, card.valid_until) == (date(2026, 1, 1), date(2027, 3, 31))
 
 
 @pytest.mark.parametrize(

@@ -65,14 +65,13 @@ as printed. A figure the page does not print, or one outside its window
 
 ### Year and dates
 
-- The year comes from `detect_published_year`, which looks for "Tarifs
-  YYYY", then the 1st of January ("1er janvier YYYY", "01 janvier YYYY",
-  "01/01/YYYY"), then "en YYYY", within a year of today. AIEM's page writes
-  "à partir du 01/01/2026" and "depuis le 01 janvier 2026", so the card is
-  dated 2026 by the page. Only the 1st of January counts: the CVD line's
-  "01/02/2025" is the day the CVD last moved. A page that states no year
-  is dated by the Belgian clock (`belgian_today`) and labelled "(page
-  states no year)".
+- The page heads its card with no year. It dates the three figures one by
+  one, "2,748€ HTVA 6% (à partir du 01/01/2026)", "0,0339€ HTVA 6% (depuis
+  le 01 janvier 2026)", and the 1st of January beside one of them names the
+  year (`card_dates`). Only that day does: the CVD line's "01/02/2025" is
+  the day the CVD last moved. Failing that, `detect_published_year` looks
+  for a year anywhere on the page, and a page that states none is dated by
+  the Belgian clock (`belgian_today`) and labelled "(page states no year)".
 - `valid_from`: the newest of the days glued to the three figures, "2,87€
   HTVA 6% (à partir du DD/MM/YYYY)" (`card_dates`). The fixture's CVD
   dates from 01/02/2025, its CVA from 01/01/2026, so the 2026 card runs
@@ -87,8 +86,7 @@ as printed. A figure the page does not print, or one outside its window
   (`fetch_text` in `providers/_pdf.py`); other HTTP errors and a redirect
   off the site or off https raise `ExtractorError`.
 - `ExtractorError`: no CVD at all, no CVD inside the window, a CVA or FSE
-  not printed or outside its window; a page that dates another amount in
-  the card's year, newer than the figures read (`card_dates`).
+  not printed or outside its window.
 
 ## Checks
 

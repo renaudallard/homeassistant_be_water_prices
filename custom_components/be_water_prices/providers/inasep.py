@@ -60,10 +60,11 @@ from ..const import REGION_WALLONIA
 from ._html import fetch_and_parse
 from ._pdf import to_float
 from ._walloon_simple import (
+    TARIFS_RE,
     build_tariff,
-    card_block,
     card_dates,
-    detect_published_year,
+    card_label,
+    card_under,
     page_text,
     read_spge,
     stated_vat_rate,
@@ -96,19 +97,18 @@ def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
     # than the clock, so a page still on last year's card in January
     # looks stale instead of being relabelled as this year's.
     page = page_text(html)
-    stated = year or detect_published_year(page)
-    text = card_block(page, stated)
+    text, headed = card_under(page, TARIFS_RE, year)
     match = _CVD_RE.search(text)
     if match is None:
         raise ExtractorError("could not find INASEP CVD on the tariff page")
     cvd = to_float(match.group(1))
     cva, fse = read_spge(text, page, utility_id=UTILITY_ID)
-    target, since = card_dates(text, stated, (cvd, cva, fse))
+    target, since = card_dates(text, headed, (cvd, cva, fse))
     return build_tariff(
         utility_id=UTILITY_ID,
         cvd=cvd,
         source_url=SOURCE_URL,
-        publication_label=f"INASEP votre eau au coût-vérité {target}",
+        publication_label=card_label("INASEP votre eau au coût-vérité", target),
         year=target,
         cva=cva,
         fse=fse,

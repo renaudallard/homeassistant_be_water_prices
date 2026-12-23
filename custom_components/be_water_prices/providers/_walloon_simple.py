@@ -327,37 +327,33 @@ FR_MONTHS = {
 }
 
 # A day as these pages write it: "1er janvier 2026", "1 er janvier 2026",
-# "27 avril 2026", "01/02/2025".
-_DAY = r"(\d{1,2})\s?(?:er)?[\s/]{1,3}(\d{1,2}|[^\W\d]{3,9})[\s/]{1,3}(20\d\d)\b"
-# A day that dates a figure: glued to it ("2,87€ HTVA 6% (à partir du
-# 01/02/2025)", "3,6734 €/m³ depuis le 27 avril 2026"), heading CILE's column
-# ("Tarif au 1er janvier 2026") or IEG's card ("A partir du 1er janvier 2026,
-# le prix du m³ ..."). A day anywhere else on a page dates a news item.
+# "27 avril 2026", "01/02/2025". Of "1er janvier au 31 décembre 2026" it is
+# the first.
+DAY = (
+    r"(\d{1,2})\s?(?:er)?[\s/]{1,3}(\d{1,2}|[^\W\d]{3,9})"
+    r"(?:\s{1,3}au\s{1,3}\d{1,2}\s?(?:er)?\s{1,3}[^\W\d]{3,9})?[\s/]{1,3}(20\d\d)\b"
+)
+# A day glued to the figure it dates: "2,87€ HTVA 6% (à partir du 01/02/2025)",
+# "3,6734 €/m³ depuis le 27 avril 2026".
 _SINCE_RE = re.compile(
-    rf"(?:(\d,\d{{1,5}})\s?€[^,]{{0,25}}?(?:\bà\s+partir\s+du|\bdepuis\s+le)|\btarifs?\s+au)\s+{_DAY}"
-    rf"|\b[àa]\s+partir\s+du\s+{_DAY}\s?,\s+le\s+prix",
+    rf"(?<![\d,])(\d{{1,3}},\d{{1,5}})\s?€[^,]{{0,25}}?(?:\bà\s+partir\s+du|\bdepuis\s+le)\s+{DAY}",
     re.IGNORECASE,
 )
-# The heading a card stands under, on a page that can show two years.
-_CARD_HEADING_RE = re.compile(
-    rf"\btarifs?\s+(20\d\d)\b|\b[àa]\s+partir\s+du\s+{_DAY}\s?,\s+le\s+prix", re.IGNORECASE
-)
+# How INASEP and inBW head their card, by its capital: a sentence speaks of
+# "les tarifs 2027". The other operators' own headings stand in their modules.
+TARIFS_RE = re.compile(r"\bT(?:arifs?|ARIFS?)\s+(20\d\d)\b")
+# How far under its heading a card goes. The CVD and the CVA stand within 190
+# characters of it on all three pages that have one.
+_HEADING_REACH = 400
 
-# The phrasings these pages date themselves with. CILE heads its table
-# "au 1er janvier YYYY", INASEP and the Callmepower pages use "Tarifs
-# YYYY" / "en YYYY", and AIEM dates its rates "à partir du 01/01/YYYY" or
-# "depuis le 01 janvier YYYY". Only the 1st of January dates a tariff year:
-# AIEM's CVD line reads "à partir du 01/02/2025", the day it last moved.
+# The phrasings these pages name a year with, for a card nothing else dates.
+# Only the 1st of January dates a tariff year: AIEM's CVD line reads "à
+# partir du 01/02/2025", the day it last moved.
 _PUBLISHED_YEAR_RES = (
-    _CARD_HEADING_RE,
+    re.compile(r"\btarifs?\s+(20\d\d)\b", re.IGNORECASE),
     re.compile(r"(?:\b1\s*er\s+janvier\s+|\b0?1\s+janvier\s+|\b0?1/0?1/)(20\d\d)", re.IGNORECASE),
     re.compile(r"\ben\s+(20\d\d)", re.IGNORECASE),
 )
-
-
-def _last_year(match: re.Match[str]) -> int:
-    """The year a match ends on, whichever of its alternatives matched."""
-    return int([group for group in match.groups() if group is not None][-1])
 
 
 def detect_published_year(text: str, *, today: date | None = None) -> int | None:
@@ -371,16 +367,15 @@ def detect_published_year(text: str, *, today: date | None = None) -> int | None
     """
     now = (today or belgian_today()).year
     # The patterns are tried in order of how much they say. "Tarifs YYYY"
-    # names the card, as IEG's "A partir du 1er février YYYY, le prix" does.
-    # "1er janvier YYYY" dates a rate on it, and the SPGE lines an INASEP
-    # page keeps under a new "Tarifs" heading still carry last year's date,
-    # so it counts only when no heading names the card.
+    # names the card. "1er janvier YYYY" dates a rate on it, and the SPGE
+    # lines an INASEP page keeps under a new "Tarifs" heading still carry
+    # last year's date, so it counts only when no heading names the card.
     # A bare "en YYYY" is prose and counts only when nothing better is on
     # the page, otherwise a forward-looking sentence ("prochaine
     # indexation en 2027") would date the card a year ahead of the rate
     # it carries.
     for pattern in _PUBLISHED_YEAR_RES:
-        found = {_last_year(match) for match in pattern.finditer(text)}
+        found = {int(year) for year in pattern.findall(text)}
         plausible = [year for year in found if now - 1 <= year <= now + 1]
         if not plausible:
             continue
@@ -394,70 +389,123 @@ def detect_published_year(text: str, *, today: date | None = None) -> int | None
     return None
 
 
-def dated_since(text: str) -> list[tuple[float | None, date]]:
-    """Each day the page dates a figure from, with that figure, or with
-    ``None`` for a day that heads a card or a column."""
-    found: list[tuple[float | None, date]] = []
-    for match in _SINCE_RE.finditer(text):
-        amount, *rest = match.groups()
-        day, month, year = (g for g in rest if g is not None)
-        number = int(month) if month.isdecimal() else FR_MONTHS.get(month.lower(), 0)
-        try:
-            since = date(int(year), number, int(day))
-        except ValueError:
-            continue
-        found.append((None if amount is None else to_float(amount), since))
-    return found
+def named_day(match: re.Match[str]) -> date | None:
+    """The day a match of ``DAY`` names, a year on its own standing for its
+    1 January, or ``None`` for one no calendar has."""
+    *before, year = (group for group in match.groups() if group is not None)
+    if not before:
+        return date(int(year), 1, 1)
+    day, month = before[-2:]
+    number = int(month) if month.isdecimal() else FR_MONTHS.get(month.lower(), 0)
+    try:
+        return date(int(year), number, int(day))
+    except ValueError:
+        return None
 
 
-def card_block(text: str, stated: int | None) -> str:
-    """The part of ``text`` that holds the card of the ``stated`` year, the
-    clock's standing in for none.
+def in_force[T](cards: list[tuple[date, T]], year: int | None = None) -> tuple[date, T] | None:
+    """Of ``cards`` and the day each runs from, the one whose day came last, or
+    the first to come when none has.
 
-    The whole of it, unless headings name more than one year: then what
-    stands from that year's to the next one, so the figures come from the
-    card whose year was chosen and not from whichever is printed first.
+    Only the cards of ``year`` count, or without one those of a year next to
+    today's: these pages carry historic references as well.
     """
-    year = stated or belgian_today().year
-    heads = [(match.start(), _last_year(match)) for match in _CARD_HEADING_RE.finditer(text)]
-    if len({named for _, named in heads}) < 2:
-        return text
-    ends = [start for start, _ in heads[1:]] + [len(text)]
-    for (start, named), end in zip(heads, ends, strict=True):
-        if named == year and "CVD" in text[start:end]:
-            return text[start:end]
-    return text
+    today = belgian_today()
+    near = [
+        card
+        for card in cards
+        if (card[0].year == year if year else abs(card[0].year - today.year) <= 1)
+    ]
+    due = [card for card in near if card[0] <= today]
+    if due:
+        return max(due, key=lambda card: card[0])
+    return min(near, key=lambda card: card[0], default=None)
+
+
+def _moved(text: str, figures: tuple[float, ...]) -> list[date]:
+    """The day ``text`` dates each of ``figures`` from: the first it names for
+    one, as a figure said to stay the same next year is not new then."""
+    days: dict[float, date] = {}
+    for match in _SINCE_RE.finditer(text):
+        figure, day = to_float(match.group(1)), named_day(match)
+        if figure in figures and day is not None:
+            days[figure] = min(day, days.get(figure, day))
+    return list(days.values())
+
+
+def _card_cvd(text: str) -> float | None:
+    """The CVD of the card in ``text``, ``None`` when it holds none. A card
+    prints its CVA too, which a line about the CVD alone does not."""
+    try:
+        return parse_cvd(text) if parse_cva(text) is not None else None
+    except ExtractorError:
+        return None
+
+
+def card_under(
+    text: str, heading: re.Pattern[str] | None, year: int | None = None
+) -> tuple[str, date | None]:
+    """The card on a page and the day it runs from: the whole page and
+    ``None`` when no ``heading`` on it heads one.
+
+    A page can show two cards, last year's or the one announced beside the
+    one in force. Each is what stands close under its heading, up to the next
+    one, so that no other figure or day on the page counts. A heading with no
+    card there is a menu entry or a news item. Two can be headed with one
+    year, and the day beside the CVD then tells them apart, or the first is
+    read.
+    """
+    cards: list[tuple[date, str]] = []
+    end = len(text)
+    for match in reversed(list(heading.finditer(text)) if heading else []):
+        start, day = match.start(), named_day(match)
+        card = text[start : min(end, start + _HEADING_REACH)]
+        cvd = _card_cvd(card)
+        if day is not None and cvd is not None:
+            cards.append((max([day, *_moved(card, (cvd,))]), card))
+        end = start
+    chosen = in_force(cards[::-1], year)
+    if chosen is None:
+        return text, date(year, 1, 1) if year else None
+    return chosen[1], chosen[0]
 
 
 def card_dates(
-    text: str, stated: int | None, figures: tuple[float, ...] = ()
-) -> tuple[int, date | None]:
-    """The year of the card in ``text``, and the day it runs from when one of
-    its ``figures`` moved inside that year.
+    text: str, headed: date | None, figures: tuple[float, ...]
+) -> tuple[int | None, date | None]:
+    """The year of the card in ``text``, ``None`` when nothing on it tells, and
+    the day it runs from when the page names one in that year.
 
-    ``stated`` is the year the page names. Without one the day heading the
-    card names it, and without that the clock: the day beside a figure only
-    says when that one last moved. The figures move one by one, so the
-    newest day among theirs dates the card: a December page whose CVA is
-    already next year's is next year's card, whatever its other lines still
-    say. A day beside an amount that is none of ``figures`` announces the
-    amount to come, and once that day is here the page is refused: what was
-    read off it has been replaced. One from before the card's year is a line
-    not updated yet.
+    ``headed`` is the day :func:`card_under` found. Without one, the 1
+    January a figure of the card is dated from names the year, as the CVA and
+    the FSE move on that day, then what :func:`detect_published_year` finds.
+    The figures move one by one, so the newest day among theirs dates the
+    card: a December page whose CVA is already next year's is next year's
+    card, whatever its other lines still say. A day beside any other amount
+    dates that amount, a VAT-inclusive twin or one only announced, and not
+    the card.
     """
-    today = belgian_today()
-    dated = dated_since(text)
-    since = max((day for amount, day in dated if amount is None or amount in figures), default=None)
-    headed = [day.year for amount, day in dated if amount is None]
-    year = stated or max((y for y in headed if abs(y - today.year) <= 1), default=today.year)
-    for amount, day in dated:
-        if amount is None or amount in figures or (since is not None and day <= since):
-            continue
-        if date(year, 1, 1) <= day <= today:
-            raise ExtractorError(f"the page prints {amount} from {day}, not the figures read")
-    if since is None or not year <= since.year <= today.year + 1:
+    this_year = belgian_today().year
+    moved = _moved(text, figures)
+    if headed is not None:
+        moved.append(headed)
+        year: int | None = headed.year
+    else:
+        januaries = {day.year for day in moved if (day.month, day.day) == (1, 1)}
+        near = januaries & {this_year - 1, this_year, this_year + 1}
+        year = max(near) if near else detect_published_year(text)
+    since = max(moved, default=None)
+    if since is None or not (year or this_year) <= since.year <= this_year + 1:
         return year, None
     return since.year, since
+
+
+def card_label(prefix: str, year: int | None) -> str:
+    """``prefix`` and the ``year`` of the card, saying so when the page states
+    none and the clock stands in for it."""
+    if year is None:
+        return f"{prefix} {belgian_today().year} (page states no year)"
+    return f"{prefix} {year}"
 
 
 def build_tariff(
@@ -466,7 +514,7 @@ def build_tariff(
     cvd: float,
     source_url: str,
     publication_label: str,
-    year: int,
+    year: int | None,
     cva: float,
     fse: float,
     vat_rate: float,
@@ -476,12 +524,12 @@ def build_tariff(
 
     Materialises the redevance as ``20·CVD + 30·CVA``, the CVA and FSE
     being what :func:`spge_components` read off the card and ``vat_rate``
-    what :func:`stated_vat_rate` did. ``valid_from`` dates a
-    rate that took effect inside ``year``; it defaults to 1 January,
-    which is when the CWaPE cards normally turn over. A card dated last
-    year, a page not yet updated in January, stands until 31 March like
-    every other utility's, rather than counting as stale from the first
-    day of the year.
+    what :func:`stated_vat_rate` did. ``year`` is ``None`` when the page
+    states none, and the clock's then. ``valid_from`` dates a rate that took
+    effect inside it; it defaults to 1 January, which is when the CWaPE
+    cards normally turn over. A card dated last year, a page not yet updated
+    in January, stands until 31 March like every other utility's, rather
+    than counting as stale from the first day of the year.
     """
     if not _MIN_PLAUSIBLE_CVD <= cvd <= _MAX_PLAUSIBLE_CVD:
         # The shared page scan applies this window; the four extractors
@@ -490,6 +538,8 @@ def build_tariff(
         raise ExtractorError(
             f"{utility_id} CVD {cvd} is outside [{_MIN_PLAUSIBLE_CVD}, {_MAX_PLAUSIBLE_CVD}]"
         )
+    this_year = belgian_today().year
+    year = year or this_year
     redevance = 20.0 * cvd + 30.0 * cva
     tariff = WaterTariff(
         utility=utility_id,
@@ -504,7 +554,7 @@ def build_tariff(
         fse_eur_per_m3=fse,
         vat_rate=vat_rate,
     )
-    return carry_prior_year_card(tariff, belgian_today().year)
+    return carry_prior_year_card(tariff, this_year)
 
 
 def parse_tariff(
@@ -513,26 +563,21 @@ def parse_tariff(
     utility_id: str,
     source_url: str,
     label_prefix: str,
+    heading: re.Pattern[str] | None = None,
     year: int | None = None,
 ) -> WaterTariff:
-    """One-call parser for any of the small Walloon intercommunales."""
+    """One-call parser for any of the small Walloon intercommunales, whose page
+    heads its card with ``heading`` if it does."""
     page = page_text(html)
-    stated = year or detect_published_year(page)
-    # Dated by the clock only as a last resort, and said so, as SWDE's is.
-    text = card_block(page, stated)
+    text, headed = card_under(page, heading, year)
     cvd = parse_cvd(text)
     cva, fse = read_spge(text, page, utility_id=utility_id)
-    target, since = card_dates(text, stated, (cvd, cva, fse))
-    stated = stated or since is not None
+    target, since = card_dates(text, headed, (cvd, cva, fse))
     return build_tariff(
         utility_id=utility_id,
         cvd=cvd,
         source_url=source_url,
-        publication_label=(
-            f"{label_prefix} {target}"
-            if stated
-            else f"{label_prefix} {target} (page states no year)"
-        ),
+        publication_label=card_label(label_prefix, target),
         year=target,
         cva=cva,
         fse=fse,
@@ -547,6 +592,7 @@ async def fetch_tariff(
     utility_id: str,
     source_url: str,
     label_prefix: str,
+    heading: re.Pattern[str] | None,
 ) -> WaterTariff:
     """Async fetch + parse for a small-Walloon utility."""
     return await fetch_and_parse(
@@ -556,6 +602,7 @@ async def fetch_tariff(
         utility_id=utility_id,
         source_url=source_url,
         label_prefix=label_prefix,
+        heading=heading,
     )
 
 
@@ -565,6 +612,7 @@ def build_extractor(
     label: str,
     source_url: str,
     publication_label_prefix: str,
+    heading: re.Pattern[str] | None = None,
 ) -> WaterExtractor:
     """Return a fully-wired :class:`WaterExtractor` for a small-Walloon utility."""
 
@@ -574,6 +622,7 @@ def build_extractor(
             utility_id=utility_id,
             source_url=source_url,
             label_prefix=publication_label_prefix,
+            heading=heading,
         )
 
     return WaterExtractor(

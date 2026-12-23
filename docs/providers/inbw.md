@@ -1,7 +1,7 @@
 # inBW
 
 Module: `custom_components/be_water_prices/providers/inbw.py`, using
-`build_tariff`, `detect_published_year` and `spge_components` from
+`build_tariff`, `card_under`, `card_dates` and `spge_components` from
 `custom_components/be_water_prices/providers/_walloon_simple.py`.
 Tests: `tests/test_inbw.py`, plus the inBW cases in
 `tests/test_parser_cross_checks.py` and `tests/test_walloon_small.py`.
@@ -65,7 +65,7 @@ off, which let anyone on the path answer for inBW.
 
 ## How each figure is read
 
-`parse_tariff` in the module walks the first `<table>`.
+`parse_tariff` in the module reads the `<table>` with a full-CVD row.
 `_row_amount_after_label` finds the row whose first cell holds every
 keyword and returns the first amount in its Prix unitaire cell; a section
 heading row with no amount falls through to the unlabelled row below it.
@@ -80,11 +80,12 @@ heading row with no amount falls through to the unlabelled row below it.
   (82,440 / 30 = 2,748). The redevance cell shows 30 x CVA, not the CVA.
 - FSE: the "Fonds Social" heading row falls through to the row below it
   (0,0339).
-- Several tables with a full-CVD row are refused when their CVDs differ:
-  the tables name no year.
-- Year: `detect_published_year` over the page text ("Tarifs 2026"). With
-  no year it can read, the clock's year is used. A figure the text dates
-  in a later year makes it that year's card (`card_dates`).
+- Several tables with a full-CVD row are refused when their CVDs or CVAs
+  differ: the tables name no year.
+- Year: the "Tarifs 2026" heading (`card_under`, `TARIFS_RE`). A figure
+  dated in a later year under it makes it that year's card (`card_dates`).
+  Without the heading the dates beside the figures give the year, and with
+  none of those the clock, which the label then says.
 - `yearly_fixed_fee`: `20 x CVD + 30 x CVA`, computed by `build_tariff`
   (134,44 EUR on the fixture), which also holds the CVD to the 1.5 to 6.0
   EUR/m³ window.
@@ -102,8 +103,8 @@ the fetch.
 
 ### Dates
 
-- `valid_from` is the newest day the text dates a figure from ("2,60 €/m³
-  depuis le ...") when it is in the card's year, else 1 January;
+- `valid_from` is the newest day the text dates one of the figures from
+  ("2,60 €/m³ depuis le ...") when it is in the card's year, else 1 January;
   `valid_until` 31 December. A page still on last
   year's card in January is dated last year and stands until 31 March
   (`tests/test_inbw.py` pins it with the clock at 5 January 2027).
@@ -117,8 +118,7 @@ the fetch.
   different CVDs or CVAs, a first block that is not
   half the CVD, a redevance that is not 20 x CVD, a CVD outside the
   window, a missing CVA or Fonds Social row, a CVA or FSE outside its
-  window; text that dates another amount in the card's year, newer than the
-  figures read (`card_dates`).
+  window.
 
 ## Checks
 
