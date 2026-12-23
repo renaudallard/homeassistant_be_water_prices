@@ -38,11 +38,12 @@ after SWDE.
 `parse_tariff` in the module, the same pattern as SWDE and inBW: the CVD
 parsed live, the CVA and FSE read off the table.
 
-- The first `<table>` on the page is the card; none raises.
-- Year: `detect_published_year` over the page text, which reads "Tarif au
-  1er janvier 2026" (an older "à partir du 1er janvier 2022" elsewhere on
-  the page is too far from today to count). With no year it can read, the
-  clock's year is used.
+- The table with a C.V.D row is the card; none raises. With several, the
+  one whose heading names the year is taken, and any other count of those
+  is refused.
+- Year: read off the table's own headings, "Tarif au 1er janvier 2026", and
+  nothing else on the page: the alerts above it are dated too. With no
+  year it can read, the clock's year is used.
 - Column (`_value_column`): the value column whose heading names that
   year. With a single value column that one is read. With two or more and
   none naming the year the table is refused, since "new | old" and "old |
@@ -66,7 +67,8 @@ its window (1 to 10 EUR/m³ for the CVA, 0,01 to 0,2 for the FSE).
 
 ### Dates
 
-- `valid_from` 1 January of the card's year, `valid_until` 31 December.
+- `valid_from` is the day the column's heading names (`card_dates`),
+  `valid_until` 31 December.
 - A page still on last year's card in January is dated last year and
   stands until 31 March (`carry_prior_year_card`); `tests/test_cile.py`
   pins it with the clock at 5 January 2027.
@@ -76,8 +78,8 @@ its window (1 to 10 EUR/m³ for the CVA, 0,01 to 0,2 for the FSE).
 - Network errors, timeouts, HTTP 5xx and 429 raise `TransientFetchError`;
   other HTTP errors and a redirect off the site or off https raise
   `ExtractorError`.
-- `ExtractorError`: no table, no C.V.D row, a multi-column table with no
-  column naming the year, a CVD outside the window, a C.V.A or Fonds
+- `ExtractorError`: no table, no C.V.D row, several tables with not one for
+  the year, a multi-column table with no column naming the year, a CVD outside the window, a C.V.A or Fonds
   social row gone or outside its window.
 
 ## Checks

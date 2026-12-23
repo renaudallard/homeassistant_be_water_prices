@@ -54,15 +54,29 @@ from bs4 import BeautifulSoup, Tag
 
 from ..const import REGION_WALLONIA
 from ._html import extract_amounts, fetch_and_parse
-from ._walloon_simple import build_tariff, detect_published_year, spge_components, stated_vat_rate
-from .base import ExtractorError, WaterExtractor, WaterTariff, belgian_today
+from ._walloon_simple import (
+    build_tariff,
+    card_dates,
+    detect_published_year,
+    spge_components,
+    stated_vat_rate,
+)
+from .base import ExtractorError, WaterExtractor, WaterTariff
 
 UTILITY_ID = "cile"
 LABEL = "CILE"
 SOURCE_URL = "https://www.cile.be/facturation/le-prix-de-leau"
 
 
-def _value_column(table: Tag, year: int | None) -> int:
+def _headings(table: Tag) -> list[str]:
+    """The cells of the table's first row."""
+    head = table.find("tr")
+    if not isinstance(head, Tag):
+        return []
+    return [c.get_text(" ", strip=True) for c in head.find_all(["td", "th"])]
+
+
+def _value_column(cells: list[str], year: int) -> int:
     """The column whose heading names ``year``, else the only one there is.
 
     The table has one value column today. Should a comparison column
@@ -72,14 +86,9 @@ def _value_column(table: Tag, year: int | None) -> int:
     which year the household got billed, so a table this cannot place the
     year in is refused instead.
     """
-    head = table.find("tr")
-    cells: list[str] = []
-    if isinstance(head, Tag):
-        cells = [c.get_text(" ", strip=True) for c in head.find_all(["td", "th"])]
-        if year is not None:
-            for index, cell in enumerate(cells):
-                if index > 0 and str(year) in cell:
-                    return index
+    for index, cell in enumerate(cells):
+        if index > 0 and str(year) in cell:
+            return index
     if len(cells) > 2:
         raise ExtractorError(
             f"CILE's table has {len(cells) - 1} value columns and none of them names "
@@ -104,15 +113,33 @@ def _row_amount(table: Tag, row_label: str, column: int = -1) -> float | None:
 def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
     """Parse a captured ``cile.be/facturation/le-prix-de-leau`` page."""
     soup = BeautifulSoup(html, "html.parser")
-    table = soup.find("table")
-    if not isinstance(table, Tag):
+    if soup.find("table") is None:
         raise ExtractorError("could not locate CILE tariff table")
+    tables = [t for t in soup.find_all("table") if _row_amount(t, "c.v.d") is not None]
+    if not tables:
+        raise ExtractorError("could not find CILE CVD row")
 
     # The table is headed "Tarif au 1er janvier YYYY": date the card from
     # that rather than the clock, so a page still on last year's card in
-    # January looks stale instead of being relabelled as this year's.
-    target = year or detect_published_year(soup.get_text(" ", strip=True)) or belgian_today().year
-    column = _value_column(table, target)
+    # January looks stale instead of being relabelled as this year's. The
+    # rest of the page, whose alerts are dated too, counts only when the
+    # table names no year.
+    text = soup.get_text(" ", strip=True)
+    headings = " ".join(cell for t in tables for cell in _headings(t))
+    named = year or detect_published_year(headings)
+    if named is None:
+        named, since = card_dates(headings, None)
+        if since is None:
+            named = detect_published_year(text) or named
+    table = tables[0]
+    if len(tables) > 1:
+        dated = [t for t in tables if str(named) in " ".join(_headings(t))]
+        if len(dated) != 1:
+            raise ExtractorError(f"CILE shows {len(tables)} tariff tables and not one for {named}")
+        table = dated[0]
+    cells = _headings(table)
+    column = _value_column(cells, named)
+    target, since = card_dates(cells[column] if cells else "", named)
 
     cvd = _row_amount(table, "c.v.d", column)
     if cvd is None:
@@ -132,7 +159,8 @@ def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
         year=target,
         cva=cva,
         fse=fse,
-        vat_rate=stated_vat_rate(soup.get_text(" ", strip=True), label="CILE"),
+        vat_rate=stated_vat_rate(text, label="CILE"),
+        valid_from=since,
     )
 
 

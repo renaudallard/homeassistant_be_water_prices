@@ -100,29 +100,26 @@ def test_a_rate_dated_in_an_earlier_year_keeps_january() -> None:
     assert parse_tariff(html, year=2026).valid_from == date(2026, 1, 1)
 
 
-def test_the_cva_date_does_not_stand_in_for_a_missing_cvd_date() -> None:
+def test_the_newest_of_the_figures_dates_dates_the_card() -> None:
     page = fixture_html("inasep_2026.html")
-    # The CVA is dated 1 January on the real page, which is also the
-    # default, so move it to a day that would show up if it were read.
     cva_date = "depuis le 1<sup>er</sup> janvier 2026"
     assert page.count(cva_date) == 1
     html = page.replace("depuis le 27 avril 2026", "").replace(cva_date, "depuis le 15 mars 2026")
     t = parse_tariff(html, year=2026)
     assert t.cvd_eur_per_m3 == 3.6734
-    assert t.valid_from == date(2026, 1, 1)
+    assert t.valid_from == date(2026, 3, 15)
 
 
 def test_a_page_still_on_last_years_card_is_dated_last_year(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from custom_components.be_water_prices.providers import _walloon_simple, inasep
+    from custom_components.be_water_prices.providers import _walloon_simple
 
     class _FakeDate(date):
         @classmethod
         def today(cls) -> date:
             return date(2027, 1, 5)
 
-    monkeypatch.setattr(inasep, "belgian_today", _FakeDate.today)
     monkeypatch.setattr(_walloon_simple, "belgian_today", _FakeDate.today)
     t = parse_tariff(fixture_html("inasep_2026.html"))
     assert t.valid_from == date(2026, 4, 27)

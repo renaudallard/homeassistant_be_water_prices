@@ -73,10 +73,11 @@ as printed. A figure the page does not print, or one outside its window
   "01/02/2025" is the day the CVD last moved. A page that states no year
   is dated by the Belgian clock (`belgian_today`) and labelled "(page
   states no year)".
-- `valid_from`: `effective_date` reads the "(à partir du DD/MM/YYYY)" next
-  to "Valeur actuelle du CVD". It moves `valid_from` only when that day is
-  in the card's own year. The fixture's 01/02/2025 is the previous change,
-  so the 2026 card runs from 1 January.
+- `valid_from`: the newest of the days glued to the three figures, "2,87€
+  HTVA 6% (à partir du DD/MM/YYYY)" (`card_dates`). The fixture's CVD
+  dates from 01/02/2025, its CVA from 01/01/2026, so the 2026 card runs
+  from 1 January. A figure already dated next year makes the card next
+  year's.
 - `valid_until` is 31 December, or 31 March of the current year for a card
   of an earlier year (`carry_prior_year_card`).
 
@@ -86,7 +87,8 @@ as printed. A figure the page does not print, or one outside its window
   (`fetch_text` in `providers/_pdf.py`); other HTTP errors and a redirect
   off the site or off https raise `ExtractorError`.
 - `ExtractorError`: no CVD at all, no CVD inside the window, a CVA or FSE
-  not printed or outside its window.
+  not printed or outside its window; a page that dates another amount in
+  the card's year, newer than the figures read (`card_dates`).
 
 ## Checks
 
@@ -98,9 +100,8 @@ as printed. A figure the page does not print, or one outside its window
 
 ## Quirks
 
-- Because the page states no year that the parser reads, a page left on
-  last year's rates in January is served as this year's card and does not
-  go stale by date.
+- The page has no heading with a year: the days beside its figures date it.
+  A page left on last year's rates in January is dated last year by them.
 - `tests/test_walloon_small.py` pins the example trap: with a larger figure
   in an example, only the "actuelle du CVD" anchor still gets the value
   right.

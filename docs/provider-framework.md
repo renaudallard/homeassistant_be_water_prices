@@ -333,7 +333,7 @@ publication_label_prefix=)`, which wires `fetch_tariff` and
 `_webdev_card.parse_card`. The others parse their own page and use the
 pieces:
 
-- `parse_cvd(html)`: the CVD off a prose page. It tries "actuelle du CVD"
+- `parse_cvd(text)`: the CVD off a prose page's `page_text(html)`. It tries "actuelle du CVD"
   and then "distribution (CVD)", taking the largest value inside the
   plausibility window (1.5 to 6.0 EUR/m³), then the largest "CVD ... N €"
   in the window that is not the CVA the page prints. Largest, because a CVD only
@@ -349,8 +349,9 @@ pieces:
   fetch, and so does one outside its window, 1 to 10 EUR/m³ for the CVA
   and 0,01 to 0,2 for the FSE, which is what a decimal place out or one
   label's number read for the other looks like.
-- `read_spge(text, utility_id=)`: reads the CVA and FSE off a prose page
-  (`parse_cva`, `parse_fse`) and hands them to `spge_components`.
+- `read_spge(text, page, utility_id=)`: reads the CVA and FSE of the card in
+  `text` (`parse_cva`, `parse_fse`), an FSE it lacks off the whole `page`,
+  and hands them to `spge_components`.
 - `stated_vat_rate(text, label=)`: the VAT rate a Walloon page states
   ("TVA : 6 %", "TVA de 6%", "HTVA 6%", "6 % TVA", SWDE's "VAT ... 6 %"),
   `DEFAULT_VAT_RATE` when it states none, and an `ExtractorError` when it
@@ -359,8 +360,12 @@ pieces:
   cva=, fse=, vat_rate=, valid_from=None)`: refuses a CVD outside the window, sets the
   redevance to `20 x CVD + 30 x CVA`, dates the card from `valid_from` or
   1 January to 31 December, and passes it through `carry_prior_year_card`.
-- `effective_date(text, year)`: the "à partir du DD/MM/YYYY" AIEM prints
-  beside its CVD, when that day is in `year`.
+- `card_block(text, stated)`: the part of a page under the heading of the
+  stated year ("Tarifs YYYY", "A partir du ..., le prix"), when headings
+  name more than one; the whole text otherwise.
+- `card_dates(text, stated)`: the card's year and the day it runs from. The
+  newest day the page glues to a figure ("N € ... depuis le", "à partir
+  du") or heads its card with wins over an older stated year.
 
 ### `_postcodes.py`: the postcode resolver
 

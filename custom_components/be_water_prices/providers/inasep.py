@@ -53,22 +53,22 @@ one.
 from __future__ import annotations
 
 import re
-from datetime import date
 
 import aiohttp
-from bs4 import BeautifulSoup
 
 from ..const import REGION_WALLONIA
 from ._html import fetch_and_parse
 from ._pdf import to_float
 from ._walloon_simple import (
-    FR_MONTHS,
     build_tariff,
+    card_block,
+    card_dates,
     detect_published_year,
+    page_text,
     read_spge,
     stated_vat_rate,
 )
-from .base import ExtractorError, WaterExtractor, WaterTariff, belgian_today
+from .base import ExtractorError, WaterExtractor, WaterTariff
 
 UTILITY_ID = "inasep"
 LABEL = "INASEP"
@@ -79,59 +79,31 @@ SOURCE_URL = "https://www.inasep.be/prix-de-leau-et-evolution"
 # superscript ``³`` becomes a plain ``3``. Tolerate accent-stripped
 # spellings of "Coût" and "Vérité".
 #
-# The day the rate took effect follows the unit: "3,6734 €/m³ depuis le
-# 27 avril 2026" (bs4 renders the unit as "€ €/m 3"). It is captured as
-# part of the same match so only a date glued to the CVD counts; the
-# CVA's own "depuis le 1er janvier" a few words later cannot answer for
-# it.
-#
 # Every optional piece of whitespace is tied to its literal. A shape
 # like `\s*X?\s+` lets the engine split one run of spaces two ways and
 # try every split when the match fails, which is quadratic in the run:
 # a page with a few thousand spaces after the date held the parser for
 # seconds, and the body cap allows millions.
 _CVD_RE = re.compile(
-    r"Co[ûu]t.{0,3}V[ée]rit[ée]\s+Distribution\s*\(CVD\)\s*(?:=\s*)?([\d]+,\d{1,5})\s*€"
-    r"(?:\s*€)?(?:\s*/\s*m\s*[³3]?)?"
-    r"(?:\s*depuis\s+le\s+(\d{1,2})(?:\s*er)?\s+([a-zéû]+)\s+(20\d\d))?",
+    r"Co[ûu]t.{0,3}V[ée]rit[ée]\s+Distribution\s*\(CVD\)\s*(?:=\s*)?([\d]+,\d{1,5})\s*€",
     re.IGNORECASE | re.DOTALL,
 )
 
 
-def _cvd_effective_date(match: re.Match[str], year: int) -> date | None:
-    """The day the CVD applies from, when the page dates it inside ``year``.
-
-    A date in an earlier year means the rate has been in force since
-    before the card, and the card itself then runs from 1 January.
-    """
-    day, month_name, since_year = match.group(2), match.group(3), match.group(4)
-    if day is None:
-        return None
-    month = FR_MONTHS.get(month_name.lower())
-    if month is None or int(since_year) != year:
-        return None
-    try:
-        return date(year, month, int(day))
-    except ValueError:
-        return None
-
-
 def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
     """Parse a captured INASEP page."""
-    soup = BeautifulSoup(html, "html.parser")
-    for tag in soup(["script", "style"]):
-        tag.decompose()
-    text = soup.get_text(" ", strip=True)
+    # The block is headed "Tarifs YYYY": date the card from that rather
+    # than the clock, so a page still on last year's card in January
+    # looks stale instead of being relabelled as this year's.
+    page = page_text(html)
+    stated = year or detect_published_year(page)
+    text = card_block(page, stated)
     match = _CVD_RE.search(text)
     if match is None:
         raise ExtractorError("could not find INASEP CVD on the tariff page")
     cvd = to_float(match.group(1))
-
-    # The block is headed "Tarifs YYYY": date the card from that rather
-    # than the clock, so a page still on last year's card in January
-    # looks stale instead of being relabelled as this year's.
-    target = year or detect_published_year(text) or belgian_today().year
-    cva, fse = read_spge(text, utility_id=UTILITY_ID)
+    cva, fse = read_spge(text, page, utility_id=UTILITY_ID)
+    target, since = card_dates(text, stated, (cvd, cva, fse))
     return build_tariff(
         utility_id=UTILITY_ID,
         cvd=cvd,
@@ -140,8 +112,8 @@ def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
         year=target,
         cva=cva,
         fse=fse,
-        vat_rate=stated_vat_rate(text, label=UTILITY_ID),
-        valid_from=_cvd_effective_date(match, target),
+        vat_rate=stated_vat_rate(page, label=UTILITY_ID),
+        valid_from=since,
     )
 
 

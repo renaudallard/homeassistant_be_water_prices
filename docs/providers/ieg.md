@@ -60,8 +60,10 @@ window (1 to 10 EUR/m³ for the CVA, 0,01 to 0,2 for the FSE).
 
 - `detect_published_year` reads "1er janvier 2026" off the page. With no
   year it can read, the clock's year is used.
-- `valid_from` is 1 January of that year (the "à partir du" date reader,
-  `effective_date`, only binds to AIEM's "actuelle du CVD" phrasing).
+- On a page showing two years' cards, `card_block` takes the figures from
+  under the "A partir du ..., le prix du m³" heading of that year.
+- `valid_from` is the day in that heading (`card_dates`), so a card headed
+  "A partir du 1er avril 2027" runs from 1 April.
 - `valid_until` is 31 December, or 31 March of the current year for a card
   of an earlier year (`carry_prior_year_card`): a page still on last year's
   card in January stands until then and goes stale after.
