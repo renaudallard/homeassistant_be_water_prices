@@ -141,7 +141,8 @@ default to swap it for.
 - `TransientFetchError`: network error, timeout, HTTP 5xx or 429. Never
   answered with last year's card.
 - `ExtractorError`: a 3xx or 4xx answer, an empty one when last year's is
-  empty too or after 31 March ("not published, or an invalid GUID"), one
+  empty too or after 31 March ("not published, or an invalid GUID", or for
+  a commune gone from the dropdown a line asking to choose it again), one
   without "Basistarief", no "Basistarief per m³" block, no drinkwater row,
   a missing leg, an unshowable leg on the default card, a dropdown with no
   options.

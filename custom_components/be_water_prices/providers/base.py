@@ -336,6 +336,26 @@ def in_force_on(tariff: WaterTariff, day: date) -> bool:
     return tariff.valid_from <= day and (until is None or day <= until)
 
 
+async def refuse_a_dropped_commune(
+    label: str, listing: Awaitable[tuple[CommuneOption, ...]], commune: str
+) -> None:
+    """Raise when ``listing`` no longer offers ``commune``.
+
+    Asked once a commune's card could not be had: an id the operator dropped
+    fails the way an outage or a year not out yet does, and no retry helps
+    it. A list that cannot be read tells nothing.
+    """
+    try:
+        communes = await listing
+    except ExtractorError:
+        return
+    if all(option.id != commune for option in communes):
+        # The commune is not named: the message reaches the diagnostics.
+        raise ExtractorError(
+            f"{label} no longer lists the saved commune; choose it again in the entry's settings"
+        ) from None
+
+
 def relabel_with_human_commune(
     tariff: WaterTariff, *, commune_id: str, commune_label: str | None
 ) -> WaterTariff:

@@ -498,3 +498,36 @@ def test_the_printed_comforttarief_is_read_and_checked() -> None:
         assert card.comfort_eur_per_m3 == comfort
     with pytest.raises(ExtractorError, match="not 2x the basis"):
         parse_commune_tariff(page.replace("5,8502", "6,1000"), year=2026, commune_label="Halle")
+
+
+@pytest.mark.parametrize(
+    ("listed", "message"),
+    [
+        (True, "nothing for 2025"),
+        (False, "no longer lists the saved commune; choose it again"),
+        (None, "nothing for 2025"),
+    ],
+)
+async def test_a_commune_dropped_from_the_list_asks_to_choose_again(
+    monkeypatch: pytest.MonkeyPatch, listed: bool | None, message: str
+) -> None:
+    """The Repair offered a retry alone, which a dropped id never gets past."""
+    from datetime import date
+
+    from custom_components.be_water_prices.providers import de_watergroep as dwg
+    from custom_components.be_water_prices.providers._pdf import memoise_text_fetches
+    from custom_components.be_water_prices.providers.base import CommuneOption
+
+    pin_belgian_today(monkeypatch, date(2026, 1, 20), dwg)
+    commune = "{0891C1A3-FD27-4C36-AC3D-2743CD8FA2E6}"
+    ids = [dwg._DEFAULT_COMMUNE_GUID, *([commune] if listed else [])]
+    lister = AsyncMock(return_value=tuple(CommuneOption(id=i, label="x") for i in ids))
+    if listed is None:
+        lister.side_effect = ExtractorError("list down")
+    monkeypatch.setattr(dwg, "list_communes", lister)
+    empty = '<div class="collapse"></div>'
+    url = dwg.COMMUNE_DETAIL_URL_FMT.format
+    store = {f"{url(year=y)}#dwg_l={commune}": empty for y in (2025, 2026)}
+    with memoise_text_fetches(store), pytest.raises(ExtractorError, match=message) as err:
+        await dwg.fetch_for_commune(None, commune)  # type: ignore[arg-type]
+    assert listed is not False or commune not in str(err.value)

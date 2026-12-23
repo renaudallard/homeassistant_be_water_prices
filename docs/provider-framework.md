@@ -89,6 +89,9 @@ Helpers in `base.py`:
   so a utility that publishes late in January does not raise the
   stale-snapshot Repair on day one. A card of `target_year` or later is
   returned as it is.
+- `refuse_a_dropped_commune(label, listing, commune)`: raises when the
+  operator's list no longer offers a commune whose card could not be had, so
+  the Repair card says to choose it again (Farys, De Watergroep).
 - `vat_from_pair(label, ex_vat, with_vat)` / `vat_from_percent(label,
   percent)`: the VAT rate a card gives, from a figure and its VAT-inclusive
   twin or from a stated percentage. A pair gives the whole percentage

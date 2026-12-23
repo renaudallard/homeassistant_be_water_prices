@@ -72,6 +72,7 @@ from .base import (
     belgian_today,
     carry_prior_year_card,
     newest_published,
+    refuse_a_dropped_commune,
     vat_from_pair,
 )
 
@@ -439,6 +440,11 @@ async def fetch_for_commune(session: aiohttp.ClientSession, commune: str) -> Wat
             err,
             _DEFAULT_COMMUNE_LABEL,
         )
+    except CardNotPublished:
+        # An id De Watergroep dropped from its list, eight of them in
+        # December 2026, gets the same empty answer as a year not out yet.
+        await refuse_a_dropped_commune(LABEL, list_communes(session), commune)
+        raise
     return await _newest_commune_card(session, _DEFAULT_COMMUNE_GUID, _DEFAULT_COMMUNE_LABEL)
 
 
