@@ -849,7 +849,7 @@ async def test_live_tracking_follows_a_changed_auto_discovered_meter(
     async def _fetch(_session: Any) -> WaterTariff:
         return _fresh_tariff()
 
-    async def _discover(_hass: HomeAssistant) -> tuple[str | None, int]:
+    async def _discover(_hass: HomeAssistant, _ours: Any = ()) -> tuple[str | None, int]:
         return discovered, 1 if discovered else 0
 
     entry = MockConfigEntry(
@@ -2050,6 +2050,8 @@ async def test_energy_dashboard_discovery_and_override(hass: HomeAssistant) -> N
     with patch("homeassistant.components.energy.async_get_manager", new=_get_manager):
         # Two water sources: the first is billed and the count says so.
         assert await _discover_energy_water_meter(hass) == ("sensor.wm", 2)
+        # This integration's own sensor, listed there too, is no meter.
+        assert await _discover_energy_water_meter(hass, ["sensor.wm"]) == ("sensor.second_wm", 1)
 
         # No water source configured, and no energy data at all.
         manager.data = {"energy_sources": [{"type": "grid", "stat_energy_from": "sensor.grid"}]}
@@ -2183,7 +2185,7 @@ async def test_repointed_meter_does_not_inherit_the_old_meter_baseline(
     async def _fetch(_session: Any) -> WaterTariff:
         return _fresh_tariff()
 
-    async def _discover(_hass: HomeAssistant) -> tuple[str | None, int]:
+    async def _discover(_hass: HomeAssistant, _ours: Any = ()) -> tuple[str | None, int]:
         return discovered, 1 if discovered else 0
 
     async def _recorder(
@@ -2695,7 +2697,7 @@ async def test_cost_floor_drops_at_rollover_for_a_never_anchored_cycle(
     async def _fetch(_session: Any) -> WaterTariff:
         return _fresh_tariff()
 
-    async def _discover(_hass: HomeAssistant) -> tuple[str | None, int]:
+    async def _discover(_hass: HomeAssistant, _ours: Any = ()) -> tuple[str | None, int]:
         # An external statistic id, not an entity: hass.states.get() is None.
         return "watermeter:daily_consumption", 1
 
@@ -3007,7 +3009,7 @@ async def test_undatable_cost_floor_from_an_older_store_is_dropped(
     async def _fetch(_session: Any) -> WaterTariff:
         return _fresh_tariff()
 
-    async def _discover(_hass: HomeAssistant) -> tuple[str | None, int]:
+    async def _discover(_hass: HomeAssistant, _ours: Any = ()) -> tuple[str | None, int]:
         return "watermeter:daily_consumption", 1
 
     entry = MockConfigEntry(
@@ -3069,7 +3071,7 @@ async def test_never_anchored_entry_keeps_reporting_through_a_recorder_gap(
     async def _fetch(_session: Any) -> WaterTariff:
         return _fresh_tariff()
 
-    async def _discover(_hass: HomeAssistant) -> tuple[str | None, int]:
+    async def _discover(_hass: HomeAssistant, _ours: Any = ()) -> tuple[str | None, int]:
         return "watermeter:daily_consumption", 1
 
     entry = MockConfigEntry(
@@ -3201,7 +3203,7 @@ async def test_served_volume_does_not_walk_back_without_an_anchor(
     async def _fetch(_session: Any) -> WaterTariff:
         return _fresh_tariff()
 
-    async def _discover(_hass: HomeAssistant) -> tuple[str | None, int]:
+    async def _discover(_hass: HomeAssistant, _ours: Any = ()) -> tuple[str | None, int]:
         return "myintegration:water_consumption", 1
 
     entry = MockConfigEntry(
@@ -3699,7 +3701,7 @@ async def test_several_energy_water_sources_raise_a_repair(hass: HomeAssistant) 
     async def _fetch(_session: Any) -> WaterTariff:
         return _fresh_tariff()
 
-    async def _discover(_hass: HomeAssistant) -> tuple[str | None, int]:
+    async def _discover(_hass: HomeAssistant, _ours: Any = ()) -> tuple[str | None, int]:
         return "sensor.hot_water", 2
 
     entry = MockConfigEntry(
@@ -3737,7 +3739,7 @@ async def test_one_energy_water_source_raises_nothing(hass: HomeAssistant) -> No
     async def _fetch(_session: Any) -> WaterTariff:
         return _fresh_tariff()
 
-    async def _discover(_hass: HomeAssistant) -> tuple[str | None, int]:
+    async def _discover(_hass: HomeAssistant, _ours: Any = ()) -> tuple[str | None, int]:
         return "sensor.wm", 1
 
     entry = MockConfigEntry(

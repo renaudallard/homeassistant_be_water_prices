@@ -288,7 +288,7 @@ async def test_the_coordinator_a_reload_replaced_leaves_the_new_cards_up(
     async def _fetch(_session: Any) -> WaterTariff:
         return _fresh_tariff()
 
-    async def _discover(_hass: HomeAssistant) -> tuple[str | None, int]:
+    async def _discover(_hass: HomeAssistant, _ours: Any = ()) -> tuple[str | None, int]:
         return "sensor.hot_water", 2
 
     entry = MockConfigEntry(

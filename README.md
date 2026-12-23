@@ -406,7 +406,9 @@ auto-resolves cleanly.
      **Leave blank** to auto-pick the meter you already configured in
      HA's Energy dashboard (Settings → Dashboards → Energy → Water
      consumption); set it only when you want a different sensor than
-     what the Energy dashboard sees. The dashboard's water source may
+     what the Energy dashboard sees. This integration's own
+     year-to-date consumption is not offered and is passed over in the
+     dashboard: it follows the meter. The dashboard's water source may
      also be an external statistic another integration imports, such
      as Niko Home Control's; see
      [Refresh cadence](#refresh-cadence) for how often it is read. The

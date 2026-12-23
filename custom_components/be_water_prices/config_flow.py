@@ -119,6 +119,7 @@ from .const import (
     REGION_BRUSSELS,
     REGION_FLANDERS,
 )
+from .coordinator_meter import own_entities
 from .providers import all_extractors, async_load, get
 from .providers._pdf import error_text, first_line
 from .providers._postcodes import resolve_candidates as _resolve_candidates
@@ -203,6 +204,7 @@ def _whole_number(low: int, high: int) -> vol.All:
 
 
 def _options_schema(
+    hass: HomeAssistant,
     current: dict[str, Any],
     *,
     household: bool,
@@ -249,7 +251,7 @@ def _options_schema(
     # Optional: a water-meter sensor (cumulative m³) that powers the
     # ``current_year_cost`` YTD sensor. Filtered to entities whose
     # device_class is ``water`` so the dropdown only surfaces sensors
-    # the integration actually knows how to read.
+    # the integration actually knows how to read, and not its own.
     meter_default = current.get(CONF_WATER_METER_SENSOR)
     fields[
         vol.Optional(
@@ -260,6 +262,7 @@ def _options_schema(
         EntitySelectorConfig(
             domain="sensor",
             device_class=SensorDeviceClass.WATER,
+            exclude_entities=own_entities(hass),
         )
     )
     # Whether a refresh that fails with nothing fresh to serve may take
@@ -453,6 +456,7 @@ class BeWaterPricesConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-a
         return self.async_show_form(
             step_id="options",
             data_schema=_options_schema(
+                self.hass,
                 {},
                 household=_prices_household(self._utility),
                 communes=communes,
@@ -931,6 +935,7 @@ class BeWaterPricesOptionsFlow(OptionsFlow):
         return self.async_show_form(
             step_id="init",
             data_schema=_options_schema(
+                self.hass,
                 current,
                 household=_prices_household(utility_id),
                 communes=communes,

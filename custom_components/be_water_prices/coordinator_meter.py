@@ -35,6 +35,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant, State, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -86,6 +87,15 @@ _METERED_DAYS = 365 + 31
 # Long enough to ride out a locked or restarting database, short enough
 # that a recorder which stays broken does not publish an old year as today's.
 _METERED_HOLD = timedelta(days=7)
+
+
+def own_entities(hass: HomeAssistant) -> list[str]:
+    """The entity ids of this integration, none of them a water meter.
+
+    The year-to-date consumption has a meter's device class and unit. Taken
+    for the meter it follows itself, and the year falls to 0 and stays.
+    """
+    return [e.entity_id for e in er.async_get(hass).entities.values() if e.platform == DOMAIN]
 
 
 @dataclass(frozen=True)
@@ -371,12 +381,20 @@ class _MeterMixin:
              YTD sensors light up without having to re-pick the same
              entity in our OptionsFlow.
           3. ``None`` -- YTD entities stay unknown.
+
+        A sensor of this integration's is passed over in both places.
         """
+        ours = own_entities(self.hass)
         explicit = self.entry.options.get(CONF_WATER_METER_SENSOR)
-        if explicit:
+        if explicit in ours:
+            _LOGGER.warning(
+                "the water meter set in the options is one of this integration's own "
+                "sensors, which only follow a meter; ignoring it"
+            )
+        elif explicit:
             self._sync_several_meters_issue(0)
             return str(explicit)
-        meter, count = await _discover_energy_water_meter(self.hass)
+        meter, count = await _discover_energy_water_meter(self.hass, ours)
         self._sync_several_meters_issue(count)
         if meter is None and self._owns_the_entry():
             # No meter, no measured year to offer. The card outlives a

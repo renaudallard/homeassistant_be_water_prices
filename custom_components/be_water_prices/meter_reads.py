@@ -34,7 +34,7 @@ import asyncio
 import calendar
 import logging
 import math
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from datetime import UTC, date, timedelta
 from functools import partial
 from typing import Any, Literal
@@ -172,9 +172,11 @@ def _state_volume_m3(state: State | None) -> float | None:
         return None
 
 
-async def _discover_energy_water_meter(hass: HomeAssistant) -> tuple[str | None, int]:
+async def _discover_energy_water_meter(
+    hass: HomeAssistant, ours: Collection[str] = ()
+) -> tuple[str | None, int]:
     """Return the first ``water`` source's ``stat_energy_from`` from HA's
-    Energy dashboard, and how many water sources it holds.
+    Energy dashboard, and how many water sources it holds, ``ours`` left out.
 
     The count comes back with the meter because the caller has to say so:
     the dashboard's own order decides which of several is billed, and that
@@ -216,6 +218,7 @@ async def _discover_energy_water_meter(hass: HomeAssistant) -> tuple[str | None,
         if isinstance(source, dict)
         and source.get("type") == "water"
         and source.get("stat_energy_from")
+        and source["stat_energy_from"] not in ours
     ]
     if not stats:
         return None, 0

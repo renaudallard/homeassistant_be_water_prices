@@ -40,13 +40,15 @@ from contextlib import contextmanager
 from dataclasses import replace
 from datetime import date, timedelta
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
+from custom_components.be_water_prices.config_flow import _options_schema
 from custom_components.be_water_prices.const import (
     CONF_CONSUMPTION_M3_PER_YEAR,
     CONF_PERSONS,
@@ -55,6 +57,7 @@ from custom_components.be_water_prices.const import (
     CONF_WATER_METER_SENSOR,
     DOMAIN,
 )
+from custom_components.be_water_prices.coordinator import WaterCoordinator
 from custom_components.be_water_prices.coordinator_meter import YearFigures
 from custom_components.be_water_prices.coordinator_store import _metered_from_record
 from custom_components.be_water_prices.meter_reads import (
@@ -849,3 +852,33 @@ def test_a_stored_read_says_how_it_was_made() -> None:
     held = _metered_from_record({**record, "register": False})
     assert held is not None and held.register is False
     assert _metered_from_record({**record, "register": "no"}) is None
+
+
+async def test_the_integrations_own_sensor_is_never_the_meter(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The year-to-date consumption looks like a meter to a picker. Taken for
+    one it followed itself, and the year fell to 0 and stayed there."""
+    entry = MockConfigEntry(domain=DOMAIN, data={CONF_UTILITY: "vivaqua"}, options={})
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    own = registry.async_get_or_create("sensor", DOMAIN, f"{entry.entry_id}_ytd_consumption")
+    meter = registry.async_get_or_create("sensor", "utility_meter", "water")
+    schema = _options_schema(hass, {}, household=True).schema
+    (picker,) = [v for k, v in schema.items() if k == CONF_WATER_METER_SENSOR]
+    assert picker.config["exclude_entities"] == [own.entity_id]
+
+    for chosen, taken in ((meter.entity_id, meter.entity_id), (own.entity_id, "sensor.energy")):
+        hass.config_entries.async_update_entry(entry, options={CONF_WATER_METER_SENSOR: chosen})
+        with (
+            patch("custom_components.be_water_prices.coordinator.get", return_value=MagicMock()),
+            patch(
+                "custom_components.be_water_prices.coordinator_meter._discover_energy_water_meter",
+                new=AsyncMock(return_value=("sensor.energy", 1)),
+            ),
+        ):
+            coordinator = WaterCoordinator(hass, entry)
+            assert await coordinator.async_resolve_meter_entity() == taken
+    # Neither id is named: diagnostics redact the meter.
+    (said,) = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert "own sensors" in said and own.entity_id not in said
