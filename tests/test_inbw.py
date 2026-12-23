@@ -86,7 +86,8 @@ def test_the_cva_is_read_off_the_30_x_cva_row() -> None:
     page = fixture_html("inbw_2026.html")
     assert "82,440 €" in page
     assert parse_tariff(page, year=2026).cva_eur_per_m3 == 2.748
-    assert parse_tariff(page.replace("82,440 €", "87,000 €"), year=2026).cva_eur_per_m3 == 2.9
+    page = page.replace("82,440 €", "87,000 €").replace("2,748", "2,900")
+    assert parse_tariff(page, year=2026).cva_eur_per_m3 == 2.9
 
 
 async def test_a_tls_failure_is_raised_and_never_retried_unverified(

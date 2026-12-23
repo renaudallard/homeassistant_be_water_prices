@@ -48,6 +48,7 @@ from custom_components.be_water_prices.providers.aiem import parse_tariff as par
 from custom_components.be_water_prices.providers.cile import parse_tariff as parse_cile
 from custom_components.be_water_prices.providers.ieg import parse_tariff as parse_ieg
 from custom_components.be_water_prices.providers.inasep import parse_tariff as parse_inasep
+from custom_components.be_water_prices.providers.inbw import parse_tariff as parse_inbw
 from tests import SPGE_CVA_2026, SPGE_FSE_2026, fixture_html
 
 # Callmepower's page for AIEC: no operator is read from it any more, and it
@@ -846,6 +847,28 @@ def test_reading_the_dates_stays_linear(piece: str) -> None:
     with contextlib.suppress(ExtractorError):
         card_dates(text, 2026)
     card_block(text, 2026)
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        (("1,300", "1,350"), ("2,600", "2,700"), ("52,000", "54,000")),
+        # The CVA alone moves in most Januaries.
+        (("82,440", "87,000"),),
+    ],
+)
+def test_inbw_showing_two_tables_that_disagree_is_refused(
+    changed: tuple[tuple[str, str], ...],
+) -> None:
+    html = fixture_html("inbw_2026.html")
+    table = html[html.index("<table") : html.index("</table>") + len("</table>")]
+    assert parse_inbw(html.replace(table, table + table), year=2026).cvd_eur_per_m3 == 2.6
+    other = table
+    for old, new in changed:
+        assert old in other
+        other = other.replace(old, new)
+    with pytest.raises(ExtractorError, match="different figures"):
+        parse_inbw(html.replace(table, table + other), year=2026)
 
 
 @pytest.mark.parametrize(

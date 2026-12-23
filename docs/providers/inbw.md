@@ -31,8 +31,10 @@ communes.
 
 ## TLS
 
-The server does not send its GoDaddy intermediate certificate, so the
-default trust path fails. GoDaddy's public intermediates ship in
+Until the renewal of December 2026 the server did not send its GoDaddy
+intermediate certificate, so the default trust path failed. It sends the
+whole chain now, checked on 23 December 2026; in case it stops again,
+GoDaddy's public intermediates ship in
 `certs/godaddy_intermediates.pem`, and `fetch` reads the page through a
 context of its own (`inbw.ssl_context`): certifi's roots, the ones Home
 Assistant's client context trusts, plus that file. Verification is never
@@ -78,8 +80,11 @@ heading row with no amount falls through to the unlabelled row below it.
   (82,440 / 30 = 2,748). The redevance cell shows 30 x CVA, not the CVA.
 - FSE: the "Fonds Social" heading row falls through to the row below it
   (0,0339).
+- Several tables with a full-CVD row are refused when their CVDs differ:
+  the tables name no year.
 - Year: `detect_published_year` over the page text ("Tarifs 2026"). With
-  no year it can read, the clock's year is used.
+  no year it can read, the clock's year is used. A figure the text dates
+  in a later year makes it that year's card (`card_dates`).
 - `yearly_fixed_fee`: `20 x CVD + 30 x CVA`, computed by `build_tariff`
   (134,44 EUR on the fixture), which also holds the CVD to the 1.5 to 6.0
   EUR/m³ window.
@@ -97,7 +102,9 @@ the fetch.
 
 ### Dates
 
-- `valid_from` 1 January, `valid_until` 31 December. A page still on last
+- `valid_from` is the newest day the text dates a figure from ("2,60 €/m³
+  depuis le ...") when it is in the card's year, else 1 January;
+  `valid_until` 31 December. A page still on last
   year's card in January is dated last year and stands until 31 March
   (`tests/test_inbw.py` pins it with the clock at 5 January 2027).
 
@@ -106,10 +113,12 @@ the fetch.
 - `TransientFetchError` for a network error, timeout, HTTP 5xx or 429, and
   for a chain the shipped intermediates do not verify, which the live check
   files.
-- `ExtractorError`: no table, no full-CVD row, a first block that is not
+- `ExtractorError`: no table, no full-CVD row, tables with
+  different CVDs or CVAs, a first block that is not
   half the CVD, a redevance that is not 20 x CVD, a CVD outside the
   window, a missing CVA or Fonds Social row, a CVA or FSE outside its
-  window.
+  window; text that dates another amount in the card's year, newer than the
+  figures read (`card_dates`).
 
 ## Checks
 
