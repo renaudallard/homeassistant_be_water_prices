@@ -47,6 +47,8 @@ from homeassistant.util import dt as dt_util
 from custom_components.be_water_prices.const import (
     CONF_COMMUNE,
     CONF_CONSUMPTION_M3_PER_YEAR,
+    CONF_PERSONS,
+    CONF_SOCIAL_TARIFF,
     CONF_UTILITY,
     CONF_WATER_METER_SENSOR,
     DOMAIN,
@@ -347,3 +349,65 @@ async def test_the_year_backfill_refuses_hours_of_another_year(
     last_year = dt_util.as_utc(dt_util.start_of_local_day(date(2025, 1, 1)))
     with patch("custom_components.be_water_prices.meter_reads._recorder_daily_rows", new=reader):
         assert await coordinator.async_year_by_hour([last_year + timedelta(hours=1)]) is None
+
+
+@pytest.mark.parametrize("social", [True, False])
+async def test_a_bim_households_bill_follows_a_day_without_water_down(
+    hass: HomeAssistant, hass_storage: dict[str, Any], freezer: Any, social: bool
+) -> None:
+    """The intervention accrues faster than the fixed charge, so the bill of a
+    dry day is lower. The cost floor held it at the highest of the year, 9.79
+    EUR too much for four people away since 12 December."""
+    freezer.move_to("2026-12-15 11:00:00+00:00")
+    entry = await _entry(hass, hass_storage)
+    hass.config_entries.async_update_entry(
+        entry,
+        options={**entry.options, CONF_PERSONS: 4, CONF_SOCIAL_TARIFF: social},
+        # Older, and the setup's migration drops the household.
+        version=2,
+        minor_version=2,
+    )
+    card = replace(
+        _CARD_2026,
+        social_intervention_first_person=58.70,
+        social_intervention_per_extra_person=53.36,
+    )
+
+    async def _fetch(_session: Any) -> WaterTariff:
+        return card
+
+    fake = WaterExtractor(id="vivaqua", label="VIVAQUA", region="brussels", fetch=_fetch)
+    with (
+        patch("custom_components.be_water_prices.coordinator.get", return_value=fake),
+        patch(
+            "custom_components.be_water_prices.coordinator_ytd._recorder_ytd_m3",
+            new=AsyncMock(return_value=(0.0, 0.0, None)),
+        ),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        coordinator = entry.runtime_data
+        bills = [coordinator.data.current_year_cost_eur]
+        for day in (16, 17):
+            freezer.move_to(f"2026-12-{day} 11:00:00+00:00")
+            let_the_fetch_interval_pass(coordinator)
+            await coordinator.async_refresh()
+            await hass.async_block_till_done()
+            bills.append(coordinator.data.current_year_cost_eur)
+            assert bills[-1] == coordinator._ytd_cost_from_m3(card, 75.0, 2026)
+        assert bills == sorted(bills, reverse=social)
+        assert bills[0] != bills[2]
+
+        # Within a day a cheaper answer is still held off.
+        cheaper = replace(card, linear_eur_per_m3=1.0)
+        assert coordinator._fold_cycle(
+            cheaper,
+            meter="sensor.water_meter",
+            now_year=2026,
+            reading=None,
+            recorder_m3=None,
+            recorder_taken_back=0.0,
+            recorder_since=None,
+            recorder_has_statistic=False,
+        ) == (75.0, bills[2])
+        assert await hass.config_entries.async_unload(entry.entry_id)

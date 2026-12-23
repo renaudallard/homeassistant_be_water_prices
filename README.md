@@ -644,7 +644,10 @@ you paid is worth more than a tidy chart.
   commune, and the `gedomicilieerd_persons` / `social_tariff` options.
   Change any of those and the floor is rebuilt from what you owe now, so
   enabling the social tariff or picking your commune lowers
-  `current_year_cost` straight away.
+  `current_year_cost` straight away. For a Brussels household with BIM
+  status the floor holds within a day only: the intervention sociale
+  accrues faster than the fixed charge, so a day without water lowers
+  its bill.
 
   It is also rebuilt once by any release that changes it, so a rate this
   integration itself corrects downwards reaches `current_year_cost` the

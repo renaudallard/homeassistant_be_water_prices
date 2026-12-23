@@ -214,9 +214,10 @@ cheaper card fetched for a day or a backward clock step. Each round's cost
 is held at or above the highest cost published this year, but only while
 the household is billed the same way. `_cost_basis` is that key: the
 integration version, the utility, the commune, the residents, the social
-tariff and the year of the card in force. When any of them changes the
-floor is rebuilt, so
-enabling the social tariff or registering a resident lowers the bill at
+tariff and the year of the card in force, and the day for a Brussels
+household with BIM status: the intervention sociale accrues faster than
+the fixed charge there, so its bill falls on a day without water. When any
+of them changes the floor is rebuilt, so enabling the social tariff or registering a resident lowers the bill at
 once, a release that corrects a rate reaches it the day it ships, and the
 new year's card replaces January's stand-in even when it is cheaper. A
 cheaper card of the same year does not lower it; a mid-year cut waits for

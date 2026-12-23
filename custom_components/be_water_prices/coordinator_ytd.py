@@ -103,7 +103,13 @@ def _priced_on(year: int) -> date:
 
 
 def _cost_basis(
-    *, utility: str, commune: str | None, persons: int, social: bool, card_year: int
+    *,
+    utility: str,
+    commune: str | None,
+    persons: int,
+    social: bool,
+    card_year: int,
+    day: date | None = None,
 ) -> str:
     """What the household is billed as, rather than what it is billed for.
 
@@ -139,11 +145,15 @@ def _cost_basis(
     catches up. A card put up ahead of its year does not move it: the year
     is the card in force's, so next year's card arriving in December leaves
     the closing year's floor where it is.
+
+    ``day`` is given only for a bill that owes less after a day without
+    water, a Brussels household's with BIM status, so that its floor holds
+    within the day and no longer.
     """
-    return "|".join(
-        str(part)
-        for part in (INTEGRATION_VERSION, utility, commune or "", persons, social, card_year)
-    )
+    parts = [INTEGRATION_VERSION, utility, commune or "", persons, social, card_year]
+    if day is not None:
+        parts.append(day)
+    return "|".join(str(part) for part in parts)
 
 
 class _YtdMixin:
@@ -315,6 +325,8 @@ class _YtdMixin:
         if card.valid_from <= _priced_on(now_year) and held != self._ytd_card:
             self._ytd_card = held
             self._cycle_dirty = True
+        social = bool(self.entry.options.get(CONF_SOCIAL_TARIFF, False))
+        falls_dry = social and card.social_intervention_first_person > 0
         out = _fold(
             self._ytd,
             now_year=now_year,
@@ -339,8 +351,9 @@ class _YtdMixin:
                 utility=tariff.utility,
                 commune=self.commune,
                 persons=int(self.entry.options.get(CONF_PERSONS, DEFAULT_PERSONS)),
-                social=bool(self.entry.options.get(CONF_SOCIAL_TARIFF, False)),
+                social=social,
                 card_year=card.valid_from.year,
+                day=_priced_on(now_year) if falls_dry else None,
             ),
             cost_of=lambda m3: self._ytd_cost_from_m3(card, m3, now_year),
         )

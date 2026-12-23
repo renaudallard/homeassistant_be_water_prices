@@ -183,7 +183,7 @@ a recorder answer, a meter event a reading only. In outline:
 `_fold_cycle` is the only caller that keeps the answer. It measures the
 gap since the last round, picks the card in force, computes the basis
 (`_cost_basis`: release version, utility, commune, residents, social
-tariff, card year), runs `_fold`, writes the record and the in-memory hold
+tariff, card year, and the day for a Brussels BIM household), runs `_fold`, writes the record and the in-memory hold
 state back, and sets `_ytd_arbitrate` when the round swapped the meter or
 wants the recorder. The hold, the low-reading run and the highest reading
 seen live in memory only.
