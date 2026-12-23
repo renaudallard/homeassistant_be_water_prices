@@ -1013,6 +1013,29 @@ def test_of_two_inasep_cards_of_one_year_the_day_of_their_cvd_tells(
 
 
 @pytest.mark.parametrize(
+    ("figure", "changed"),
+    [
+        ("CVD", (("2,60 €/m³", "2,75 €/m³"),)),
+        ("CVA", (("2,748 €/m²", "2,900 €/m³"),)),
+        ("CVD", (("1,300", "1,375"), ("2,600", "2,750"), ("52,000", "55,000"))),
+        ("CVA", (("82,440", "87,000"),)),
+    ],
+)
+def test_inbw_is_refused_when_its_list_and_its_table_disagree(
+    figure: str, changed: tuple[tuple[str, str], ...]
+) -> None:
+    """With one of the two brought up to date, last year's figures went out as
+    this year's or the other way round."""
+    with pytest.raises(ExtractorError, match=f"inBW lists a {figure} of"):
+        parse_inbw(_changed("inbw_2026.html", *changed), year=2026)
+
+
+def test_inbws_list_gives_the_cvd_to_the_cent() -> None:
+    html = _changed("inbw_2026.html", ("1,300", "1,302"), ("2,600", "2,604"), ("52,000", "52,080"))
+    assert parse_inbw(html, year=2026).cvd_eur_per_m3 == 2.604
+
+
+@pytest.mark.parametrize(
     ("name", "old", "new"),
     [
         ("inasep", "3,6734 € €/m<sup>3 </sup>", "3,6734 €/m³ (3,8938 € TVAC) "),

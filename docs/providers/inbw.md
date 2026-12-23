@@ -82,6 +82,9 @@ heading row with no amount falls through to the unlabelled row below it.
   (0,0339).
 - Several tables with a full-CVD row are refused when their CVDs or CVAs
   differ: the tables name no year.
+- Cross-check: the list under the "Tarifs 2026" heading prints the CVD, to
+  the cent, and the CVA again. A cent or more between the list and the table
+  refuses the page: only one of the two was brought up to date.
 - Year: the "Tarifs 2026" heading (`card_under`, `TARIFS_RE`). A figure
   dated in a later year under it makes it that year's card (`card_dates`).
   Without the heading the dates beside the figures give the year, and with
@@ -115,10 +118,10 @@ the fetch.
   for a chain the shipped intermediates do not verify, which the live check
   files.
 - `ExtractorError`: no table, no full-CVD row, tables with
-  different CVDs or CVAs, a first block that is not
-  half the CVD, a redevance that is not 20 x CVD, a CVD outside the
-  window, a missing CVA or Fonds Social row, a CVA or FSE outside its
-  window.
+  different CVDs or CVAs, a list and a table that disagree on one of them, a
+  first block that is not half the CVD, a redevance that is not 20 x CVD, a
+  CVD outside the window, a missing CVA or Fonds Social row, a CVA or FSE
+  outside its window.
 
 ## Checks
 
