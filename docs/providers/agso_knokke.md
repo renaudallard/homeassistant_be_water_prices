@@ -71,9 +71,9 @@ taken.
 ### Which table, and which year
 
 The target is the year asked for, or the Belgian clock's year. Only tables
-with an "Integrale" row take part; each is dated by `_year_for_table`, the
-nearest heading above it, the walk stopping at the previous table so a
-heading cannot date the wrong one.
+with an "Integrale" row take part; each is dated by the nearest heading
+above it (`_dated_tables`), and a heading dates only the first table below
+it, so it cannot date the wrong one.
 
 1. The table dated with the target year. Without one, when every table is
    dated, the newest dated at or before it. This is the year in force.

@@ -40,7 +40,7 @@ inhabitants across about 200 communes.
 `parse_tariff` in the module. `_find_component` takes the first `<h2>`,
 `<h3>` or `<h4>` whose accent-folded text holds one of the keywords, then
 the first euro amount in the siblings after it, stopping at the next
-heading (`_amounts_after`).
+heading (`_amount_after`).
 
 - `cvd_eur_per_m3`: headings with "cvd", "true-cost of supply" or "true
   cost of supply" (3,24 on the fixture).

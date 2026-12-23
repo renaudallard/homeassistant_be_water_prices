@@ -61,7 +61,7 @@ import aiohttp
 
 from ..const import REGION_WALLONIA
 from . import swde
-from ._html import fetch_html, parse_page
+from ._html import fetch_html, own_text, parse_page
 from ._pdf import fold_accents
 from ._walloon_simple import build_tariff
 from .base import ExtractorError, WaterExtractor, WaterTariff
@@ -112,7 +112,7 @@ def listed_exercises(html: str) -> dict[int, bool]:
     soup = parse_page(html)
     found: dict[int, bool] = {}
     for link in soup.find_all("a"):
-        text = " ".join(fold_accents(link.get_text(" ", strip=True)).split())
+        text = " ".join(fold_accents(own_text(link)).split())
         match = _DECISION_RE.search(text)
         if match is None:
             continue

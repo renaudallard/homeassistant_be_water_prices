@@ -58,6 +58,7 @@ import re
 
 import aiohttp
 from bs4 import Tag
+from bs4.element import PageElement
 
 from ..const import REGION_FLANDERS
 from ._flanders import build_flanders_tariff, leg_total
@@ -173,34 +174,42 @@ _YEAR_HEADING_RE = re.compile(
 )
 
 
-def _year_for_table(table: Tag) -> int | None:
-    """The year of the nearest heading above ``table``, if one dates it.
+def _dated_tables(page: Tag) -> list[tuple[int | None, Tag]]:
+    """Every table with the year of the nearest heading above it, if one dates it.
 
-    The walk stops at the previous table: a heading beyond it dated that
-    table, not this one, and reading it here handed a reworded heading's
-    table the older year and served last year's card as the newest.
+    A heading dates no table past the first below it: read for the next one
+    too, it handed a reworded heading's table the older year and served last
+    year's card as the newest.
     """
-    for text in table.find_all_previous(string=True):
-        if text.find_parent("table") is not None:
-            return None
-        match = _YEAR_HEADING_RE.match(str(text))
-        if match:
-            return int(match.group(1))
-    return None
+    dated: list[tuple[int | None, Tag]] = []
+    year: int | None = None
+    todo: list[tuple[PageElement, bool]] = [(page, False)]
+    while todo:
+        node, in_table = todo.pop()
+        if isinstance(node, Tag):
+            if node.name == "table":
+                dated.append((year, node))
+                in_table = True
+            todo.extend((child, in_table) for child in reversed(node.contents))
+        elif in_table:
+            year = None
+        elif match := _YEAR_HEADING_RE.match(str(node)):
+            year = int(match.group(1))
+    return dated
 
 
 def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
     """Parse a captured AGSO Knokke-Heist tarieven page."""
-    soup = parse_page(html)
-    tables = soup.find_all("table")
+    tables = _dated_tables(parse_page(html))
     if not tables:
         raise ExtractorError("could not locate AGSO Knokke tariff tables")
 
-    ranked: list[tuple[float, Tag]] = []
-    for table in tables:
-        score = _table_integrale_basis(table_rows(table))
+    ranked: list[tuple[float, int | None, list[list[str]]]] = []
+    for own_year, table in tables:
+        rows = table_rows(table)
+        score = _table_integrale_basis(rows)
         if score is not None:
-            ranked.append((score, table))
+            ranked.append((score, own_year, rows))
     if not ranked:
         raise ExtractorError("none of the AGSO Knokke tables carry an Integrale waterprijs row")
 
@@ -213,29 +222,23 @@ def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
     # The second only when every table is dated, though: one whose heading
     # no longer reads as a year is as likely the newest card as any, and
     # dating the rest around it served the older card as the newest.
-    dated = [(_year_for_table(table), table) for _, table in ranked]
+    known = [y for _, y, _ in ranked if y is not None]
     chosen_year = target
-    chosen = next((table for y, table in dated if y == target), None)
-    if chosen is None and all(y is not None for y, _ in dated):
-        past = sorted((y for y, _ in dated if y is not None and y <= target), reverse=True)
-        if past:
-            chosen_year = past[0]
-            chosen = next(table for y, table in dated if y == chosen_year)
-    if chosen is not None and len({s for s, t in ranked if _year_for_table(t) == chosen_year}) > 1:
+    if target not in known and len(known) == len(ranked):
+        chosen_year = max((y for y in known if y <= target), default=target)
+    chosen = next((rows for _, y, rows in ranked if y == chosen_year), None)
+    if len({score for score, y, _ in ranked if y == chosen_year}) > 1:
         # A rate changed halfway through the year, or a table left behind.
         raise ExtractorError(f"AGSO Knokke shows two different tables for {chosen_year}")
     if chosen is None:
         # Not every table is dated: fall back to the highest integrale
         # basis, since the operator only ever indexes up year on year.
-        ranked.sort(key=lambda x: x[0], reverse=True)
-        chosen = ranked[0][1]
+        _, own_year, chosen = max(ranked, key=lambda card: card[0])
         # Stamping the clock's year on it made a card published early read
         # as this year's, and stopped the staleness check ever firing,
         # because the stamp always looked current. If the table the price
         # picked does carry a heading, that is the year it is, whatever
         # its neighbours are missing.
-        own_year = _year_for_table(chosen)
-        known = [y for y, _ in dated if y is not None]
         if own_year is not None:
             chosen_year = own_year
         elif known:
@@ -254,7 +257,7 @@ def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
                 "and its neighbours carry no heading to place it against"
             )
 
-    parsed = _parse_one(table_rows(chosen), chosen_year)
+    parsed = _parse_one(chosen, chosen_year)
     if parsed is None:
         raise ExtractorError(
             "AGSO Knokke chosen table missing drinkwater / afvoer / zuivering rows"

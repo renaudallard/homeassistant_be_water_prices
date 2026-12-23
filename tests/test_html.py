@@ -27,7 +27,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import re
+from collections.abc import Callable
 from functools import partial
 
 import pytest
@@ -39,6 +41,8 @@ from custom_components.be_water_prices.providers import (
     cile,
     inbw,
     pidpa,
+    saint_leger,
+    swde,
     vivaqua,
 )
 from custom_components.be_water_prices.providers._html import (
@@ -176,3 +180,24 @@ def test_unclosed_rows_are_read_in_time(name: str) -> None:
         _READ_BY_TABLE[name](
             f"{tab.format(0)}{tab.format(2026)}<table>" + "<tr><td>2026 VAT 6%" * 2000, year=2026
         )
+
+
+@pytest.mark.timeout(10)
+@pytest.mark.parametrize(
+    ("read", "piece"),
+    [
+        (swde.parse_tariff, "<h2>Distribution (CVD)"),
+        (swde.parse_tariff, "<h2>Distribution (CVD)</h2>"),
+        (saint_leger.listed_exercises, '<a href="x">Tarif eau 2026'),
+        (
+            agso_knokke.parse_tariff,
+            "<table><tr><td>Integrale waterprijs</td><td>€ 5,9886</td></tr></table>",
+        ),
+        (agso_knokke.parse_tariff, "<div>x"),
+    ],
+)
+def test_a_long_page_is_read_in_time(read: Callable[[str], object], piece: str) -> None:
+    """A quarter of a megabyte, of which a tenth took from 4 seconds up."""
+    page = piece * (250_000 // len(piece))
+    with contextlib.suppress(ExtractorError):
+        read(page + "<table><tr><td>Integrale waterprijs</td><td>€ 5,9886</td></tr></table>")

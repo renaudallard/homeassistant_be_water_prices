@@ -117,7 +117,7 @@ def test_headings_are_matched_with_their_accents_folded() -> None:
 
 
 def test_a_cvd_section_printing_two_figures_reads_the_first() -> None:
-    """First-figure-first, deliberately: see _amounts_after on why.
+    """First-figure-first, deliberately: see _amount_after on why.
 
     Taking the largest was tried, to serve the current rate off a section
     that prints a historic one before it, and reverted, because no

@@ -69,7 +69,7 @@ from bs4 import BeautifulSoup, Tag
 from ..const import (
     REGION_WALLONIA,
 )
-from ._html import extract_amounts, fetch_and_parse, parse_page
+from ._html import extract_amounts, fetch_and_parse, own_text, parse_page
 from ._pdf import fold_accents
 from ._walloon_simple import build_tariff, spge_components, stated_vat_rate
 from .base import ExtractorError, WaterExtractor, WaterTariff, belgian_today
@@ -85,17 +85,16 @@ _CVA_HEADINGS = ("cva", "true cost of sanitation")
 _FSE_HEADINGS = ("social water fund", "fonds social de l'eau", "fonds social")
 
 
-def _amounts_after(heading: Tag) -> list[float]:
-    """Every € amount inside the siblings after ``heading``.
+def _amount_after(heading: Tag) -> float | None:
+    """The first € amount inside the siblings after ``heading``.
 
-    Callers take the first. Taking the largest instead was tried, to serve
-    the current rate off a section that prints a historic one before it,
-    and reverted: a VAT-inclusive twin of the same rate is only 6 % above
-    it and a year of indexation is a few percent, so no threshold
-    separates them, and reading the TVAC figure makes the cost engine
-    apply the 6 % a second time. An 11 EUR slip on a page shape nobody has
-    seen is the better trade against billing a household 6 % over on one
-    that is ordinary.
+    Taking the largest instead was tried, to serve the current rate off a
+    section that prints a historic one before it, and reverted: a
+    VAT-inclusive twin of the same rate is only 6 % above it and a year of
+    indexation is a few percent, so no threshold separates them, and
+    reading the TVAC figure makes the cost engine apply the 6 % a second
+    time. An 11 EUR slip on a page shape nobody has seen is the better
+    trade against billing a household 6 % over on one that is ordinary.
 
     Walks forward through siblings until the next heading of the same
     or higher level, so the search is bounded to one section.
@@ -106,12 +105,15 @@ def _amounts_after(heading: Tag) -> list[float]:
     heading: a section with no € amount of its own would then answer with
     the following section's number.
     """
-    found: list[float] = []
-    for sibling in heading.find_next_siblings():
+    for sibling in heading.next_siblings:
+        if not isinstance(sibling, Tag):
+            continue
         if sibling.name in ("h1", "h2", "h3", "h4"):
             break
-        found.extend(extract_amounts(sibling.get_text(" ", strip=True)))
-    return found
+        amounts = extract_amounts(sibling.get_text(" ", strip=True))
+        if amounts:
+            return amounts[0]
+    return None
 
 
 def _find_component(soup: BeautifulSoup, keywords: tuple[str, ...]) -> float | None:
@@ -119,11 +121,11 @@ def _find_component(soup: BeautifulSoup, keywords: tuple[str, ...]) -> float | N
     return the first € amount in the section that follows.
     """
     for heading in soup.find_all(["h2", "h3", "h4"]):
-        text = fold_accents(heading.get_text(" ", strip=True))
+        text = fold_accents(own_text(heading))
         if any(k in text for k in keywords):
-            amounts = _amounts_after(heading)
-            if amounts:
-                return amounts[0]
+            amount = _amount_after(heading)
+            if amount is not None:
+                return amount
     return None
 
 
