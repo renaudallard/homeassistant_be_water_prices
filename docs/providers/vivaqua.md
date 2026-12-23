@@ -50,7 +50,8 @@ through 2026 with a new one expected for 2027.
 `parse_tariff` in the module.
 
 - The table (`_residential_table`): a `<table>` whose accent-folded text
-  holds the year, "vat" and a rate in per cent (`_VAT_PERCENT_RE`). Where
+  names the year before any other, and holds "vat" and a rate in per cent
+  (`_VAT_PERCENT_RE`). Where
   more than one card of the year does, the one at the lowest rate is the
   household's, so a 21 % card for the same year is not taken. The header
   wording is not matched, so "6 % VAT included" or "incl. 6% VAT" still

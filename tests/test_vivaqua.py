@@ -276,3 +276,27 @@ def test_a_wide_row_the_parser_does_not_read_is_skipped() -> None:
     assert mutated != html, "the mutation did not land"
     t = parse_tariff(mutated, year=2026)
     assert t.linear_eur_per_m3 == pytest.approx(2.62 / 1.06)
+
+
+@pytest.mark.parametrize(
+    ("year", "name", "becomes"),
+    [
+        (2026, "2025", "2027 (2026: 40,23)"),
+        (2026, "2025", "2025 until December 31st 2026"),
+    ],
+)
+def test_a_card_is_dated_by_the_first_year_its_header_names(
+    year: int, name: str, becomes: str
+) -> None:
+    """A mention of the year anywhere in a table made it that year's card, and
+    the first such table on the page won."""
+    html = fixture_html("vivaqua_linear_2026.html")
+    start = html.index("<table", html.index("</table>"))
+    end = html.index("</table>", start) + len("</table>")
+    other = html[start:end]
+    assert name in other
+    first = html.index("<table")
+    html = html[:first] + other.replace(name, becomes, 1) + html[first:start] + html[end:]
+    assert parse_tariff(html, year=year) == parse_tariff(
+        fixture_html("vivaqua_linear_2026.html"), year=year
+    )

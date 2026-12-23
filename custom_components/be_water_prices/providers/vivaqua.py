@@ -110,6 +110,11 @@ def _label_for_year(year: int, vat: float) -> str:
 _VAT_PERCENT_RE = re.compile(r"\b(\d{1,2}(?:[.,]\d{1,2})?)\s{0,3}%")
 
 
+# The year a card is for is the first its header names: "Price from January
+# 1st 2026". One further on can be the card before, or the day it ends.
+_CARD_YEAR_RE = re.compile(r"\b20\d\d\b")
+
+
 def _residential_table(soup: BeautifulSoup, year: int) -> tuple[Tag, float] | None:
     """The ``<table>`` for ``year`` and the VAT rate its header states.
 
@@ -122,7 +127,10 @@ def _residential_table(soup: BeautifulSoup, year: int) -> tuple[Tag, float] | No
     for table in soup.find_all("table"):
         text = fold_accents(table.get_text(" ", strip=True))
         stated = _VAT_PERCENT_RE.search(text)
-        if str(year) in text and "vat" in text and stated is not None:
+        named = _CARD_YEAR_RE.search(text)
+        if named is None or int(named.group(0)) != year:
+            continue
+        if "vat" in text and stated is not None:
             cards.append((vat_from_percent(LABEL, to_float(stated.group(1))), table))
     if not cards:
         return None
