@@ -58,9 +58,9 @@ from .const import (
 )
 from .coordinator_store import _metered_from_record, _MeteredDays
 from .coordinator_ytd import _priced_on
+from .daily_rows import _admitted_changes
 from .meter_reads import (
     RecorderUnavailable,
-    _admitted_changes,
     _discover_energy_water_meter,
     _recorder_full_year_m3,
     _rest_of_year_m3,

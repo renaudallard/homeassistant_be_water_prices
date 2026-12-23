@@ -39,8 +39,8 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.be_water_prices import meter_reads as module
 from custom_components.be_water_prices.coordinator import WaterCoordinator
+from custom_components.be_water_prices.daily_rows import _admitted_changes
 from custom_components.be_water_prices.meter_reads import (
-    _admitted_changes,
     _discover_energy_water_meter,
     _recorder_full_year_m3,
     _recorder_ytd_m3,

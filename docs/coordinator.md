@@ -10,8 +10,8 @@ The class is in `coordinator.py`, with the fetch and what stands in for
 a failed one. Two mixins hold the rest of it: `coordinator_ytd.py` the
 year to date and `coordinator_meter.py` the meter's year. What needs no
 coordinator sits apart: the cycle and `_fold` in `ytd_fold.py`, the
-meter's state and the recorder's rows in `meter_reads.py`, the Stores in
-`coordinator_store.py`.
+meter's state and the recorder's rows in `meter_reads.py`, which of those
+rows are water in `daily_rows.py`, the Stores in `coordinator_store.py`.
 See [glossary.md](glossary.md) for the terms and
 [pricing-model.md](pricing-model.md) for the bill itself.
 

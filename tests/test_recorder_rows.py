@@ -35,6 +35,7 @@ import pytest
 from homeassistant.util import dt as dt_util
 
 from custom_components.be_water_prices import meter_reads as co
+from custom_components.be_water_prices.daily_rows import _admitted_changes
 
 _ROWS = "custom_components.be_water_prices.meter_reads._recorder_daily_rows"
 
@@ -712,7 +713,7 @@ async def test_a_float_step_below_zero_is_a_still_day() -> None:
         _row(date(2026, 3, 4), change=0.4, state=4000.7, total=5000.7),
     ]
     start, end = date(2026, 3, 1), date(2026, 3, 4)
-    admitted, refused, _ = co._admitted_changes(rows, "sensor.m", start, end, level=0)
+    admitted, refused, _ = _admitted_changes(rows, "sensor.m", start, end, level=0)
     assert len(admitted) == 4
     assert refused == 0
     assert [m3 for _bucket, m3 in admitted][1:3] == [0.0, 0.0]

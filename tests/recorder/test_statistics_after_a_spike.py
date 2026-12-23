@@ -44,11 +44,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
-from custom_components.be_water_prices.meter_reads import (
-    _admitted_changes,
-    _recorder_daily_rows,
-    _recorder_ytd_m3,
-)
+from custom_components.be_water_prices.daily_rows import _admitted_changes
+from custom_components.be_water_prices.meter_reads import _recorder_daily_rows, _recorder_ytd_m3
 from custom_components.be_water_prices.ytd_fold import _fold, _YtdCycle
 from tests.harness import (
     async_wait_recording_done,

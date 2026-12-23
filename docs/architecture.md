@@ -50,6 +50,7 @@ registry.
 | `coordinator_meter.py` | `_MeterMixin`: the meter's year (its days, the rolling year, the projection) and its Repairs cards |
 | `ytd_fold.py` | The year-to-date cycle and `_fold`, the rule each reading goes through, with no clock and no I/O |
 | `meter_reads.py` | The meter's state, the Energy dashboard's water meter and the recorder's daily rows |
+| `daily_rows.py` | Which of those rows are water: a misread, a restart and a replaced meter told apart |
 | `coordinator_store.py` | The three Stores and how a stored record is read back |
 | `pricing.py` | The bill math, without Home Assistant imports ([pricing-model.md](pricing-model.md)) |
 | `sensor.py` | The sensors ([entities.md](entities.md)) |

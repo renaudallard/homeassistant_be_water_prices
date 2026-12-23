@@ -62,9 +62,9 @@ from .const import (
     INTEGRATION_VERSION,
 )
 from .coordinator_store import _card_from_record, _cycle_from_record, _MeteredDays
+from .daily_rows import _admitted_changes
 from .meter_reads import (
     RecorderUnavailable,
-    _admitted_changes,
     _is_external_statistic,
     _numeric_state,
     _recorder_ytd_m3,
