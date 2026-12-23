@@ -30,7 +30,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import date, timedelta
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
@@ -278,4 +278,35 @@ async def test_an_answer_without_the_intervention_keeps_the_one_held(hass: HomeA
         assert tariff.linear_eur_per_m3 == 5.0
         assert tariff.social_intervention_first_person == first
         assert tariff.social_intervention_per_extra_person == extra
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize("year", [0, -1])
+async def test_a_card_stamped_ahead_of_the_clock_gives_way_to_the_archives(
+    hass: HomeAssistant, hass_storage: dict[str, Any], year: int
+) -> None:
+    """No capture is ever newer than such a stamp, so an outage was sat out on
+    the held card. One of an earlier year still does not replace it."""
+    held = _this_years_card()
+    now = dt_util.utcnow()
+    row = tariff_to_dict(replace(held if year == 0 else _year_older(held), publication_label="row"))
+    entry = _entry(hass)
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_CARD_ARCHIVE: True}
+    )
+    hass_storage[f"{DOMAIN}.{entry.entry_id}.card"] = {
+        "version": 1,
+        "data": {
+            "card": tariff_to_dict(held),
+            "fetched_at": (now + timedelta(days=400)).isoformat(),
+            "commune": None,
+        },
+    }
+    with patch(
+        "custom_components.be_water_prices.coordinator._archived_row",
+        new=AsyncMock(return_value={**row, "_seen_on": now.date().isoformat()}),
+    ):
+        await _setup(hass, entry, _down)
+    served = entry.runtime_data.data
+    assert served.tariff.publication_label == ("row" if year == 0 else held.publication_label)
     assert await hass.config_entries.async_unload(entry.entry_id)

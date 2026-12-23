@@ -518,11 +518,16 @@ class WaterCoordinator(_MeterMixin, _YtdMixin, DataUpdateCoordinator[Coordinator
         # restarts, Repair card and all. Last year's card is asked about
         # too, although it is not stale until 31 March: the archive may
         # already hold the new one. Only a capture newer than what is held
-        # replaces it.
+        # replaces it, and never one of an earlier year.
         card: tuple[WaterTariff, datetime] | None = None
         if held is None or self._is_stale(*held) or held[0].valid_from.year < dt_util.now().year:
             archived = await self._from_card_archive()
-            if archived is not None and (held_at is None or archived[1] > held_at):
+            if (
+                archived is not None
+                # A stamp ahead of the clock says nothing of the card's age.
+                and (held_at is None or held_at > datetime.now(UTC) or archived[1] > held_at)
+                and not self._older_than_held(archived[0])
+            ):
                 card = archived
         if card is not None:
             tariff, fetched_at = card
