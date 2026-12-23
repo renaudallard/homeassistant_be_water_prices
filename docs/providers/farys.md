@@ -111,8 +111,8 @@ Vlaams-Brabant: 85 communes, about 1.5 M people (about 22 % of Flanders).
 
 - `_active_period_year` reads the period switcher, `ul.js-period-rates
   li.active button[value]`: the bare year on most cards, "Jan. 2026" on the
-  Zaventem ones. A switcher that names no year is logged and the clock
-  takes over; no switcher, the clock.
+  Zaventem ones, "Januari 2025" on five others. With no switcher, or one
+  that names no year, the clock takes over, with a warning.
 - A card served ahead of the calendar is priced as published, with a
   warning. The rate sensors show it at once; the running bill stays on the
   card in force until 1 January (`tests/test_early_card.py`).

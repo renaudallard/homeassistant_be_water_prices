@@ -306,6 +306,18 @@ def test_a_vat_column_that_disagrees_with_the_rate_is_refused() -> None:
         parse_tariff(raw.replace("3,1861", "3,2861"))
 
 
+@pytest.mark.parametrize("label", ["Jan. 2025", "Januari 2025", "2025"])
+def test_a_period_named_with_its_month_dates_the_card(label: str) -> None:
+    """Five communes write the month out, and the clock dated their card."""
+    raw = fixture_html("farys_gent_2026.json")
+    head, tail = raw.split("\\u003Cli class=\\u0022active\\u0022\\u003E", 1)
+    year_value = "value=\\u00222026\\u0022"
+    assert year_value in tail
+    doctored = tail.replace(year_value, f"value=\\u0022{label}\\u0022", 1)
+    card = parse_tariff(f"{head}\\u003Cli class=\\u0022active\\u0022\\u003E{doctored}")
+    assert card.valid_from.year == 2025
+
+
 def test_a_period_switcher_that_names_no_year_is_said_so(caplog: pytest.LogCaptureFixture) -> None:
     import logging
 

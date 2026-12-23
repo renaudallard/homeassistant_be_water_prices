@@ -173,7 +173,7 @@ _VASTRECHT_RE = re.compile(r"Vastrecht\s*\(per\s*jaar\)" + _PAIR, re.IGNORECASE)
 _KORTING_RE = re.compile(r"Korting\s+op\s+vastrecht\s*\(per\s*jaar\)" + _SIGNED_PAIR, re.IGNORECASE)
 
 
-_PERIOD_RE = re.compile(r"(?:[A-Za-z]{3,4}\.?\s*)?(20\d\d)")
+_PERIOD_RE = re.compile(r"(?:[A-Za-z]{3,9}\.?\s*)?(20\d\d)")
 
 
 def _active_period_year(soup: BeautifulSoup) -> int | None:
@@ -184,10 +184,11 @@ def _active_period_year(soup: BeautifulSoup) -> int | None:
     page that starts serving next year's card early is dated by the page
     rather than by our clock -- which is also what lets the stale-snapshot
     check notice a page still stuck on last year. Most cards label the
-    period with the bare year, the Zaventem ones with "Jan. 2026".
+    period with the bare year, others with "Jan. 2026" or "Januari 2025".
     """
     active = soup.select_one("ul.js-period-rates li.active button[value]")
     if active is None:
+        _LOGGER.warning("Farys marks no period on the card; dating it by the clock")
         return None
     value = str(active.get("value", "")).strip()
     match = _PERIOD_RE.fullmatch(value)
