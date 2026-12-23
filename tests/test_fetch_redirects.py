@@ -148,7 +148,11 @@ async def test_a_redirect_off_the_site_is_never_requested(
         await fetch(network.session, network.url("www.acme.test", "/card"))
     assert network.hits == []
     assert "router.lan" not in str(err.value)
-    assert "router.lan" in caplog.text
+    # Not caplog.text: aiohttp's test server logs the request there too.
+    logged = [r.getMessage() for r in caplog.records if r.name == _pdf.__name__]
+    assert any("router.lan" in line for line in logged)
+    # Hosts only: a per-commune path names the household's town.
+    assert not any("/card" in line or "/admin" in line for line in logged)
 
 
 async def test_a_redirect_to_a_private_address_is_never_requested(network: _Network) -> None:

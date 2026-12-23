@@ -219,19 +219,22 @@ def _redirect_target(url: str, current: URL, location: str) -> URL:
         target = parsed if parsed.scheme else current.join(parsed)
     except ValueError:
         raise ExtractorError(f"{url} redirected to an address that does not parse") from None
+    asked = URL(url).host or ""
+    host = target.host or ""
     if target.scheme not in ("http", "https") or (
         current.scheme == "https" and target.scheme != "https"
     ):
-        _LOGGER.debug("%s redirected to %s", url, target)
-        raise ExtractorError(f"{url} redirected off https; refusing to follow it")
-    host = target.host or ""
-    if _site(host) != _site(URL(url).host or ""):
-        _LOGGER.debug("%s redirected to %s", url, target)
-        raise ExtractorError(f"{url} redirected off-site; refusing to follow it")
-    if _local_address(host):
-        _LOGGER.debug("%s redirected to %s", url, target)
-        raise ExtractorError(f"{url} redirected to a private address; refusing to follow it")
-    return target
+        refused = "redirected off https"
+    elif _site(host) != _site(asked):
+        refused = "redirected off-site"
+    elif _local_address(host):
+        refused = "redirected to a private address"
+    else:
+        return target
+    # Hosts only: a path can name the household's commune, and nothing
+    # scrubs the log.
+    _LOGGER.debug("%s redirected to %s://%s", asked, target.scheme, host)
+    raise ExtractorError(f"{url} {refused}; refusing to follow it")
 
 
 def _guard_moved(url: str, final: URL) -> None:

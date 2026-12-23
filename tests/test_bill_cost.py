@@ -27,6 +27,7 @@
 
 from __future__ import annotations
 
+import traceback
 from dataclasses import replace
 from datetime import date
 from typing import Any
@@ -522,7 +523,7 @@ async def test_an_unreachable_archive_fails_the_call(
     entry = await _setup(hass, freezer, _inbw_2026())
 
     async def _down(*_args: Any) -> None:
-        raise TransientFetchError("503")
+        raise TransientFetchError("503 fetching .../farys/blankenberge/2025-12.json")
 
     monkeypatch.setattr(_archive, "archived_row", _down)
     with pytest.raises(HomeAssistantError) as err:
@@ -531,6 +532,8 @@ async def test_an_unreachable_archive_fails_the_call(
             {"entry_id": entry.entry_id, "start": "2025-12-01", "end": "2025-12-31", "volume": 5},
         )
     assert err.value.translation_key == "archive_unreachable"
+    # Home Assistant logs the traceback of a call made over REST.
+    assert "blankenberge" not in "".join(traceback.format_exception(err.value))
 
 
 async def test_a_card_that_cannot_price_the_window_fails_the_call(

@@ -136,10 +136,12 @@ async def _archived_card(coordinator: WaterCoordinator, month: date) -> WaterTar
         row = await _archive.archived_row(
             session, coordinator._extractor.id, coordinator.archive_key(), month
         )
-    except TransientFetchError as err:
+    except TransientFetchError:
         # The month may well be held; the archive just did not say, and
-        # standing the card in for it would bill the days on a guess.
-        raise _failed("archive_unreachable") from err
+        # standing the card in for it would bill the days on a guess. Not
+        # chained: its message holds the row's URL, commune and all, and a
+        # call over REST gets the whole traceback logged.
+        raise _failed("archive_unreachable") from None
     if row is None:
         return None
     try:
