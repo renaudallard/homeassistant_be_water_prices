@@ -111,28 +111,38 @@ USER_AGENT = f"Home Assistant be_water_prices/{INTEGRATION_VERSION}"
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 
 
-def _guard_content_length(resp: aiohttp.ClientResponse, url: str) -> None:
-    """Reject a response whose declared length is over the cap."""
+# And on a text, whether a page or what a card reads as. The largest page
+# any utility had in December 2026 is 583 kB. Home Assistant parses a page
+# in its own memory, some 200 times the size of a hostile one, and a pattern
+# holds the interpreter until it is through: at 16 MiB that was gigabytes,
+# and most of a minute with the event loop still.
+MAX_TEXT_BYTES = 2 * 1024 * 1024
+
+
+def _guard_content_length(resp: aiohttp.ClientResponse, url: str, limit: int) -> None:
+    """Reject a response whose declared length is over ``limit``."""
     length = resp.content_length
-    if length is not None and length > MAX_RESPONSE_BYTES:
+    if length is not None and length > limit:
         raise ExtractorError(
-            f"response from {url} declares {length} bytes, over the {MAX_RESPONSE_BYTES}-byte limit"
+            f"response from {url} declares {length} bytes, over the {limit}-byte limit"
         )
 
 
-async def _read_capped(resp: aiohttp.ClientResponse, url: str) -> bytes:
-    """Read the body, refusing anything past ``MAX_RESPONSE_BYTES``.
+async def _read_capped(
+    resp: aiohttp.ClientResponse, url: str, limit: int = MAX_RESPONSE_BYTES
+) -> bytes:
+    """Read the body, refusing anything past ``limit``.
 
     Content-Length is only a hint (absent on a chunked response, and a
     hostile server can lie), so the cap is also enforced on the bytes
     actually read.
     """
-    _guard_content_length(resp, url)
+    _guard_content_length(resp, url, limit)
     payload = bytearray()
     async for chunk in resp.content.iter_chunked(65536):
         payload.extend(chunk)
-        if len(payload) > MAX_RESPONSE_BYTES:
-            raise ExtractorError(f"response from {url} exceeded {MAX_RESPONSE_BYTES} bytes")
+        if len(payload) > limit:
+            raise ExtractorError(f"response from {url} exceeded {limit} bytes")
     return bytes(payload)
 
 
@@ -293,7 +303,7 @@ async def _read_text_capped(resp: aiohttp.ClientResponse, url: str) -> str:
     so a charset-mislabelled page yields a parseable string instead of
     raising an uncaught ``UnicodeDecodeError``.
     """
-    payload = await _read_capped(resp, url)
+    payload = await _read_capped(resp, url, MAX_TEXT_BYTES)
     return payload.decode(_text_codec(resp.charset), errors="replace")
 
 
@@ -472,6 +482,8 @@ def extract_pdf_text_layout(payload: bytes) -> str:
             raise ExtractorError(lines[-1])
         reason = lines[-1] if lines else f"exit status {child.returncode}"
         raise ExtractorError(f"PDF layout parse error: {reason}")
+    if len(child.stdout) > MAX_TEXT_BYTES:
+        raise ExtractorError(f"the PDF reads as more than {MAX_TEXT_BYTES} bytes of text")
     text = child.stdout.decode("utf-8", "surrogatepass")
     if not text.strip():
         # A PDF with no text layer, or none we can reach. Returning ""

@@ -81,22 +81,30 @@ def test_fold_accents_lowercases_and_strips_diacritics() -> None:
 
 
 def test_guard_content_length_rejects_declared_oversize() -> None:
-    resp = _FakeResp([], content_length=_pdf.MAX_RESPONSE_BYTES + 1)
+    resp = _FakeResp([], content_length=11)
     with pytest.raises(ExtractorError):
-        _pdf._guard_content_length(resp, "https://example.test")  # type: ignore[arg-type]
+        _pdf._guard_content_length(resp, "https://example.test", 10)  # type: ignore[arg-type]
 
 
 def test_guard_content_length_allows_unknown_or_small() -> None:
-    _pdf._guard_content_length(_FakeResp([], content_length=None), "u")  # type: ignore[arg-type]
-    _pdf._guard_content_length(_FakeResp([], content_length=1024), "u")  # type: ignore[arg-type]
+    _pdf._guard_content_length(_FakeResp([], content_length=None), "u", 10)  # type: ignore[arg-type]
+    _pdf._guard_content_length(_FakeResp([], content_length=10), "u", 10)  # type: ignore[arg-type]
 
 
-async def test_read_capped_rejects_oversized_body(monkeypatch: Any) -> None:
+async def test_read_capped_rejects_oversized_body() -> None:
     # A lying / absent Content-Length must still be caught on the bytes read.
-    monkeypatch.setattr(_pdf, "MAX_RESPONSE_BYTES", 10)
     resp = _FakeResp([b"x" * 6, b"y" * 6], content_length=None)
     with pytest.raises(ExtractorError):
-        await _pdf._read_capped(resp, "https://example.test")  # type: ignore[arg-type]
+        await _pdf._read_capped(resp, "https://example.test", 10)  # type: ignore[arg-type]
+
+
+async def test_a_page_is_refused_well_before_a_pdf_is() -> None:
+    """A page is parsed in Home Assistant's own memory, a PDF in a child's."""
+    body = [b"<b>" * 1024] * 700  # 2.1 MB
+    pdf = await _pdf._read_capped(_FakeResp(body, content_length=None), "u")  # type: ignore[arg-type]
+    assert len(pdf) > _pdf.MAX_TEXT_BYTES
+    with pytest.raises(ExtractorError, match="exceeded 2097152 bytes"):
+        await _pdf._read_text_capped(_FakeResp(body, content_length=None), "u")  # type: ignore[arg-type]
 
 
 async def test_read_capped_returns_small_body() -> None:

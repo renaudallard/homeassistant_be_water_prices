@@ -1054,7 +1054,10 @@ asks for both.
   120 s, so a small file from a compromised operator site that inflates
   without end, or keeps the reader busy, fails the fetch instead of
   exhausting Home Assistant's memory, and no parse holds its thread
-  longer than that.
+  longer than that. A page is parsed inside Home Assistant itself, so
+  its size is what bounds it: one over 2 MiB, several times the largest
+  any utility publishes, is refused, and so is a PDF that reads as more
+  text than that.
   An encrypted card cannot be checked by the text pass,
   since its streams are deciphered only inside the reader, so it is
   refused too, even one that opens with an empty password and only

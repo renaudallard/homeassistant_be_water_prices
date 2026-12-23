@@ -142,7 +142,9 @@ The module is a vendored subset of the electricity integration's reader.
 - Status mapping (`_http_error`): 5xx and 429 are `TransientFetchError`,
   any other non-2xx (a 3xx that reaches the caller included) is
   `ExtractorError`. A network error or timeout is `TransientFetchError`.
-- Size cap: `MAX_RESPONSE_BYTES` (16 MiB). A declared length over it is
+- Size cap: `MAX_RESPONSE_BYTES` (16 MiB) for a PDF or a picture,
+  `MAX_TEXT_BYTES` (2 MiB) for a page and for the text a PDF reads as,
+  which Home Assistant parses itself. A declared length over the cap is
   refused, and the body is streamed and refused once it passes the cap,
   since a chunked answer declares none. Text is decoded with the declared
   charset when it names UTF-8, Latin-1, Windows-1252 or ASCII
