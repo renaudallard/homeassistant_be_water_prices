@@ -608,6 +608,9 @@ def test_a_confirmed_jump_the_recorder_contradicts_rebuilds_the_frame() -> None:
 
     assert out.m3 == 8.0
     assert out.cycle.offset_m3 == 1515.0
+    # The new frame agrees with an answer that may still hold a misread whose
+    # correction is not compiled yet.
+    assert out.arbitrate
 
 
 def test_a_confirmed_catch_up_the_recorder_backs_is_still_billed() -> None:

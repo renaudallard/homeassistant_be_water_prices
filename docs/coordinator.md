@@ -171,7 +171,7 @@ a recorder answer, a meter event a reading only. In outline:
   each day the meter was out of sight (`_AWAY_M3_PER_DAY`, measured from
   `seen_at`) is held until the next reading confirms it. A confirmed step
   that size is checked against the recorder when the round has one;
-  without one nothing is published and the next tick asks.
+  without one nothing is published. Either way the next tick asks.
 - A reading more than a tenth (`_RESET_SHARE`) below the register the
   year's figure stands at is one Home Assistant's sum starts again from,
   and the frame does not follow. The ticks ask the recorder while the frame

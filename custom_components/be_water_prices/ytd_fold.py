@@ -534,8 +534,11 @@ def _fold(
                 # A meter with no statistic lands here too. Its zero proves
                 # nothing, but nothing else will ever settle the step
                 # either, and arbitrating it on every tick would leave the
-                # year stuck below a frame the meter has left behind.
+                # year stuck below a frame the meter has left behind. Once
+                # more is no harm, and takes out a misread whose correction
+                # was not compiled when this answer was read.
                 offset = reading - max(seen)
+                arbitrate = True
             else:
                 # The live path never carries a recorder answer, so this
                 # was the branch that billed the whole of a re-based

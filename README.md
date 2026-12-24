@@ -627,7 +627,8 @@ you paid is worth more than a tidy chart.
   though, not where it stood in January, so a confirmed climb that still
   stands that far above the year's own figure is read as a baseline
   sitting under the meter: with a recorder answer in hand the baseline is
-  rebuilt under the reading instead of the difference being billed.
+  rebuilt under the reading instead of the difference being billed, and the
+  next daily tick asks the recorder once more.
   A genuine catch-up is not affected: the recorder sees the same water and
   agrees. With no recorder answer in that round there is nothing to weigh
   the baseline against, so the figure holds where it is and the next daily
