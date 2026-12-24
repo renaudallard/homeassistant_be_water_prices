@@ -390,7 +390,14 @@ one that climbed by more than that from one day to the next comes down by more
 than a tenth within `_MISREAD_DAYS`. A bucket it falls in is a misread
 (`_misread_that_day`) when it began higher than a day's water and closes no more
 than that above where it began, and what it takes to get there from 0, or what
-it had climbed before it fell, is more than it draws on a day (`busy`).
+it had climbed before it fell, is more than it draws on a day (`busy`). At 0
+for a moment it adds all it had measured once more, however little that is.
+One that does start again every night closes lower than the day before about as
+often as higher, and one that does so now and then hardly ever. So once it has
+closed higher more than `_MISREAD_DAYS` times since it last closed lower, and
+over all rows read more than three times as often as lower, a day it comes back
+from 0 counts what it climbed, and so do those before it since that last one
+(`_without_moments_at_0`).
 
 `_recorder_ytd_m3` sums what was admitted since 1 January and returns it
 with the amount taken back and the start of the year's first bucket, `None`

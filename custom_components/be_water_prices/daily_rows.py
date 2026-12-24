@@ -144,17 +144,51 @@ def _admitted_changes(
     its habit: more than once it falls to near 0 and climbs on from there,
     where a meter is replaced once and one that misreads jumps back to
     where it stood. What each day adds to such a counter is that day's
-    water, whatever its register says, up to one step above its
-    :func:`_reach`; a register that stands higher is read as any other.
+    water, up to one step above its :func:`_reach`, unless it only showed 0
+    for a moment, see :func:`_without_moments_at_0`; a register that stands
+    higher is read as any other.
     """
     day_m3 = _days_water(rows)
     answer, levels = _read_registers(rows, entity_id, start, end, day_m3=day_m3, level=level)
     if len(levels) > 1:
         reach = _reach(levels, day_m3)
+        rows = _without_moments_at_0(rows)
         answer, _ = _read_registers(
             rows, entity_id, start, end, day_m3=day_m3, reach=reach, level=logging.DEBUG
         )
     return answer
+
+
+def _without_moments_at_0(rows: list[Any]) -> list[Any]:
+    """The ``rows`` of a counter, without what it added by showing 0 for a moment.
+
+    To Home Assistant it had started again, so all it shows after that is water.
+    One that does so every night closes lower than the day before about as often
+    as higher. One that does so now and then hardly ever does, and when it starts
+    again, unless it draws more that day than it stood at. So once it has closed
+    higher more than ``_MISREAD_DAYS`` times since it last closed lower, and over
+    all ``rows`` more than three times as often as lower, a day it comes back
+    from 0 holds what it climbed, and so do those before it since that last one.
+    """
+    read = rows.copy()
+    higher, lower, since = 0, 0, 0
+    back: list[tuple[int, float]] = []
+    for index, (before, row) in enumerate(pairwise(rows), 1):
+        if before.get("state") is None or row.get("state") is None:
+            continue
+        climbed = float(row["state"]) - float(before["state"])
+        if climbed < 0.0:
+            lower, since, back = lower + 1, 0, []
+            continue
+        if climbed > 0.0:
+            higher, since = higher + 1, since + 1
+        if _change_exceeds_the_register(row):
+            back.append((index, climbed))
+            if since > _MISREAD_DAYS and higher > 3 * lower:
+                for at, water in back:
+                    read[at] = {**rows[at], "change": water}
+                back = []
+    return read
 
 
 def _days_water(rows: list[Any]) -> float:

@@ -656,41 +656,191 @@ async def test_a_counter_that_starts_again_from_0_is_not_billed_twice_when_it_mi
 
 
 @pytest.mark.parametrize(
-    "days",
+    ("days", "twice"),
     [
         # At 0 for a moment, or for a night.
-        [(5.2, 0.0, 5.4), (7.6,), (9.8,), (10.0, 0.0, 10.2), (10.5,)],
-        [(5.4, 0.0), (5.6,), (7.6,), (9.8, 0.0), (10.0,), (10.3,)],
+        ([(4.6, 0.0, 4.8), (6.9,), (9.0,), (9.1, 0.0, 9.2), (9.5,)], 4.6),
+        ([(5.0,), (5.4, 0.0), (5.6,), (7.6,), (9.8, 0.0), (10.0,), (10.3,)], 5.4),
         # Its total lost for a night.
-        [(5.2, 0.0, 0.2), (5.6,), (7.6,), (9.6, 0.0, 0.2), (10.0,), (10.3,)],
+        ([(5.0,), (5.2, 0.0, 0.2), (5.6,), (7.6,), (9.6, 0.0, 0.2), (10.0,), (10.3,)], 5.2),
     ],
 )
 async def test_a_misread_that_passed_for_a_restart_lets_no_other_one_pass(
-    days: list[tuple[float, ...]],
+    days: list[tuple[float, ...]], twice: float
 ) -> None:
     """At 0 where a busy day's water could have taken it, a counter may have
     started again, and what it stood at counts twice. Taken for the water of a
     day, it would let the next one at 0 count twice from higher still."""
-    known = [*_TWICE_FROM_0, (2.9,), (5.0,)]
+    known = [*_TWICE_FROM_0, (2.9,)]
     rows = _compiled(date(2026, 6, 1), [*known, *days], stood=5.0)
     total, *_ = await _year_to_date(rows, date(2026, 6, 30))
     # It had drawn 2.4 by the time it read 0.8.
-    assert total == pytest.approx(2.4 + days[-1][-1] - 0.8 + days[0][0])
+    assert total == pytest.approx(2.4 + days[-1][-1] - 0.8 + twice)
 
 
-@pytest.mark.parametrize(("ago", "restarted"), [(28, True), (35, False)])
+@pytest.mark.parametrize(("quiet", "restarted"), [(24, True), (28, False)])
 async def test_a_busy_day_tells_for_a_month_what_a_counter_can_draw(
-    ago: int, restarted: bool
+    quiet: int, restarted: bool
 ) -> None:
-    """At 0 for a moment, it may have started again and drawn as much as it
-    stood at, when it drew 10 m³ on a day not long before."""
-    quiet = [(round(12.9 + 0.05 * day, 2),) for day in range(1, ago + 1)]
-    stood = quiet[-1][0]
-    days = [*_TWICE_FROM_0, (2.9,), (12.9,), *quiet, (stood, 0.0, stood + 0.2), (stood + 0.4,)]
+    """At 0 for a moment within a week of a restart, it may have started again
+    and drawn as much as it stood at, when it drew 10 m³ on a day not long
+    before."""
+    days = [
+        *[*_TWICE_FROM_0, (2.9,), (12.9,)],
+        *[(round(12.9 + 0.05 * day, 2),) for day in range(1, quiet + 1)],
+        *[(14.3, 0.0, 0.2), (2.2,), (4.2,), (6.2,), (8.2,), (8.3, 0.0, 8.4), (8.6,)],
+    ]
     rows = _compiled(date(2026, 6, 1), days, stood=5.0)
     total, *_ = await _year_to_date(rows, date(2026, 8, 31))
     # It had drawn 2.4 by the time it read 0.8.
-    assert total == pytest.approx(2.4 + stood + 0.4 - 0.8 + (stood if restarted else 0.0))
+    assert total == pytest.approx(2.4 + 14.3 - 0.8 + 8.6 + (8.3 if restarted else 0.0))
+
+
+@pytest.mark.parametrize(
+    ("days", "twice"),
+    [
+        # On the eighth day it closes higher since it last closed lower, and the
+        # seventh. One without water is none of them.
+        ([(5.2,), (5.4,), (5.6,), (5.8, 0.0, 6.0), (6.3,)], 0.0),
+        ([(5.2,), (5.4,), (5.6, 0.0, 5.8), (6.3,)], 5.6),
+        ([(5.2,), (5.4,), (5.4,), (5.6, 0.0, 5.8), (6.3,)], 5.6),
+        # The one before counts no more than it climbed either.
+        ([(5.2, 0.0, 5.4), (5.6,), (5.8,), (6.0, 0.0, 6.2), (6.3,)], 0.0),
+        # Every night from then on, and while nobody was in.
+        ([(round(4.9 + 0.3 * n, 1), 0.0, round(5.0 + 0.3 * n, 1)) for n in range(1, 40)], 0.0),
+        ([(5.2,), (5.4,), (5.6,), (5.8,), *[(5.8, 0.0, 5.8)] * 12, (6.1,)], 0.0),
+    ],
+)
+async def test_a_counter_that_kept_climbing_did_not_start_again_from_0(
+    days: list[tuple[float, ...]], twice: float
+) -> None:
+    """One that does now and then hardly ever closes lower than the day before.
+    At 0 for a moment, it added all it had measured each time."""
+    rows = _compiled(date(2026, 6, 1), [*_TWICE_FROM_0, (2.9,), (5.0,), *days], stood=5.0)
+    given = [dict(row) for row in rows]
+    total, *_ = await _year_to_date(rows, date(2026, 8, 31))
+    # It had drawn 2.4 by the time it read 0.8.
+    assert total == pytest.approx(2.4 + days[-1][-1] - 0.8 + twice)
+    assert rows == given
+
+
+@pytest.mark.parametrize(
+    ("stood", "days", "water"),
+    [
+        # Before the first time it did start again.
+        (
+            3.0,
+            [
+                *[(3.3,), (3.6,), *[(3.5 + 0.3 * n, 0.0, 3.6 + 0.3 * n) for n in range(1, 9)]],
+                *[(6.3, 0.1), (0.4,), (0.7, 0.2), (0.5,)],
+            ],
+            (6.3 - 3.0) + 0.7 + 0.5,
+        ),
+        # One that ended higher after 0.4, before it closed lower again.
+        (
+            5.0,
+            [
+                *[(5.3,), (5.6, 0.1), (0.4,), (0.5, 0.0, 0.6), (0.7, 0.2), (0.5,), (0.8,), (2.9,)],
+                *[(5.0,), (5.2,), (5.4,), (5.6,), (5.8, 0.0, 6.0), (6.3,)],
+            ],
+            (5.6 - 5.0) + 0.5 + 0.7 + 6.3,
+        ),
+        # Two days on record: 3.8 may be the water of a day.
+        (
+            3.0,
+            [(3.3,), (3.5,), (3.6, 0.0, 3.8), (4.1, 0.1), (0.4,), (0.7, 0.2), (0.5,)],
+            (3.6 - 3.0) + 4.1 + 0.7 + 0.5,
+        ),
+        # At 0 every night since it last did: 0.3 a day for 15 of them.
+        (
+            5.0,
+            [
+                *[(5.3,), (5.6, 0.1), (0.4,), (0.7,), (1.0, 0.2)],
+                *[(0.1 + 0.3 * n, 0.0, 0.2 + 0.3 * n) for n in range(1, 16)],
+            ],
+            (5.6 - 5.0) + 1.0 + 4.7,
+        ),
+        # Three times lower, and nine times higher by the time it is at 0.
+        (
+            5.0,
+            [
+                *[(5.3,), (5.6, 0.1), (0.4,), (0.7, 0.2), (0.5, 0.1), (0.4,), (0.7,)],
+                *[(1.0,), (1.3,), (1.6,), (1.9,), (2.2,), (2.4, 0.0, 2.5), (2.8,)],
+            ],
+            (5.6 - 5.0) + 0.7 + 0.5 + 2.4 + 2.8,
+        ),
+        # And ten times.
+        (
+            5.0,
+            [
+                *[(5.3,), (5.6, 0.1), (0.4,), (0.7, 0.2), (0.5, 0.1), (0.4,), (0.7,)],
+                *[(1.0,), (1.3,), (1.6,), (1.9,), (2.2,), (2.5,), (2.7, 0.0, 2.8), (3.1,)],
+            ],
+            (5.6 - 5.0) + 0.7 + 0.5 + 3.1,
+        ),
+    ],
+)
+async def test_a_counter_at_0_for_a_moment_starts_again_at_other_times(
+    stood: float, days: list[tuple[float, ...]], water: float
+) -> None:
+    rows = _compiled(date(2026, 6, 1), days, stood=stood)
+    total, *_ = await _year_to_date(rows, date(2026, 6, 30))
+    assert total == pytest.approx(water)
+
+
+def _nights(*closes: float) -> list[tuple[float, ...]]:
+    """The days of a counter that starts again each night, and the water of each."""
+    return [(0.0, close) for close in closes]
+
+
+_MONTH_OF_NIGHTS = _nights(*[0.3, 0.4, 0.3, 0.2, 0.4, 0.3, 0.2, 0.3, 0.4, 0.3] * 3)
+
+
+@pytest.mark.parametrize(
+    "days",
+    [
+        # Someone on their own, by the tenth of a cubic metre.
+        _nights(0.1, 0.2, 0.1, 0.2, *[0.1] * 20, 0.2, 0.1),
+        # A farm, by the whole one.
+        _nights(*[6.0, 5.0] * 8, *[5.0] * 20, 6.0, 5.0),
+        # A garden on a timer while nobody is in.
+        _nights(0.4, 0.3, 0.2, *[2.5] * 20, 0.3),
+        # The same with Home Assistant off, or the counter, for some of the days.
+        [*_nights(0.3, 0.2, 0.1, 2.5), *[()] * 6, *_nights(2.6)],
+        [*_nights(0.3, 0.2, 0.1, *[2.5] * 6), (2.5,), *_nights(*[2.5] * 6)],
+        # A leak that grows for twenty nights before it is found.
+        [*_MONTH_OF_NIGHTS, *_nights(*[0.3 + 0.2 * n for n in range(1, 21)], 0.3, 0.4)],
+        # Its first nights on record, seven of them higher than the last.
+        _nights(0.1, *[0.1 * n for n in range(1, 9)], 0.3, 0.2, 0.4, 0.3),
+    ],
+)
+async def test_a_counter_that_starts_again_each_night_need_not_close_lower_for_long(
+    days: list[tuple[float, ...]],
+) -> None:
+    """It shows the water of its day, and over a longer time it closes lower
+    about as often as higher."""
+    rows = _compiled(date(2026, 6, 1), days, stood=0.4)
+    total, *_ = await _year_to_date(rows, date(2026, 8, 31))
+    assert total == pytest.approx(sum(day[-1] for day in days if len(day) > 1))
+
+
+@pytest.mark.parametrize(
+    "closes",
+    [
+        # A garden on a timer, also with seven nights that each drew more before it.
+        [0.3, *[2.5] * 12, 0.3],
+        [*[0.1 * n for n in range(3, 11)], 0.3, *[2.5] * 12, 0.3],
+        # A home that draws a little more on seven of eight nights.
+        [0.3, 0.4, 0.5, 0.6, 0.6, 0.7, 0.8, 0.9, 1.0, 0.3],
+    ],
+)
+async def test_a_counter_may_start_again_each_night_from_some_day_on(closes: list[float]) -> None:
+    """That it climbed on from the day before for longer is no matter by then."""
+    held = [*_TWICE_FROM_0, (1.1,), (1.4,), (1.7,), (2.0,), (2.3,)]
+    rows = _compiled(date(2026, 6, 1), [*held, *_nights(*closes)], stood=5.0)
+    total, *_ = await _year_to_date(rows, date(2026, 7, 31))
+    # It had drawn 2.4 by the time it read 0.8.
+    assert total == pytest.approx(2.4 + 2.3 - 0.8 + sum(closes))
 
 
 async def test_a_total_sensor_that_starts_again_from_0_loses_only_the_water_before_it() -> None:
@@ -1589,6 +1739,26 @@ async def test_a_day_that_shows_no_register_counts_what_it_adds() -> None:
     total, *_ = await _year_to_date(rows, date(2026, 6, 30))
     # It had drawn 2.4 by the time it read 0.8.
     assert total == pytest.approx(2.4 + 5.4 - 0.8)
+
+
+@pytest.mark.parametrize(
+    ("days", "twice"),
+    [
+        ([(6.0,), (6.2, 0.0, 6.4), (6.7,)], 0.0),
+        # Nor is what it shows on the next day a climb from there.
+        ([(6.0, 0.0, 6.2), (6.5,)], 6.0),
+    ],
+)
+async def test_a_day_that_shows_no_register_is_not_one_at_0(
+    days: list[tuple[float, ...]], twice: float
+) -> None:
+    """The counter still has not closed lower for more than seven days."""
+    known = [*_TWICE_FROM_0, (2.9,), (5.0,), (5.2,), (5.4,), (5.6,), (5.8,)]
+    rows = _compiled(date(2026, 6, 1), [*known, *days], stood=5.0)
+    rows[9]["state"] = None
+    total, *_ = await _year_to_date(rows, date(2026, 6, 30))
+    # It had drawn 2.4 by the time it read 0.8.
+    assert total == pytest.approx(2.4 + days[-1][-1] - 0.8 + twice)
 
 
 @pytest.mark.parametrize(("until", "known"), [(4, True), (5, False)])
