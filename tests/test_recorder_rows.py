@@ -875,9 +875,13 @@ async def test_a_replaced_meter_counts_what_its_days_could_have_drawn(
         # A replaced meter that climbs past where the old one stood, a day's
         # water at a time.
         (1.3, [(1.6,), (2.0,), (0.5,), (1.4,), (2.1,)], 2.8),
-        # Put right 2.3 lower, at the cost of the next day, then a night too
+        # Put right 10 lower, at the cost of the next day, then a night too
         # low: back from that one alone.
-        (40.0, [(40.3,), (38.0,), (38.2,), (39.9,), (5.0,), (40.4,)], 2.5),
+        (400.0, [(400.3,), (390.3,), (390.5,), (399.9,), (50.0,), (400.4,)], 10.2),
+        # A last digit read one too high, or too low, for a night. The year is
+        # right again once the register is past it.
+        (400.0, [(401.3,), (400.6,), (400.9,), (401.2,), (401.5,), (401.8,)], 1.8),
+        (400.0, [(400.3,), (399.6,), (400.9,), (401.2,)], 1.2),
         # Back by just as much as it fell, a float step short of it.
         (40.0, [(40.2,), (4.9,), (5.2,), (40.5,)], 0.5),
         # Too high before and after it was too low.

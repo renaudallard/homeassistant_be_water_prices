@@ -458,8 +458,9 @@ def _came_back(
     counter does that has the total it lost put back.
     """
     depth = fall.stood - fall.low
-    # What it climbed on the wrong register may be more than was drawn.
-    if climbed < depth - (_DAYS_WATER_M3 if fall.climbed_on or climbed > room else _SUM_NOISE_M3):
+    # What it climbed on the wrong register may be more than was drawn. A fall
+    # no deeper than a day's water is over once the register is past it.
+    if climbed < depth - _DAYS_WATER_M3:
         return False
     since = [day.m3 for day in days[fall.admitted :] if day.m3 > 0.0 and day.start != fall.bucket]
     unseen = max(0.0, _days_between(fall.moved, bucket) - len(since)) * _AWAY_M3_PER_DAY

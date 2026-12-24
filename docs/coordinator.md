@@ -306,12 +306,14 @@ register did:
   each one in between, and is refused if they cannot. An entity keeps its
   old reading on some of those days, and on others has none and no bucket.
 - A register that came down is remembered (`_Fall`) until it is back where it
-  stood, however long after. Back by a jump no smaller than the fall it was a
-  low reading (`_low_reading_ended`), and the climb from where it stood is the
-  water since. The days in between keep what they climbed on the wrong
-  register and the bucket it came back in holds the rest
-  (`_settle_the_days_since`); where they claim more than there was they count
-  nothing. `_came_back` tells the jump from water and from a replaced meter:
+  stood, however long after. Back by a jump no more than 2 m³ short of the
+  fall it was a low reading (`_low_reading_ended`), and the climb from where
+  it stood is the water since. A fall no deeper than that is over once the
+  register is past it, however it got there. The days in between keep what
+  they climbed on the wrong register and the bucket it came back in holds the
+  rest (`_settle_the_days_since`); where they claim more than there was they
+  count nothing. `_came_back` tells the jump from water and from a replaced
+  meter:
   - One of up to 100 m³ from a register that did not fall near 0 is the way
     back. A larger one, or one from near 0, also has to land where the water
     since can have taken it: what the days since count, 1 m³ for each day that
@@ -320,8 +322,8 @@ register did:
   - A register that had climbed on from near 0 may be a new meter or a counter
     that started again, so it has to land right where the water of the days
     since would have taken it, or within a week of the fall where it was when
-    it fell, as a counter does that has the total it lost put back. Either may
-    be up to 2 m³ short.
+    it fell or up to 2 m³ lower, as a counter does that has the total it lost
+    put back.
   - Up to 30 m³ from near 0 can be water too. On a counter known by its other
     restarts it is, and so is a climb the days since can have drawn.
 - A bucket a later register shows was a misread keeps only its climb
