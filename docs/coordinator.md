@@ -348,11 +348,14 @@ near 0, a day's water or less, that the register climbs on from, and drops those
 that turn out to be part of a misread. The fall being judged is no evidence
 of its own: the counter is known by its other restarts, one from no higher and
 at least half as high or its `_reach`, twice the second highest level it
-restarted from and a day's water. With two or more left the rows are gone through
-again, and a bucket's change is taken as it comes while its register is
-within `_reach`, and the one before was too or it has just fallen to near 0.
-The sum of a `total` sensor follows such a counter down, so there a fall of
-more than a tenth counts the register it ends on.
+restarted from and a day's water. With two or more left the rows are gone
+through again, and a bucket's change is taken as it comes while its register is
+no more than one step above `_reach`, and the one before was too or it has just
+fallen to near 0. The step is for a leak or a pool, which draw more than any
+day before them. What makes a counter known does without it, or a meter with
+two bad nights would pass for one. The sum of a `total` sensor follows such a
+counter down, so there a fall of more than a tenth counts the register it ends
+on.
 
 A counter can misread as well. A bucket that adds more than one step is no water
 of it. Nor is it a restart, of a register not known as a counter either, when

@@ -140,20 +140,15 @@ def _admitted_changes(
     its habit: more than once it falls to near 0 and climbs on from there,
     where a meter is replaced once and one that misreads jumps back to
     where it stood. What each day adds to such a counter is that day's
-    water, whatever its register says, up to its :func:`_reach`; a register
-    that stands higher is read as any other.
+    water, whatever its register says, up to one step above its
+    :func:`_reach`; a register that stands higher is read as any other.
     """
     day_m3 = _days_water(rows)
     answer, levels = _read_registers(rows, entity_id, start, end, day_m3=day_m3, level=level)
     if len(levels) > 1:
+        reach = _reach(levels, day_m3)
         answer, _ = _read_registers(
-            rows,
-            entity_id,
-            start,
-            end,
-            day_m3=day_m3,
-            counter_up_to=_reach(levels, day_m3),
-            level=logging.DEBUG,
+            rows, entity_id, start, end, day_m3=day_m3, reach=reach, level=logging.DEBUG
         )
     return answer
 
@@ -184,18 +179,20 @@ def _read_registers(
     end: date,
     *,
     day_m3: float,
-    counter_up_to: float = -math.inf,
+    reach: float = -math.inf,
     level: int,
 ) -> tuple[tuple[list[tuple[float | None, float]], int, float], list[float]]:
     """What :func:`_admitted_changes` returns, and the levels the register
     started again from 0 at, the lowest first.
 
-    Registers up to ``counter_up_to`` are those of a counter known to do
-    that, whose changes are taken as they come. ``day_m3`` is what
-    :func:`_days_water` makes of the rows.
+    ``reach`` is the :func:`_reach` of a counter known to do that, whose
+    changes are taken as they come. ``day_m3`` is what :func:`_days_water`
+    makes of the rows.
     """
     # One step, or a day's water where that is more.
     step = max(_MAX_STEP_M3, day_m3)
+    # A leak or a pool takes such a counter further than any day before.
+    highest = reach + step
     opens = dt_util.start_of_local_day(start).timestamp()
     # Asking for a day period makes Home Assistant re-align the end of the
     # window to the following local midnight, and the end handed over is
@@ -289,8 +286,8 @@ def _read_registers(
         # drew no more than one step can hold.
         counter = (
             register is not None
-            and register <= counter_up_to
-            and (near_0 or before is None or before <= counter_up_to)
+            and register <= highest
+            and (near_0 or before is None or before <= highest)
             and not right_again
             and delta <= step
             and not (exceeds and _misread_that_day(before or 0.0, register, delta, day_m3, busy))
@@ -299,7 +296,7 @@ def _read_registers(
         counted = False
         if before is not None and register is not None:
             low = _low_reading_ended(
-                falls, levels, days, before, register, bucket, room, day_m3, counter_up_to
+                falls, levels, days, before, register, bucket, room, day_m3, reach
             )
         if low is not None:
             counted = low.climbed_on
@@ -332,8 +329,9 @@ def _read_registers(
                 top = before + (until if until <= step else 0.0)
                 # One day of a counter closes lower than the one before it
                 # without either being misread.
-                if near_0 or before > counter_up_to:
-                    again = near_0 and not right_again
+                if near_0 or before > reach:
+                    again = near_0 or ((exceeds or reset) and before <= highest)
+                    again = again and not right_again
                     fall = _Fall(before, top, register, bucket, len(days), last_moved, again)
                     falls.append(fall)
             if register > 0 and falls and falls[-1].near_0 and not falls[-1].climbed_on:
@@ -445,7 +443,7 @@ def _low_reading_ended(
     bucket: float | None,
     room: float,
     day_m3: float,
-    counter_up_to: float,
+    reach: float,
 ) -> _Fall | None:
     """The fall that led to a low reading ``register`` shows to be over, if any.
 
@@ -472,7 +470,7 @@ def _low_reading_ended(
             bucket,
             room,
             day_m3,
-            counter=fall.stood <= max(counter_up_to, _reach(others, day_m3), 2.0 * alike),
+            counter=fall.stood <= max(reach, _reach(others, day_m3), 2.0 * alike),
         ):
             low = fall
         elif register < fall.stood:

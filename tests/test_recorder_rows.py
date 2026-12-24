@@ -510,6 +510,18 @@ async def test_a_counter_that_restarts_within_a_week_loses_no_days() -> None:
             0.1,
             [(0.3,), *[(0.0, 0.1, m3) for m3 in (0.4, 1.5, 0.3, 1.6, 0.2, 2.3, 3.1, 0.3, 0.4)]],
         ),
+        # Every night, or every few days, and then a leak.
+        (
+            0.1,
+            [(0.3,), *[(0.0, 0.1, m3) for m3 in (0.4, 0.3, 0.2, 0.3, 3.4, 3.2, 3.5, 6.1, 5.8)]],
+        ),
+        (
+            0.1,
+            [
+                *[(0.4,), (0.7,), (0.8, 0.0, 0.2), (0.5,), (0.6, 0.0, 0.1), (3.6,)],
+                *[(7.0,), (10.1,), (12.0, 0.0, 2.6), (6.0,), (9.2,), (9.9, 0.0, 3.1)],
+            ],
+        ),
         # Every night on a farm, or every few days.
         (
             0.1,
@@ -837,8 +849,8 @@ async def test_a_register_read_too_low_for_days_is_taken_back(
         (5.0, [*_TWICE_FROM_0, (2.6,), (2.9, 27.9, 3.2), (3.5,)], 5.1),
         (5.0, [*_TWICE_FROM_0, (1.1, 91.4), (1.4,), (1.7,)], 3.3),
         (6.0, [(6.408,), (1.408,), (6.408,)], 0.408),
-        # Twenty too high for a night, and right again further up than near 0.
-        (5.0, [*_TWICE_FROM_0, (1.4,), (2.0,), (22.6,), (3.2,), (3.5,)], 5.1),
+        # Fifty too high for a night, and right again further up than near 0.
+        (5.0, [*_TWICE_FROM_0, (1.4,), (2.0,), (52.6,), (3.2,), (3.5,)], 5.1),
         # Ninety too high for an hour on a day it starts again, which costs
         # that day.
         (5.0, [*_TWICE_FROM_0, (1.1, 91.4, 0.0, 0.3), (0.6,)], 2.7),

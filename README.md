@@ -798,11 +798,11 @@ is back there: the days in between keep what they climbed on it, and the day it
 comes back holds the rest. A counter that goes back to 0 now and then without
 saying so keeps its water: once it has done so twice and climbed on from there,
 in the year or the month before it, what each day adds is counted whole, as
-long as that is no more than 30 m³ and it reads no more than twice what it did
-before those restarts and 2 m³. A total it lost that is put back within a week
-is not water, and neither is a misread that is right again the same day, when
-the way back up is more than the busiest of the last 31 days drew and 6 m³ on
-top. Until then, and for a meter that was replaced, a day that ends lower
+long as that is no more than 30 m³ and it reads no more than 32 m³ above twice
+what it did before those restarts. A total it lost that is put back within a
+week is not water, and neither is a misread that is right again the same day,
+when the way back up is more than the busiest of the last 31 days drew and 6 m³
+on top. Until then, and for a meter that was replaced, a day that ends lower
 counts when it adds 2 m³ or less, or 1 m³ more for each day before it on which
 the meter showed nothing new. For a counter or a replaced meter that draws more
 than a household does, these 2 m³ are three times what most days draw, and the
