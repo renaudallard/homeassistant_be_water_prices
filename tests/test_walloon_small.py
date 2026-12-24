@@ -1312,6 +1312,55 @@ def _ieg_page(cards: list[tuple[date, str, str, str]]) -> str:
     return html[:start] + "".join(blocks) + html[end:]
 
 
+@pytest.mark.parametrize("today", [date(2026, 12, 23), date(2027, 1, 2)])
+@pytest.mark.parametrize("newest_first", [True, False])
+@pytest.mark.parametrize(
+    "words",
+    [
+        "Au 1er janvier 2027, le prix",
+        "A partir du 1er janvier 2027 le prix",
+        "Dès le 1er janvier 2027, le nouveau tarif",
+    ],
+)
+def test_iegs_next_card_may_be_headed_in_other_words(
+    words: str, newest_first: bool, today: date
+) -> None:
+    html = _ieg_page(sorted(_CARDS[:2], reverse=newest_first))
+    old = "A partir du 1er janvier 2027, le prix"
+    assert html.count(old) == 1
+    with _on(today):
+        card = parse_ieg(html.replace(old, words))
+    day, _, _, cva = _CARDS[1 if today.year == 2027 else 0]
+    assert (card.valid_from, card.cva_eur_per_m3) == (day, to_float(cva))
+
+
+@pytest.mark.parametrize("today", [date(2026, 12, 23), date(2027, 1, 2)])
+@pytest.mark.parametrize("newest_first", [True, False])
+@pytest.mark.parametrize(
+    ("heading", "says_when"),
+    [
+        ("A partir du 1er janvier 2027 :", True),
+        ("Tarifs au 1er janvier 2027 :", True),
+        ("Dès le 1er janvier 2027, le prix du m³ d’eau sera le suivant :", True),
+        ("Nouveaux tarifs :", False),
+        ("Tarifs de l'année prochaine :", False),
+    ],
+)
+def test_iegs_next_list_is_read_by_the_day_above_it_or_refused(
+    heading: str, says_when: bool, newest_first: bool, today: date
+) -> None:
+    html = _ieg_page(sorted(_CARDS[:2], reverse=newest_first))
+    old = "A partir du 1er janvier 2027, le prix du m³ d’eau distribuée par IEG est établi comme suit :"
+    assert html.count(old) == 1
+    html = html.replace(old, heading)
+    with _on(today):
+        if says_when:
+            assert parse_ieg(html).cva_eur_per_m3 == (2.9 if today.year == 2027 else 2.748)
+        else:
+            with pytest.raises(ExtractorError, match="no day beside them tells"):
+                parse_ieg(html)
+
+
 def _cile_columns_page(cards: list[tuple[date, str, str, str]]) -> str:
     return _cile_page(
         _cile_table(*((f"Tarif au {day}", f"{cva} €", f"{cvd} €") for _, day, cvd, cva in cards))

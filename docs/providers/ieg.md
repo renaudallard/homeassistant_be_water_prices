@@ -58,9 +58,10 @@ window (1 to 10 EUR/m³ for the CVA, 0,01 to 0,2 for the FSE).
 
 ### Year and dates
 
-- The card is headed "A partir du 1er janvier 2026, le prix du m³ ..."
-  (`_HEADING_RE`), which gives the year and `valid_from`: a card headed "A
-  partir du 1er avril 2027" runs from 1 April.
+- The card is headed "A partir du 1er janvier 2026, le prix du m³ ... est
+  établi comme suit" (`_HEADING_RE`: a day, then "comme suit" in the same
+  sentence, or a colon with the CVD right under it), which gives the year and
+  `valid_from`: a card headed "A partir du 1er avril 2027" runs from 1 April.
 - On a page showing two cards each figure is read from under the heading whose
   day came last. A next CVD on a line of its own with its day beside it waits
   for that day (`read_card`). Two lists or two amounts that no day tells apart

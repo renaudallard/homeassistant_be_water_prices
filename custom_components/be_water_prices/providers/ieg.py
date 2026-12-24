@@ -47,8 +47,11 @@ LABEL = "IEG"
 SOURCE_URL = "https://ieg.be/eau/espace-client/facturation/structure-du-prix-de-leau/"
 _LABEL_PREFIX = "IEG structure du prix de l'eau"
 # "A partir du 1er janvier 2026, le prix du m³ d'eau distribuée par IEG est
-# établi comme suit".
-_HEADING_RE = re.compile(rf"\b[àa]\s+partir\s+du\s+{DAY}\s?,\s+le\s+prix\s+du\s+m", re.IGNORECASE)
+# établi comme suit", or other words right above the list. A sentence on a
+# price to come lists none.
+_HEADING_RE = re.compile(
+    rf"\b{DAY}[^.:]{{0,120}}?(?:\bcomme\s+suit\b|:\s{{0,3}}(?=CVD\s?:))", re.IGNORECASE
+)
 
 
 def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
