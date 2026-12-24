@@ -449,11 +449,13 @@ def test_a_sustained_run_below_the_frame_is_a_meter_swap() -> None:
     assert out.cost == _bill(0.0)
     # Stamped with the moment of the swap, which is where the YTD sensors
     # move their last reset to.
-    assert out.cycle == _anchored(0.0, 12.0, cost=_bill(0.0), recorder_hwm=0.0, started_at=_NOW_TS)
+    assert out.cycle == _anchored(0.0, 12.0, cost=_bill(0.0), started_at=_NOW_TS)
     assert out.hold_run == 0
 
 
 def test_a_swap_ignores_a_recorder_total_spanning_the_old_meter() -> None:
+    """Kept in the record it passed for the year's answer, and after a restart
+    nothing asked for the water of the old meter any more."""
     out = _round(_anchored(25.0, 80.0), reading=12.0, hold_run=2, run_m3=12.0, recorder_m3=30.0)
 
     assert out.m3 == 0.0
@@ -782,7 +784,7 @@ def test_a_sustained_run_below_a_served_figure_is_a_meter_swap() -> None:
         published.append(out.m3)
 
     assert published == [70.0, 70.0, 0.0, 1.0]
-    assert cycle == _anchored(1.0, 7.0, cost=_bill(1.0), recorder_hwm=0.0, started_at=_NOW_TS)
+    assert cycle == _anchored(1.0, 7.0, cost=_bill(1.0), started_at=_NOW_TS)
 
 
 def test_a_reading_back_above_a_served_figure_clears_the_run() -> None:
@@ -2179,4 +2181,5 @@ def test_a_swap_leaves_the_old_meter_s_history_behind() -> None:
     assert out is not None
     assert out.swapped is True
     assert out.m3 == 0.0
-    assert out.cycle.recorder_hwm == 0.0
+    assert out.cycle.recorder_hwm is None
+    assert out.cycle.recorder_since is None

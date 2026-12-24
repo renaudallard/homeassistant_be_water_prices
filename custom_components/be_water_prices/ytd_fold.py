@@ -564,6 +564,13 @@ def _fold(
             # has the tick ask whether that was water.
             stepped_at = now_ts
 
+    if swapped:
+        # The year restarts on the new meter, so a recorder total spanning
+        # the old one says nothing about it. Nor is it kept as one: the next
+        # tick has to ask, and after a restart it asks where the record holds
+        # no answer.
+        recorder_m3 = None
+
     # Days that begin after the year did say nothing of the water before
     # them: a meter given a state class in June has statistics from June.
     # A year that restarted dates itself until an answer does. Within a day
@@ -694,10 +701,6 @@ def _fold(
         if high_m3 is None or reading > high_m3:
             high_m3 = reading
 
-    if swapped:
-        # The year restarts on the new meter, so a recorder total spanning
-        # the old one says nothing about it.
-        recorder_m3 = None
     figures = [figure for figure in (mark, candidate, recorder_m3) if figure is not None]
     if not figures:
         # Nothing is known about this year. Leave the record alone, stamp and
