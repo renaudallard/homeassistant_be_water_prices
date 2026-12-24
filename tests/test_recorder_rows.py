@@ -717,6 +717,21 @@ async def test_a_register_read_too_low_for_days_is_taken_back(
             [(742.3,), (0.3,), (15.0,), (30.0,), (45.0,), (45.3, 0.1), (45.6,), (45.9,)],
             0.3 + 45.9,
         ),
+        # Thirty too high for two nights, which end on a reading too low.
+        (1100.0, [(1100.3,), (1130.6,), (1130.9, 0.0), (1101.2,), (1101.5,)], 1.5),
+        (1100.0, [(1100.3,), (1130.6,), (1130.9, 3.0), (1101.2,), (1101.5,)], 1.5),
+        # One too high, which is less than a day's water and stays, then
+        # thirty: past where it stood on the first is not back from it.
+        (
+            1100.0,
+            [
+                *[(1100.08,), (1101.16,), (1101.24,), (1100.32,)],
+                *[(1100.4,), (1100.48,), (1130.56,), (1100.64,), (1100.72,)],
+            ],
+            1.56,
+        ),
+        # Thirty too high for a night, and right again a litre lower.
+        (400.0, [(400.3,), (400.6,), (430.9,), (400.599,), (401.2,), (401.5,)], 1.5),
         # A pool filled on the day that closes at 0, and two days in the
         # garden around a midnight that does.
         (800.0, [(800.3,), (820.0, 0.0), (820.6,), (820.9,)], 20.9),

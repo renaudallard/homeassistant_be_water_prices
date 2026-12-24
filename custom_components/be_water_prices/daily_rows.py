@@ -79,8 +79,8 @@ class _Day:
     # of that to be a misread.
     m3: float
     booked: float
-    # The registers at the end of the bucket before and at its own end, or
-    # None where they do not measure its water.
+    # The register at the end of the bucket before, and where it climbed to
+    # in this one. None for a counter, whose register measures no water.
     span: tuple[float, float] | None
 
 
@@ -262,16 +262,22 @@ def _read_registers(
                 fall.climbed_on = fall.admitted < low.admitted
             restarts = [fall for fall in restarts if fall.climbed_on]
             levels = sorted(fall.stood for fall in restarts)
-        elif not counter and (delta < 0 or exceeds):
-            misread = _took_back_a_spike(days, register, bucket, near_0)
-            if misread is not None:
+        elif not counter and (delta < 0 or exceeds or delta > _MAX_STEP_M3):
+            spike = _took_back_a_spike(days, register, bucket, near_0)
+            if spike is not None and register is not None:
                 # Its fall is settled against the misread it ends, and
                 # holding it as well would cost the next day.
                 pending_drop = 0.0
+                misread, stood = spike
                 falls = [fall for fall in falls if fall.admitted <= misread]
                 restarts = [fall for fall in restarts if fall.admitted <= misread]
                 levels = sorted(fall.stood for fall in restarts)
+                if register < stood - _SUM_NOISE_M3:
+                    # Right again, a little lower than before the misread.
+                    fall = _Fall(stood, stood, register, bucket, len(days), last_moved, False)
+                    falls.append(fall)
                 continue
+        top = register
         if before is not None and register is not None:
             if register < before - _SUM_NOISE_M3:
                 # Home Assistant adds what a register shows since it started
@@ -303,6 +309,10 @@ def _read_registers(
             continue
         owed, pending_drop = pending_drop, 0.0
         span: tuple[float, float] | None = None
+        if top is not None and not counter:
+            # The first bucket has none before it to start from, and its own
+            # change says where the register stood, to a float step.
+            span = (top - delta if before is None else before, top)
         if low is not None and register is not None:
             # Home Assistant adds the whole way up from the low reading,
             # and the water of all the days since is the climb from where
@@ -326,7 +336,7 @@ def _read_registers(
             # change is water when the days it holds can have drawn that
             # much, and is refused when they cannot.
             if register is not None and before is not None and before != 0.0 and before <= register:
-                m3, kind, span = register - before, "recovered", (before, register)
+                m3, kind = register - before, "recovered"
             elif delta <= room:
                 m3, kind = delta, "single"
             else:
@@ -338,23 +348,16 @@ def _read_registers(
                 )
                 continue
         elif owed < 0.0:
-            # Its water is measured across the drop, not from the
-            # register before it, so there is no spike to read off it.
             m3, kind = delta + owed, "netted"
             if m3 <= 0.0:
                 _LOGGER.debug("%s: dropping a register drop and its follow-up bucket", entity_id)
                 continue
         else:
             m3, kind = delta, "single"
-            if register is not None:
-                # The first bucket has none before it to start from, and its
-                # own change says where the register stood, to a float step.
-                span = (register - delta if before is None else before, register)
         if _exceeds_a_day(m3, entity_id, kind, gap_days, level=level if inside else logging.DEBUG):
             continue
-        if low is not None and register is not None:
+        if low is not None:
             m3 = _settle_the_days_since(low, days, m3, counted=counted)
-            span = (register - m3, register)
         days.append(_Day(bucket, m3, m3, span))
     days = [day for day in days if day.start is None or day.start >= opens]
     taken_back = sum(day.booked - day.m3 for day in days)
@@ -492,9 +495,9 @@ def _settle_the_days_since(low: _Fall, days: list[_Day], water: float, *, counte
 
 def _took_back_a_spike(
     days: list[_Day], register: float | None, bucket: float | None, near_0: bool
-) -> int | None:
+) -> tuple[int, float] | None:
     """Cap the admitted day ``register`` shows was a misread, if it shows one,
-    and say which.
+    and say which, and where the register stood before it.
 
     A meter that misreads high before midnight and is corrected after it
     leaves the spike in an admitted bucket and the correction in a later
@@ -507,37 +510,46 @@ def _took_back_a_spike(
     where it came back. One that comes back below where the day began goes
     on to the day before, since a misread can stand for days before anyone
     corrects it: the days on top of it began and ended on the wrong
-    register, and their water is in the climb the misread day keeps. Below
-    them all it is a dip or a swap.
+    register, and the misread day keeps what their water leaves of the
+    climb. Below them all it is a dip or a swap.
 
     A counter that starts again from 0 comes back between the days of the
     run before as well, and those hold water that was drawn. So going back
     over days, _MISREAD_DAYS of them at most, or a register ``near_0``,
     takes a jump that stands out from a day's water and from all the days
-    it would take out.
+    it would take out. So does a register back where the bucket before the
+    day left it, a litre lower at times, when the day began higher: it had
+    not come back from a low reading that day, it was misread again.
     """
     if register is None:
         return None
     for index in range(len(days) - 1, -1, -1):
         day, later = days[index], days[index + 1 :]
-        if day.span is None:
-            return None
-        if later and not _within_days(day.start, bucket):
+        if day.span is None or (later and not _within_days(day.start, bucket)):
             return None
         before, high = day.span
         if register >= high:
             return None
-        if register < before - _SUM_NOISE_M3:
+        # Past the water it holds, the climb of a day was the way back up from
+        # a low reading, or made up for a drop.
+        between = register >= max(before, high - day.m3) - _SUM_NOISE_M3
+        if between:
+            climb = max(0.0, day.m3 - (high - register))
+        elif not near_0 and abs(register - before) <= _DAYS_WATER_M3:
+            climb = max(0.0, register - before)
+        else:
             continue
-        climb = register - before
-        if later or near_0:
-            on_top = sum(other.m3 for other in later)
-            if day.m3 - climb <= _DAYS_WATER_M3 or day.m3 <= _DAYS_WATER_M3 + on_top:
-                return None
-        day.m3, day.span = min(day.m3, climb), (before, register)
+        on_top = sum(other.m3 for other in later)
+        if (later or near_0 or not between) and (
+            day.m3 - climb <= _DAYS_WATER_M3 or day.m3 <= _DAYS_WATER_M3 + on_top
+        ):
+            return None
         for other in later:
-            other.m3, other.span = 0.0, (register, register)
-        return index
+            other.span = (register, register)
+            if on_top > climb:
+                other.m3 = 0.0
+        day.m3, day.span = climb if on_top > climb else climb - on_top, (before, register)
+        return index, before
     return None
 
 

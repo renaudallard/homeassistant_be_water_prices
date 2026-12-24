@@ -307,10 +307,12 @@ register did:
     restarts it is, and so is a climb the days since can have drawn.
 - A bucket a later register shows was a misread keeps only its climb
   (`_took_back_a_spike`: the last admitted one, or one up to
-  `_MISREAD_DAYS` (7) back). When days came after it, or the register is
-  back near 0 where a counter that started again stands too, only for a
-  jump more than 2 m³ above all the water of those days, more than 2 m³ of
-  which goes.
+  `_MISREAD_DAYS` (7) back). The register shows it by coming back between
+  where that day began and ended, or within 2 m³ of where it began, and one
+  that ends a little below that is remembered as a fall. When days came after
+  it, or the register is back near 0 where a counter that started again stands
+  too, only for a jump more than 2 m³ above all the water of those days, more
+  than 2 m³ of which goes.
 - A bucket claiming more than `_IMPLAUSIBLE_JUMP_M3` (100 m³) plus 1 m³ per
   day without a bucket is refused (`_exceeds_a_day`).
 
