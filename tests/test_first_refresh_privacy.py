@@ -147,8 +147,9 @@ async def test_a_fault_on_the_cached_path_does_not_print_the_raw_fetch_error(
 async def test_a_fetch_that_outlives_its_commune_does_not_name_it(
     hass: HomeAssistant, caplog: Any
 ) -> None:
-    """A refresh asked for from the Repair card goes on through the reload a
-    new commune brings, and fails on the address of the old one."""
+    """A refresh can fail on the address of the old commune once the options
+    name the new one: the reload that brings cancels it only after unloading
+    the entry."""
     caplog.set_level(logging.DEBUG)
     asked, answer = asyncio.Event(), asyncio.Event()
 
@@ -191,11 +192,17 @@ async def test_a_fetch_that_outlives_its_commune_does_not_name_it(
         let_the_fetch_interval_pass(coordinator)
         refresh = asyncio.ensure_future(coordinator.async_refresh())
         await asked.wait()
+        save = coordinator.async_save_last_good
+
+        async def _save_once_it_failed() -> None:
+            answer.set()
+            await refresh
+            await save()
+
         options = {**entry.options, CONF_COMMUNE: "geel", CONF_COMMUNE_LABEL: "2440 - Geel"}
-        hass.config_entries.async_update_entry(entry, options=options)
-        answer.set()
-        await refresh
-        await hass.async_block_till_done()
+        with patch.object(coordinator, "async_save_last_good", _save_once_it_failed):
+            hass.config_entries.async_update_entry(entry, options=options)
+            await hass.async_block_till_done()
 
     assert "water tariff fetch failed" in caplog.text
     assert "je-gemeente/mol" not in caplog.text

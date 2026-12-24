@@ -6,9 +6,11 @@ the release hacs.json names and on a current one, so the tests take the
 helpers from here rather than from either package.
 """
 
+import asyncio
 from typing import Any
 
-from homeassistant.core import HomeAssistant
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.core import Event, HomeAssistant
 
 from custom_components.be_water_prices.const import DOMAIN
 
@@ -43,6 +45,18 @@ def hand_over_flow(hass: HomeAssistant, flow: Any, issue_id: str) -> None:
         flow.issue_id = issue_id
 
 
+async def stop_in_company(hass: HomeAssistant) -> None:
+    """Stop Home Assistant while another integration takes a while to stop:
+    whatever the stop cancels first has the time to go on."""
+
+    async def _another(_event: Event) -> None:
+        for _ in range(100):
+            await asyncio.sleep(0)
+
+    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _another)
+    await hass.async_stop()
+
+
 def repairs_flow_manager(hass: HomeAssistant) -> Any:
     """The Repairs manager, in a dict until 2026.12 and on a dataclass since."""
     data: Any = hass.data["repairs"]
@@ -56,4 +70,5 @@ __all__ = [
     "do_adhoc_statistics",
     "hand_over_flow",
     "repairs_flow_manager",
+    "stop_in_company",
 ]

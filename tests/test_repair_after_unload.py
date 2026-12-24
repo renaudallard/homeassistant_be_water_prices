@@ -37,6 +37,7 @@ import pytest
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
 from custom_components.be_water_prices.const import (
@@ -47,7 +48,7 @@ from custom_components.be_water_prices.const import (
     CONF_WATER_METER_SENSOR,
     DOMAIN,
 )
-from custom_components.be_water_prices.coordinator import entry_coordinator
+from custom_components.be_water_prices.coordinator import WaterCoordinator, entry_coordinator
 from custom_components.be_water_prices.meter_reads import RecorderUnavailable
 from custom_components.be_water_prices.providers.base import (
     ExtractorError,
@@ -58,6 +59,8 @@ from tests import let_the_fetch_interval_pass
 from tests.harness import (
     MockConfigEntry,
     async_fire_time_changed,
+    repairs_flow_manager,
+    stop_in_company,
 )
 from tests.test_ha_coordinator import _fresh_tariff, _this_years_card
 
@@ -66,8 +69,24 @@ _YTD = "custom_components.be_water_prices.coordinator_ytd._recorder_ytd_m3"
 _FULL_YEAR = "custom_components.be_water_prices.coordinator_meter._recorder_full_year_m3"
 
 
-def _metered_entry(hass: HomeAssistant) -> MockConfigEntry:
-    hass.states.async_set("sensor.water_meter", "100")
+# A daily utility meter, whose water is read from the recorder alone: by every
+# refresh, and in between every hour.
+_DAILY = {"next_reset": "2100-01-01T00:00:00+00:00"}
+
+
+def _read(coordinator: WaterCoordinator, by: str) -> asyncio.Task[None]:
+    """A read of the meter under way: a refresh, which Home Assistant cancels
+    with the entry, or the hourly read, which it does not."""
+    if by == "hourly read":
+        return asyncio.ensure_future(coordinator._async_hourly_read(dt_util.utcnow()))
+    let_the_fetch_interval_pass(coordinator)
+    return asyncio.ensure_future(coordinator.async_refresh())
+
+
+def _metered_entry(
+    hass: HomeAssistant, attributes: dict[str, str] | None = None
+) -> MockConfigEntry:
+    hass.states.async_set("sensor.water_meter", "100", attributes)
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="VIVAQUA",
@@ -87,7 +106,7 @@ def _extractor(fetch: Any) -> WaterExtractor:
 
 
 async def test_no_repair_card_for_an_entry_that_is_no_longer_loaded(hass: HomeAssistant) -> None:
-    """The Repair fix flow's refresh runs in the flow's task, which unload does not cancel."""
+    """A refresh can land while the entry is being unloaded, and is cancelled only after."""
 
     async def _fetch(_session: Any) -> WaterTariff:
         return _fresh_tariff()
@@ -131,51 +150,47 @@ async def test_no_repair_card_for_an_entry_that_is_no_longer_loaded(hass: HomeAs
         assert await hass.config_entries.async_unload(entry.entry_id)
 
 
-async def test_a_late_refresh_does_not_write_the_store_of_a_removed_entry(
-    hass: HomeAssistant, hass_storage: dict[str, Any]
+@pytest.mark.parametrize("by", ["refresh", "hourly read"])
+async def test_a_late_read_does_not_write_the_store_of_a_removed_entry(
+    hass: HomeAssistant, hass_storage: dict[str, Any], by: str
 ) -> None:
-    """Removal deletes the YTD file; the fetch in flight brought it back."""
-    gate = asyncio.Event()
-    calls = 0
+    """Removal deletes the YTD file; a read of the meter in flight brought it back."""
+    asked, gate = asyncio.Event(), asyncio.Event()
+    m3 = 20.0
+
+    async def _recorder(*_args: Any, **_kwargs: Any) -> tuple[float, float, None]:
+        if m3 > 20.0:
+            asked.set()
+            await gate.wait()
+        return m3, 0.0, None
 
     async def _fetch(_session: Any) -> WaterTariff:
-        nonlocal calls
-        calls += 1
-        if calls > 1:
-            await gate.wait()
         return _fresh_tariff()
 
-    entry = _metered_entry(hass)
+    entry = _metered_entry(hass, _DAILY)
     store_key = f"{DOMAIN}.{entry.entry_id}.ytd"
-    with (
-        patch(_GET, return_value=_extractor(_fetch)),
-        patch(_YTD, new=AsyncMock(return_value=(20.0, 0.0, None))),
-    ):
+    with patch(_GET, return_value=_extractor(_fetch)), patch(_YTD, new=_recorder):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
-        coordinator = entry.runtime_data
         assert store_key in hass_storage
 
-        let_the_fetch_interval_pass(coordinator)
-        refresh = hass.loop.create_task(coordinator.async_refresh())
-        await asyncio.sleep(0)
-        await asyncio.sleep(0)
-        assert calls == 2 and not gate.is_set()
-
+        m3 = 27.0
+        read = _read(entry.runtime_data, by)
+        await asked.wait()
         assert await hass.config_entries.async_remove(entry.entry_id)
         await hass.async_block_till_done()
         assert store_key not in hass_storage
 
-        hass.states.async_set("sensor.water_meter", "107")
         gate.set()
-        await refresh
+        await read
         await hass.async_block_till_done()
 
     assert store_key not in hass_storage
 
 
-async def test_a_late_refresh_does_not_raise_the_projection_card_after_unload(
-    hass: HomeAssistant,
+@pytest.mark.parametrize("by", ["refresh", "hourly read"])
+async def test_a_late_read_does_not_raise_the_projection_card_after_unload(
+    hass: HomeAssistant, by: str
 ) -> None:
     """The stale card was gated in the previous round; the projection card was not."""
     entered = asyncio.Event()
@@ -186,7 +201,7 @@ async def test_a_late_refresh_does_not_raise_the_projection_card_after_unload(
         nonlocal calls
         calls += 1
         if calls == 1:
-            # Leaves the memo unset, so the next refresh asks again.
+            # Leaves the memo unset, so the next read asks again.
             raise RecorderUnavailable("db busy")
         entered.set()
         await release.wait()
@@ -195,7 +210,7 @@ async def test_a_late_refresh_does_not_raise_the_projection_card_after_unload(
     async def _fetch(_session: Any) -> WaterTariff:
         return _fresh_tariff()
 
-    entry = _metered_entry(hass)
+    entry = _metered_entry(hass, _DAILY)
     with (
         patch(_GET, return_value=_extractor(_fetch)),
         patch(_YTD, new=AsyncMock(return_value=(20.0, 0.0, None))),
@@ -205,13 +220,12 @@ async def test_a_late_refresh_does_not_raise_the_projection_card_after_unload(
         await hass.async_block_till_done()
         coordinator = entry.runtime_data
 
-        let_the_fetch_interval_pass(coordinator)
-        task = hass.async_create_task(coordinator.async_refresh())
+        read = _read(coordinator, by)
         await asyncio.wait_for(entered.wait(), 5)
         assert await hass.config_entries.async_unload(entry.entry_id)
         assert entry.state is ConfigEntryState.NOT_LOADED
         release.set()
-        await task
+        await read
         await hass.async_block_till_done()
 
     assert ir.async_get(hass).async_get_issue(DOMAIN, coordinator.projection_issue_id) is None
@@ -341,12 +355,10 @@ async def test_the_coordinator_a_reload_replaced_leaves_the_new_cards_up(
 
 
 async def test_a_replaced_coordinator_does_not_follow_the_new_meter(
-    hass: HomeAssistant, hass_storage: dict[str, Any]
+    hass: HomeAssistant,
 ) -> None:
-    """A late refresh resolved the meter and re-subscribed a dead coordinator to it.
-
-    One reading later its debounced save wrote the deleted YTD file back.
-    """
+    """A refresh that landed while its entry was unloaded resolved the meter
+    and subscribed the old coordinator to it."""
     hass.states.async_set("sensor.meter_a", "100")
     hass.states.async_set("sensor.meter_b", "500")
     gate = asyncio.Event()
@@ -367,7 +379,6 @@ async def test_a_replaced_coordinator_does_not_follow_the_new_meter(
         unique_id=f"{DOMAIN}_vivaqua",
     )
     entry.add_to_hass(hass)
-    store_key = f"{DOMAIN}.{entry.entry_id}.ytd"
     with (
         patch(_GET, return_value=_extractor(_fetch)),
         patch(_YTD, new=AsyncMock(return_value=(20.0, 0.0, None))),
@@ -376,42 +387,36 @@ async def test_a_replaced_coordinator_does_not_follow_the_new_meter(
         await hass.async_block_till_done()
         old = entry.runtime_data
 
-        # Retry on the stale card: a refresh in the flow's task, with a slow fetch.
-        refresh = hass.loop.create_task(old.async_fetch_now())
+        # The button is pressed, with a slow fetch.
+        refresh = _read(old, "refresh")
         for _ in range(6):
             await asyncio.sleep(0)
         assert calls == 2 and not gate.is_set()
 
-        # Meanwhile the meter is changed in Options: the listener reloads.
-        hass.config_entries.async_update_entry(
-            entry,
-            options={CONF_CONSUMPTION_M3_PER_YEAR: 80, CONF_WATER_METER_SENSOR: "sensor.meter_b"},
-        )
-        for _ in range(300):
-            if (
-                entry.state is ConfigEntryState.LOADED
-                and getattr(entry, "runtime_data", None) is not old
-            ):
-                break
-            await asyncio.sleep(0.01)
+        # Meanwhile the meter is changed in Options: the listener reloads, and
+        # the fetch lands while the entry is unloaded.
+        save = old.async_save_last_good
+        followed = []
+
+        async def _save_once_it_landed() -> None:
+            gate.set()
+            await refresh
+            followed.append(old._meter_unsub)
+            await save()
+
+        options = {CONF_CONSUMPTION_M3_PER_YEAR: 80, CONF_WATER_METER_SENSOR: "sensor.meter_b"}
+        with patch.object(old, "async_save_last_good", _save_once_it_landed):
+            hass.config_entries.async_update_entry(entry, options=options)
+            for _ in range(300):
+                if (
+                    entry.state is ConfigEntryState.LOADED
+                    and getattr(entry, "runtime_data", None) is not old
+                ):
+                    break
+                await asyncio.sleep(0.01)
         assert entry.runtime_data is not old
-        assert old._meter_unsub is None
-
-        gate.set()
-        await refresh
-        await hass.async_block_till_done()
-        assert not old._owns_the_entry()
-        assert old._meter_unsub is None, "the replaced coordinator re-subscribed to the new meter"
-
-        assert await hass.config_entries.async_remove(entry.entry_id)
-        await hass.async_block_till_done()
-        assert store_key not in hass_storage
-
-        hass.states.async_set("sensor.meter_b", "510")
-        await hass.async_block_till_done()
-        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=40))
-        await hass.async_block_till_done()
-    assert store_key not in hass_storage
+        assert old._meter_entity_id == "sensor.meter_b"
+        assert followed == [None], "the replaced coordinator subscribed to the new meter"
 
 
 async def test_the_replaced_coordinator_is_retired_while_the_new_setup_runs(
@@ -420,55 +425,49 @@ async def test_the_replaced_coordinator_is_retired_while_the_new_setup_runs(
     """Read from the entry's state alone, the old coordinator still owned the entry
     while the reload's new setup was in progress and the entry not yet handed the
     new one."""
-    gate = asyncio.Event()
-    calls = 0
+    setup, asked, gate = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    fetches = 0
+    m3 = 20.0
 
     async def _fetch(_session: Any) -> WaterTariff:
-        nonlocal calls
-        calls += 1
-        if calls >= 2:
-            await gate.wait()
+        nonlocal fetches
+        fetches += 1
+        if fetches > 1:
+            await setup.wait()
         return _fresh_tariff()
 
-    entry = _metered_entry(hass)
-
     async def _recorder(*_args: Any, **_kwargs: Any) -> tuple[float, float, None]:
-        # The recorder keeps up with the meter, which sits 80 m3 above
-        # its 1 January reading: setup frames the year on this answer and
-        # asks it again on the late refresh below.
-        return float(hass.states.get("sensor.water_meter").state) - 80.0, 0.0, None
+        if m3 > 20.0:
+            asked.set()
+            await gate.wait()
+        return m3, 0.0, None
 
-    with (
-        patch(_GET, return_value=_extractor(_fetch)),
-        patch(_YTD, new=_recorder),
-    ):
+    entry = _metered_entry(hass, _DAILY)
+    with patch(_GET, return_value=_extractor(_fetch)), patch(_YTD, new=_recorder):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
         old = entry.runtime_data
 
-        let_the_fetch_interval_pass(old)
-        refresh = hass.loop.create_task(old.async_refresh())
-        for _ in range(6):
-            await asyncio.sleep(0)
-        assert calls == 2
-
+        m3 = 27.0
+        read = _read(old, "hourly read")
+        await asked.wait()
         reload = hass.loop.create_task(hass.config_entries.async_reload(entry.entry_id))
         for _ in range(300):
-            if calls == 3:
+            if fetches == 2:
                 break
             await asyncio.sleep(0.01)
-        assert calls == 3
+        assert fetches == 2
         assert entry.state is ConfigEntryState.SETUP_IN_PROGRESS
         assert entry_coordinator(entry) is None
         assert not old._owns_the_entry()
 
-        # The old refresh lands inside the window: no owner save, no card.
-        hass.states.async_set("sensor.water_meter", "130")
+        # The old read lands inside the window: no owner save, no card.
         gate.set()
-        await refresh
+        await read
         assert old._cycle_dirty
         old._sync_repair_issue(replace(old.data, snapshot_stale=True))
         assert ir.async_get(hass).async_get_issue(DOMAIN, old.stale_issue_id) is None
+        setup.set()
         await reload
         await hass.async_block_till_done()
 
@@ -520,6 +519,168 @@ async def test_a_reload_leaves_the_repair_cards_to_its_first_refresh(
         else:
             assert issue is None
         assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_a_stop_during_the_first_refresh_leaves_the_repair_cards(
+    hass: HomeAssistant,
+) -> None:
+    """Stopped with the refresh alone, the setup went on as if the utility were
+    down: it deleted the cards, and the next start raised one afresh that the
+    user had ignored."""
+    entry = _metered_entry(hass)
+    issue_id = f"snapshot_stale_{entry.entry_id}"
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="snapshot_stale",
+    )
+    fetching = asyncio.Event()
+
+    async def _fetch(_session: Any) -> WaterTariff:
+        fetching.set()
+        await asyncio.Event().wait()
+        raise AssertionError("nothing ends this fetch")
+
+    with patch(_GET, return_value=_extractor(_fetch)):
+        hass.async_create_task(hass.config_entries.async_setup(entry.entry_id))
+        await fetching.wait()
+        await stop_in_company(hass)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+
+
+@pytest.mark.parametrize(
+    ("meanwhile", "fetched", "answer"),
+    [
+        ("options", "stale", ("utility_late", "VIVAQUA")),
+        ("options", "fresh", None),
+        ("options", "nothing", ("still_stale", "VIVAQUA")),
+        ("another operator", "stale", ("utility_late", "PIDPA")),
+        ("another operator", "fresh", None),
+        ("another operator", "nothing", None),
+        ("remove", "fresh", None),
+        ("disable", "fresh", None),
+        ("unload fails", "stale", ("utility_late", "VIVAQUA")),
+        ("unload fails", "fresh", None),
+        ("stop", "stale", ("still_stale", "VIVAQUA")),
+    ],
+)
+async def test_a_retry_says_the_card_stays_only_when_it_does(
+    hass: HomeAssistant, meanwhile: str, fetched: str, answer: tuple[str, str] | None
+) -> None:
+    """The entry can be set up again while the retry fetches, which ends that
+    fetch, or go. Judged by the tariff held before, the retry then said that
+    the card stays although the new setup had deleted it, or it had gone with
+    the entry, named the operator the entry had been moved from, and called a
+    fetch that was cut short one that worked."""
+    stale, answers = {"on": True}, True
+    card = _stale_on(stale)
+    gate, asked = asyncio.Event(), asyncio.Event()
+    gate.set()
+
+    def _get(utility: str) -> WaterExtractor:
+        async def _fetch(session: Any) -> WaterTariff:
+            asked.set()
+            await gate.wait()
+            if not answers:
+                raise ExtractorError("HTTP 503 from upstream")
+            return replace(await card(session), utility=utility)
+
+        return replace(_extractor(_fetch), id=utility, label=utility.upper())
+
+    entry = _metered_entry(hass)
+    issue_id = f"snapshot_stale_{entry.entry_id}"
+    assert await async_setup_component(hass, "repairs", {})
+    flows = repairs_flow_manager(hass)
+    with (
+        patch(_GET, side_effect=_get),
+        patch(_YTD, new=AsyncMock(return_value=(20.0, 0.0, None))),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        form = await flows.async_init(DOMAIN, data={"issue_id": issue_id})
+        gate.clear()
+        asked.clear()
+        retry = hass.async_create_task(flows.async_configure(form["flow_id"], {}))
+        await asked.wait()
+        stale["on"], answers = fetched == "stale", fetched != "nothing"
+        if meanwhile in ("options", "another operator"):
+            if meanwhile == "options":
+                options = {**entry.options, CONF_CONSUMPTION_M3_PER_YEAR: 90}
+                hass.config_entries.async_update_entry(entry, options=options)
+            else:
+                hass.config_entries.async_update_entry(entry, data={CONF_UTILITY: "pidpa"})
+            while entry.state is not ConfigEntryState.SETUP_IN_PROGRESS:
+                await asyncio.sleep(0)
+        elif meanwhile == "remove":
+            await hass.config_entries.async_remove(entry.entry_id)
+        elif meanwhile == "disable":
+            await hass.config_entries.async_set_disabled_by(
+                entry.entry_id, ConfigEntryDisabler.USER
+            )
+        elif meanwhile == "stop":
+            await stop_in_company(hass)
+        else:
+            with patch.object(hass.config_entries, "async_unload_platforms", return_value=False):
+                assert not await hass.config_entries.async_unload(entry.entry_id)
+        gate.set()
+        result = await retry
+        await hass.async_block_till_done()
+    if entry.state is ConfigEntryState.FAILED_UNLOAD:
+        # Home Assistant leaves its listeners to the next start.
+        entry.runtime_data.async_unsub_live_tracking()
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+    if answer is None:
+        assert (result["type"], issue) == ("create_entry", None)
+    else:
+        assert issue is not None
+        said = result["description_placeholders"]["utility"]
+        assert (result["type"], result["reason"], said) == ("abort", *answer)
+
+
+async def test_a_retry_submitted_during_a_setup_waits_for_it(hass: HomeAssistant) -> None:
+    """The form can stand open while the options are saved in another tab. The
+    entry had no coordinator yet, so nothing was fetched and the retry said
+    that the refresh had run and the card stays, which that setup deleted."""
+    stale, fetches = {"on": True}, 0
+    card, gate = _stale_on(stale), asyncio.Event()
+    gate.set()
+
+    async def _fetch(session: Any) -> WaterTariff:
+        nonlocal fetches
+        fetches += 1
+        await gate.wait()
+        fetched: WaterTariff = await card(session)
+        return fetched
+
+    entry = _metered_entry(hass)
+    issue_id = f"snapshot_stale_{entry.entry_id}"
+    assert await async_setup_component(hass, "repairs", {})
+    flows = repairs_flow_manager(hass)
+    with (
+        patch(_GET, return_value=_extractor(_fetch)),
+        patch(_YTD, new=AsyncMock(return_value=(20.0, 0.0, None))),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        form = await flows.async_init(DOMAIN, data={"issue_id": issue_id})
+        gate.clear()
+        stale["on"] = False
+        options = {**entry.options, CONF_CONSUMPTION_M3_PER_YEAR: 90}
+        hass.config_entries.async_update_entry(entry, options=options)
+        while entry.state is not ConfigEntryState.SETUP_IN_PROGRESS:
+            await asyncio.sleep(0)
+        retry = hass.async_create_task(flows.async_configure(form["flow_id"], {}))
+        for _ in range(50):
+            await asyncio.sleep(0)
+        gate.set()
+        assert (await retry)["type"] == "create_entry"
+        await hass.async_block_till_done()
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+    # The two setups: with the card gone there was nothing left to retry.
+    assert fetches == 2
 
 
 @pytest.mark.parametrize("stop", ["disable", "remove"])

@@ -476,14 +476,18 @@ them when the entry is disabled or a setup fails past the first refresh,
 and `async_remove_entry` when it is removed (`_clear_repair_cards`).
 
 - `snapshot_stale_<entry_id>` (`_sync_repair_issue`), fixable: the fix
-  flow in `repairs.py` runs `async_refresh` and aborts with `utility_late`
-  when the fetch worked and the card is past its end (`served_until`, 31
-  March for last year's card), and with `still_stale` when the refresh
-  failed, so the card stays. Its form renders
-  `last_error` as markdown, so the flow hands it over with every ASCII
-  punctuation character backslashed and on one line (`_literal`): the
-  message can quote what a card host chose, and a link or a remote
-  picture written there showed in the admin's dialog.
+  flow in `repairs.py` runs `async_fetch_now` and aborts with
+  `utility_late` when the fetch worked and the card is past its end
+  (`served_until`, 31 March for last year's card), and with `still_stale`
+  when the refresh failed, so the card stays. It waits for a setup under
+  way, before that fetch and after it, and goes by what the entry holds
+  then; it completes when the card is gone, with an entry that was removed
+  or disabled for one, and fetches nothing when that first setup took it
+  down. Its form renders `last_error` as markdown, so the
+  flow hands it over with every ASCII punctuation character backslashed and
+  on one line (`_literal`): the message can quote what a card host chose,
+  and a link or a remote picture written there showed in the admin's
+  dialog.
 - `projection_outdated_<entry_id>` (`_sync_projection_issue`), fixable:
   last calendar year's metered figure, rounded, when it lies within the
   consumption bounds and is at least `PROJECTION_DRIFT_RATIO` (10 %) off
@@ -502,8 +506,9 @@ and `async_remove_entry` when it is removed (`_clear_repair_cards`).
 ## Ownership
 
 `_owns_the_entry` is true while the coordinator is not retired and the
-entry is `SETUP_IN_PROGRESS` or `LOADED`. A refresh started from a Repairs
-fix flow runs in the flow's task, which an unload does not wait for, so
+entry is `SETUP_IN_PROGRESS` or `LOADED`. Home Assistant cancels a refresh
+still running only once the entry is unloaded, and the hourly read of the
+meter not at all, so either can land on an entry that is going or gone:
 every write (the Stores, the Repairs cards, the meter subscription) checks
 it first. `async_retire`, called from `_forget_coordinator`, marks the
 coordinator retired and drops its subscription. `entry_coordinator`
@@ -540,7 +545,11 @@ so removing and re-adding a utility starts clean.
 `be_water_prices.refresh`, registered in `async_setup`, runs
 `async_fetch_now` on every entry `loaded_entries` returns (the one named by
 `entry_id`, else all loaded ones) side by side and returns when they are
-done. A named entry that is not loaded is refused with `unknown_entry`.
+done. Options saved meanwhile end the fetch and set the entry up again,
+which fetches too: `async_fetch_now` then waits for that setup, and for a
+reload asked for meanwhile, such as the one a change of operator or commune
+brings when it rewrites the price history (`async_settled`). A named entry
+that is not loaded is refused with `unknown_entry`.
 It is registered with `async_register_admin_service`, as `backfill_prices`
 is, so a user who is not an administrator is refused and an automation,
 which has no user, is not.
@@ -561,6 +570,20 @@ did. `async_fetch_now` forgets the last fetch, then refreshes: the refresh
 action and the stale Repair's retry run it, since only an administrator
 can ask for either, and an administrator can fetch at any time anyway by
 reloading the entry, whose first refresh always fetches.
+
+An automation or script that is turned off, reloaded or started over while
+it waits for a refresh cancels it. Home Assistant marks the coordinator
+failed for that without telling the entities, which the meter's next report
+did: they were unavailable until the next tick, up to a day. So
+`_async_refresh`, which every refresh goes through, the debounced one of
+`update_entity` included, runs Home Assistant's own in a background task of
+the entry, all but the first, which is the setup's. A caller that is
+cancelled leaves it to finish, and it counts as any other refresh: the tick
+is armed from its end, and the next fetch held from its start unless the
+`refresh` action was asked for meanwhile. That caller's lock is gone with
+it, so the next refresh first waits for the task (`_refreshing`), and no
+two ever run side by side. An unload and a stop of Home Assistant do cancel
+it: whoever waits for it goes on, and no refresh follows it.
 
 The *Refresh tariff* button (`button.py`, `RefreshButton`) awaits
 `async_refresh` and stays available while the sensors are not, since it is

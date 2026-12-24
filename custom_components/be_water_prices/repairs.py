@@ -51,7 +51,7 @@ from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import issue_registry as ir
 
 from .const import CONF_CONSUMPTION_M3_PER_YEAR
-from .coordinator import entry_coordinator, served_until
+from .coordinator import async_settled, entry_coordinator, served_until
 
 # Every ASCII punctuation character, each of which CommonMark lets a
 # backslash make literal.
@@ -69,6 +69,26 @@ class SnapshotStaleRepairFlow(RepairsFlow):
     def __init__(self, entry_id: str) -> None:
         self._entry_id = entry_id
 
+    def _placeholders(self) -> dict[str, str] | None:
+        """The card's placeholders as it stands, None once the card is gone.
+
+        They make the form's title and description, and the abort messages,
+        render {utility}/{age_days}/{valid_until}/{last_error} instead of
+        literal braces. HA does not auto-forward issue placeholders to
+        fix-flow steps (see ConfirmRepairFlow); mirror that lookup here.
+        """
+        issue = ir.async_get(self.hass).async_get_issue(self.handler, self.issue_id)
+        if issue is None:
+            return None
+        placeholders = dict(issue.translation_placeholders or {})
+        if "last_error" in placeholders:
+            # The description renders as markdown, and last_error can quote
+            # what a card host chose, a filter name or a table cell: written
+            # as markdown it showed a link, and a picture the admin's browser
+            # fetched from wherever it pointed the moment the form opened.
+            placeholders["last_error"] = _literal(placeholders["last_error"])
+        return placeholders
+
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         # The Repairs manager starts the flow with the issue id as its init
         # data, so user_input is already a dict on the very first call and
@@ -77,51 +97,49 @@ class SnapshotStaleRepairFlow(RepairsFlow):
         return await self.async_step_confirm()
 
     async def async_step_confirm(self, user_input: dict[str, Any] | None = None) -> FlowResult:
-        # Forward the issue's placeholders so the form's title and
-        # description, and the abort message below, render
-        # {utility}/{age_days}/{valid_until}/{last_error} instead of
-        # literal braces. HA does not auto-forward issue placeholders to
-        # fix-flow steps (see ConfirmRepairFlow); mirror that lookup here.
-        issue_registry = ir.async_get(self.hass)
-        placeholders = None
-        if issue := issue_registry.async_get_issue(self.handler, self.issue_id):
-            placeholders = issue.translation_placeholders
-        if placeholders is not None and "last_error" in placeholders:
-            # The description renders as markdown, and last_error can quote
-            # what a card host chose, a filter name or a table cell: written
-            # as markdown it showed a link, and a picture the admin's browser
-            # fetched from wherever it pointed the moment the form opened.
-            placeholders = {**placeholders, "last_error": _literal(placeholders["last_error"])}
         if user_input is None:
-            return self.async_show_form(step_id="confirm", description_placeholders=placeholders)
+            return self.async_show_form(
+                step_id="confirm", description_placeholders=self._placeholders()
+            )
         entry = self.hass.config_entries.async_get_entry(self._entry_id)
-        coordinator = entry_coordinator(entry) if entry is not None else None
-        if coordinator is not None:
+        coordinator = None
+        if entry is not None:
+            # It has no coordinator while options saved a moment ago set it up.
+            await async_settled(entry)
+            coordinator = entry_coordinator(entry)
+        if coordinator is not None and self._placeholders() is not None:
             # A retry fetches, however recent the last fetch was: a card
             # raised by the setup's own fetch is retried within minutes.
             await coordinator.async_fetch_now()
-        if coordinator is None or coordinator.data is None or coordinator.data.snapshot_stale:
+            # Another one, when the entry was set up again meanwhile.
+            coordinator = entry_coordinator(coordinator.entry) or coordinator
+        placeholders = self._placeholders()
+        data = None if coordinator is None else coordinator.data
+        if placeholders is not None and (data is None or data.snapshot_stale):
             # Completing the flow makes the Repairs manager delete the
             # issue. That is right once the refresh has cleared it, but on
             # a retry that did not help it would hide the card until the
             # next daily tick recreated it. Aborting leaves it in place.
-            data = None if coordinator is None else coordinator.data
             until = None if data is None else served_until(data.tariff)
-            if entry is not None and data is not None and not data.last_error and until:
+            if (
+                coordinator is not None
+                and until is not None
+                and coordinator.last_update_success
+                and not coordinator.data.last_error
+            ):
                 # The fetch worked and the card is fresh, stale by its own
                 # end: the utility has published nothing newer, which a
                 # retry cannot change and no failure explains.
-                utility = (placeholders or {}).get("utility") or entry.title
                 return self.async_abort(
                     reason="utility_late",
                     description_placeholders={
-                        "utility": utility,
+                        "utility": placeholders.get("utility") or coordinator.entry.title,
                         "valid_until": until.isoformat(),
                     },
                 )
             return self.async_abort(reason="still_stale", description_placeholders=placeholders)
-        # The refresh returned a fresh snapshot, so _sync_repair_issue has
-        # already deleted the issue; close the flow normally.
+        # The refresh returned a fresh snapshot, or the card is gone, with the
+        # entry or the operator it was about; close the flow normally.
         return self.async_create_entry(title="", data={})
 
 

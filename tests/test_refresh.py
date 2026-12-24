@@ -27,22 +27,31 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+from dataclasses import replace
 from datetime import timedelta
 from typing import Any
 from unittest.mock import patch
 
 import pytest
 from homeassistant.auth.const import GROUP_ID_USER
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE
-from homeassistant.core import Context, HomeAssistant
+from homeassistant.core import Context, CoreState, HomeAssistant
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 
 from custom_components.be_water_prices import SERVICE_REFRESH
-from custom_components.be_water_prices.const import CONF_CARD_ARCHIVE, DOMAIN
+from custom_components.be_water_prices.const import (
+    CONF_CARD_ARCHIVE,
+    CONF_UTILITY,
+    CONF_WATER_METER_SENSOR,
+    DOMAIN,
+)
+from custom_components.be_water_prices.coordinator import async_settled
 from custom_components.be_water_prices.providers.base import ExtractorError, WaterTariff
-from tests.harness import async_fire_time_changed
+from tests.harness import async_fire_time_changed, stop_in_company
 from tests.test_ha_coordinator import _fresh_tariff, _setup_entry
 
 
@@ -264,3 +273,241 @@ async def test_a_held_refresh_leaves_a_failed_one_failed(hass: HomeAssistant, fr
     await coordinator.async_refresh()
     assert calls[0] == 3
     assert coordinator.last_update_success is True
+
+
+class _SlowFetch:
+    """Answers the setup at once and every later fetch, with ``error`` if there
+    is one, once ``answer`` is set."""
+
+    def __init__(self) -> None:
+        self.begun = self.ended = self.cancelled = 0
+        self.answer = asyncio.Event()
+        self.error: ExtractorError | None = None
+
+    async def __call__(self, _session: Any) -> WaterTariff:
+        self.begun += 1
+        try:
+            if self.begun > 1:
+                await self.answer.wait()
+        except asyncio.CancelledError:
+            self.cancelled += 1
+            raise
+        self.ended += 1
+        if self.error is not None:
+            raise self.error
+        return _fresh_tariff()
+
+
+async def _turns() -> None:
+    """Let what is ready run, a fetch that waits for its answer aside."""
+    for _ in range(50):
+        await asyncio.sleep(0)
+
+
+_METER = {
+    "device_class": "water",
+    "state_class": "total_increasing",
+    "unit_of_measurement": "m³",
+}
+
+
+async def _entry_and_automation(hass: HomeAssistant, fetch: _SlowFetch, ask: str) -> Any:
+    """An entry with a meter, and an automation that refreshes it on the
+    refresh_now event, a new event starting it over."""
+    hass.states.async_set("sensor.meter", "100", _METER)
+    entry = await _setup_entry(hass, fetch, options={CONF_WATER_METER_SENSOR: "sensor.meter"})
+    button = er.async_get(hass).async_get_entity_id("button", DOMAIN, f"{entry.entry_id}_refresh")
+    action: dict[str, Any] = {
+        "button": {"action": "button.press", "target": {"entity_id": button}},
+        "service": {"action": f"{DOMAIN}.{SERVICE_REFRESH}"},
+        "update_entity": {
+            "action": "homeassistant.update_entity",
+            "target": {"entity_id": button},
+        },
+    }[ask]
+    assert await async_setup_component(hass, "homeassistant", {})
+    automation = {
+        "alias": "a",
+        "mode": "restart",
+        "triggers": {"trigger": "event", "event_type": "refresh_now"},
+        "actions": action,
+    }
+    assert await async_setup_component(hass, "automation", {"automation": automation})
+    return entry
+
+
+@pytest.mark.fetch_pacing
+@pytest.mark.parametrize("ask", ["button", "service", "update_entity"])
+async def test_a_refresh_outlasts_the_automation_that_asked_for_it(
+    hass: HomeAssistant, freezer: Any, ask: str
+) -> None:
+    """Turned off, reloaded or started over, an automation cancelled the
+    refresh it waited for, and Home Assistant marked the entry failed. At the
+    meter's next report every sensor went unavailable, for up to a day, and
+    for a quarter of an hour a refresh asked for again was held or refused,
+    though nothing had been fetched."""
+    fetch = _SlowFetch()
+    entry = await _entry_and_automation(hass, fetch, ask)
+    coordinator = entry.runtime_data
+    before = coordinator.data.fetched_at
+    freezer.tick(timedelta(minutes=15))
+    hass.bus.async_fire("refresh_now")
+    await _turns()
+    assert (fetch.begun, fetch.ended) == (2, 1)
+
+    # Turned off at once, not when the fetch is done.
+    await hass.services.async_call(
+        "automation", "turn_off", {"entity_id": "automation.a"}, blocking=True
+    )
+    assert (fetch.ended, fetch.cancelled) == (1, 0)
+    hass.states.async_set("sensor.meter", "100.1", _METER)
+    await hass.async_block_till_done()
+    cost = er.async_get(hass).async_get_entity_id(
+        "sensor", DOMAIN, f"{entry.entry_id}_current_year_cost"
+    )
+    shown = hass.states.get(cost or "")
+    assert shown is not None
+    assert shown.state != STATE_UNAVAILABLE
+
+    fetch.answer.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert (fetch.begun, fetch.ended) == (2, 2)
+    assert coordinator.last_update_success is True
+    assert coordinator.data.fetched_at == before + timedelta(minutes=15)
+    # It was fetched, so the next quarter of an hour counts from it.
+    assert coordinator.fetch_held_for() == timedelta(minutes=15)
+
+
+@pytest.mark.fetch_pacing
+@pytest.mark.parametrize(("ask", "fetches"), [("button", 2), ("service", 3), ("update_entity", 2)])
+async def test_an_automation_that_keeps_starting_over_fetches_one_at_a_time(
+    hass: HomeAssistant, freezer: Any, ask: str, fetches: int
+) -> None:
+    """One set off by each report of the meter, on a site slower than those:
+    a fetch begun for each and none finished, their PDF readers side by
+    side."""
+    fetch = _SlowFetch()
+    entry = await _entry_and_automation(hass, fetch, ask)
+    freezer.tick(timedelta(minutes=15))
+    for _ in range(6):
+        hass.bus.async_fire("refresh_now")
+        await _turns()
+        assert (fetch.begun, fetch.cancelled) == (2, 0)
+
+    fetch.answer.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    # The service fetches however recent the last fetch was, so the run left
+    # over makes its own once the first is done.
+    assert (fetch.begun, fetch.ended, fetch.cancelled) == (fetches, fetches, 0)
+    assert entry.runtime_data.last_update_success is True
+
+
+@pytest.mark.parametrize("ended_by", ["unload", "stop"])
+@pytest.mark.parametrize("waited_for", [True, False])
+async def test_a_refresh_ends_with_its_entry(
+    hass: HomeAssistant, freezer: Any, waited_for: bool, ended_by: str
+) -> None:
+    """A reload fetches again for itself, and a stop wants nothing fetched any
+    more. Whoever waits, for the refresh or for a turn after it, is not
+    cancelled with it: an automation goes on to its next step."""
+    fetch = _SlowFetch()
+    entry = await _setup_entry(hass, fetch)
+    freezer.tick(timedelta(minutes=15))
+    refresh = hass.async_create_task(entry.runtime_data.async_refresh())
+    await _turns()
+    if not waited_for:
+        refresh.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await refresh
+    turn = hass.async_create_task(entry.runtime_data.async_fetch_now())
+    await _turns()
+    assert (fetch.begun, fetch.cancelled) == (2, 0)
+    if ended_by == "unload":
+        assert await hass.config_entries.async_unload(entry.entry_id)
+    else:
+        await stop_in_company(hass)
+    await turn
+    if waited_for:
+        await refresh
+    assert (fetch.begun, fetch.ended, fetch.cancelled) == (2, 1, 1)
+
+
+async def test_the_service_ends_once_the_entry_is_set_up_again(hass: HomeAssistant) -> None:
+    """A change saved meanwhile ends its fetch. The call returned at the unload,
+    with nothing for the next step of an automation to read, or in between
+    when another reload was queued, as another operator's first setup does.
+    A retry of the stale card waits next to it, without a coordinator yet."""
+    fetch = _SlowFetch()
+    entry = await _setup_entry(hass, fetch)
+    extractor = entry.runtime_data._extractor
+    with patch(
+        "custom_components.be_water_prices.coordinator.get",
+        side_effect=lambda utility: replace(extractor, id=utility),
+    ):
+        call = hass.async_create_task(
+            hass.services.async_call(DOMAIN, SERVICE_REFRESH, {}, blocking=True)
+        )
+        await _turns()
+        states: list[ConfigEntryState] = []
+        entry.async_on_state_change(lambda: states.append(entry.state))
+        hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_UTILITY: "pidpa"})
+        for fetches in (3, 4, 5, 6):
+            while fetch.begun < fetches:
+                await asyncio.sleep(0)
+            await _turns()
+            if fetches == 3:
+                retry = hass.async_create_task(async_settled(entry))
+            assert (fetch.cancelled, call.done(), retry.done()) == (1, False, False)
+            if fetches < 6:
+                hass.async_create_task(hass.config_entries.async_reload(entry.entry_id))
+            # No card of the new operator is held yet, so its first setup
+            # fails with its fetch.
+            fetch.error = ExtractorError("page moved") if fetches == 3 else None
+            fetch.answer.set()
+            fetch.answer.clear()
+        async with asyncio.timeout(5):
+            await asyncio.gather(call, retry)
+    assert states.count(ConfigEntryState.SETUP_RETRY) == 1
+    assert entry.state is ConfigEntryState.LOADED
+
+
+async def test_a_first_refresh_that_fails_is_for_home_assistant_to_report(
+    hass: HomeAssistant, caplog: Any
+) -> None:
+    """It warns once that the setup is retried. The coordinator is told to log
+    nothing, or there would be an error at every try."""
+
+    async def _fetch(_session: Any) -> WaterTariff:
+        raise ExtractorError("HTTP 503 from upstream")
+
+    entry = await _setup_entry(hass, _fetch, loads=False)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert not [record for record in caplog.records if record.levelno >= logging.ERROR]
+
+
+async def test_a_tick_that_falls_due_while_home_assistant_stops_fetches_nothing(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """Home Assistant marks the refresh the tick asks for, and skips it then."""
+    fetch, calls = _counting_fetch()
+    await _setup_entry(hass, fetch)
+    hass.set_state(CoreState.stopping)
+    freezer.tick(timedelta(days=1, minutes=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert calls[0] == 1
+    hass.set_state(CoreState.running)
+
+
+async def test_an_error_in_a_refresh_reaches_whoever_asked_for_it(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """One that is no failed fetch, as from a listener on Home Assistant 2026.2."""
+    fetch, _calls = _counting_fetch()
+    entry = await _setup_entry(hass, fetch)
+    freezer.tick(timedelta(minutes=15))
+    broken = patch.object(
+        entry.runtime_data, "async_update_listeners", side_effect=RuntimeError("broken")
+    )
+    with broken, pytest.raises(RuntimeError, match="broken"):
+        await entry.runtime_data.async_refresh()

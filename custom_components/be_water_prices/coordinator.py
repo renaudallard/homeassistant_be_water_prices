@@ -179,6 +179,8 @@ class WaterCoordinator(_MeterMixin, _YtdMixin, DataUpdateCoordinator[Coordinator
         # When the last fetch began, worked or not, on the event loop's
         # clock: what MIN_FETCH_INTERVAL counts from.
         self._last_fetch_at: float | None = None
+        # The last refresh after the first, see :meth:`_async_refresh`.
+        self._refreshing: asyncio.Task[None] | None = None
         # Resolved meter entity and the meter's reading back at Jan 1,
         # captured on each daily tick so meter state-change events can
         # recompute YTD live without re-querying the recorder.
@@ -301,9 +303,47 @@ class WaterCoordinator(_MeterMixin, _YtdMixin, DataUpdateCoordinator[Coordinator
         """Refresh, fetching however recent the last fetch was: what the
         refresh action and the stale Repair's retry run. Only an
         administrator can ask for either, and one can fetch at any time
-        anyway by reloading the entry, whose first refresh always fetches."""
+        anyway by reloading the entry, whose first refresh always fetches.
+
+        Options saved meanwhile end that fetch and set the entry up again,
+        which fetches too, so this is done once that is. Not for a task of
+        the entry's own, which an unload waits for."""
         self._last_fetch_at = None
         await self.async_refresh()
+        await async_settled(self.entry)
+
+    async def _async_refresh(self, *args: Any, **kwargs: Any) -> None:
+        """Refresh, to the end even when whoever asked for it is cancelled.
+
+        An automation that starts over while its refresh runs cancels it, and
+        Home Assistant marks the entry failed for that: from the meter's next
+        report its sensors were unavailable until the next daily tick, and the
+        fetch that never finished held the next one. So the refresh is a task
+        of the entry's own, which only an unload or a stop cancels, and the
+        next one waits for it: its caller gone, it holds no lock. Here and not
+        in async_refresh, which update_entity does not go through.
+        """
+        if self.data is None:
+            # The first is the setup's own, to be cancelled with it: alone,
+            # the setup went on as after a fetch that failed.
+            await super()._async_refresh(*args, **kwargs)
+            return
+        if self._refreshing is not None:
+            if not self._refreshing.done():
+                await asyncio.wait({self._refreshing})
+            if self._refreshing.cancelled():
+                # With the entry, or at the stop, so there is no next one.
+                return
+        refresh = self.entry.async_create_background_task(
+            self.hass,
+            super()._async_refresh(*args, **kwargs),
+            f"{DOMAIN} refresh {self.entry.entry_id}",
+        )
+        self._refreshing = refresh
+        await asyncio.wait({refresh})
+        # Cancelled with its entry, it is no reason to cancel the caller.
+        if not refresh.cancelled():
+            refresh.result()
 
     async def _async_update_data(self) -> CoordinatorData:
         if self.data is not None and self.fetch_held_for():
@@ -719,13 +759,13 @@ class WaterCoordinator(_MeterMixin, _YtdMixin, DataUpdateCoordinator[Coordinator
     def _owns_the_entry(self) -> bool:
         """Whether this coordinator still speaks for its entry.
 
-        A refresh started from the Repair card runs in the flow's own
-        task, which an unload neither cancels nor waits for. When its
-        fetch lands after the entry is unloaded, removed, or set up again
-        with a new coordinator, nothing it learned may reach the Store,
-        the Repairs list or the meter subscription: the file a removal
-        deleted came back and the cards were raised for an entry that no
-        longer exists.
+        Home Assistant cancels a refresh still running only once the entry
+        is unloaded, and the hourly read of the meter not at all. When one
+        lands while the entry is being unloaded, or after it is removed or
+        set up again with a new coordinator, nothing it learned may reach
+        the Store, the Repairs list or the meter subscription: the file a
+        removal deleted came back and the cards were raised for an entry
+        that no longer exists.
         """
         return not self._retired and self.entry.state in (
             ConfigEntryState.SETUP_IN_PROGRESS,
@@ -860,6 +900,23 @@ def entry_coordinator(entry: WaterConfigEntry) -> WaterCoordinator | None:
     if coordinator is None or not coordinator._owns_the_entry():
         return None
     return coordinator
+
+
+async def async_settled(entry: WaterConfigEntry) -> None:
+    """Wait out a setup, unload or removal of the entry that is under way.
+
+    Home Assistant holds the entry's lock through each of those, and it goes
+    to whoever asked first. One can bring the next, which queues behind this
+    wait: the first setup on another operator or commune asks for a reload
+    once it has rewritten the price history. So again, until a wait leaves
+    the entry as it was.
+    """
+    while True:
+        before = entry.state, getattr(entry, "runtime_data", None)
+        async with entry.setup_lock:
+            pass
+        if (entry.state, getattr(entry, "runtime_data", None)) == before:
+            return
 
 
 def loaded_entries(hass: HomeAssistant, entry_id: str | None) -> list[WaterConfigEntry]:

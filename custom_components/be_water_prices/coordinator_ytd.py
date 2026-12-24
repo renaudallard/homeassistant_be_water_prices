@@ -693,9 +693,9 @@ class _YtdMixin:
         """
         self.async_unsub_live_tracking()
         if self._meter_entity_id is None or not self._owns_the_entry():
-            # A late refresh on a retired coordinator resolves the meter
-            # too; subscribed, it would fold readings into a dead cycle
-            # and write the Store of an entry that is gone.
+            # A refresh that lands while its entry is unloaded resolves the
+            # meter too; subscribed, it would fold readings into a dead
+            # cycle and write the Store of an entry that is gone.
             return
         self._meter_unsub = async_track_state_change_event(
             self.hass, [self._meter_entity_id], self._async_meter_state_event

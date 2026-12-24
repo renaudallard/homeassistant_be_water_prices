@@ -506,7 +506,8 @@ you paid is worth more than a tidy chart.
   hour: a press within that time of the last fetch is refused and says
   when it can fetch again. Asking Home Assistant to update one of the
   entry's entities fetches nothing within that time either; the daily
-  refresh, a day after the last one, always fetches.
+  refresh, a day after the last one, always fetches. Stopping an
+  automation that waits for a fetch leaves the fetch to finish.
 - **Projected cost** — recomputed every coordinator tick **and**
   immediately when you save new options, so changing your consumption
   or household size shows up without waiting for the next refresh.
