@@ -111,6 +111,11 @@ async def _year_to_date(rows: list[dict[str, Any]], until: date) -> tuple[float,
     return read
 
 
+# A counter that starts again from 0 twice in a week, from 5.0 on, and draws
+# 2.4 in all.
+_TWICE_FROM_0 = [(5.3,), (5.6, 0.1), (0.4,), (0.7,), (1.0, 0.2), (0.5,), (0.8,)]
+
+
 async def test_a_day_whose_change_is_the_whole_register_is_not_water() -> None:
     """A meter that dipped to 0 and came back shows its register as one day's change.
 
@@ -747,6 +752,52 @@ async def test_a_register_read_too_low_for_days_is_taken_back(
             0.3 + 0.3 + 0.3 + 0.2 + 0.3,
         ),
         (44.7, [(45.0,), (45.3, 0.0, 0.02), (0.05, 45.0, 45.2), (45.5,)], 0.3 + 0.32 + 0.3),
+        # A counter that started again twice misreads for an hour, or for a
+        # night, and one is read right again the day after it lost its total.
+        (5.0, [*_TWICE_FROM_0, (1.1, 26.4, 1.4), (1.7,)], 3.3),
+        (5.0, [*_TWICE_FROM_0, (1.1, 91.4), (1.4,), (1.7,)], 3.3),
+        (6.0, [(6.408,), (1.408,), (6.408,)], 0.408),
+        # Twenty too high for a night, and right again further up than near 0.
+        (5.0, [*_TWICE_FROM_0, (1.4,), (2.0,), (22.6,), (3.2,), (3.5,)], 5.1),
+        # Ninety too high for an hour on a day it starts again, which costs
+        # that day.
+        (5.0, [*_TWICE_FROM_0, (1.1, 91.4, 0.0, 0.3), (0.6,)], 2.7),
+        # Fifty too high for a night, and it starts again two days later on a
+        # day that draws 2.8. Near 0, the reading that is right again counts.
+        (5.0, [*_TWICE_FROM_0, (51.1,), (1.4,), (3.5, 0.0, 0.7), (1.0,)], 6.1),
+        # The same when no day could have held that night's reading.
+        (5.0, [*_TWICE_FROM_0, (251.1,), (1.4,), (3.5, 0.0, 0.7), (1.0,)], 6.9),
+        # Still ninety too high after it started again meanwhile.
+        (5.0, [*_TWICE_FROM_0, (91.1,), (90.0,), (90.3,), (0.8,), (1.1,)], 2.7),
+        # A pool, and it starts again the day after, or the same day.
+        (5.0, [*_TWICE_FROM_0, (15.0,), (15.1, 0.0, 0.7), (1.0,)], 17.7),
+        (5.0, [*_TWICE_FROM_0, (12.3, 0.0, 3.2), (3.5,)], 17.4),
+        # Or eight days after a larger one.
+        (
+            5.0,
+            [
+                *[*_TWICE_FROM_0, (42.8,)],
+                *[(round(42.8 + 0.3 * day, 1),) for day in range(1, 8)],
+                *[(46.2, 0.0, 1.5), (1.8,)],
+            ],
+            49.6,
+        ),
+        # A replaced meter that nobody draws from reads 50 for a day, and one
+        # that reads 250 too high on its third day reads 20 too high later.
+        # Neither is a counter for it.
+        (
+            2682.8,
+            [(2682.8,), (0.0,), (0.0,), (50.0,), (0.0,), (0.0,), (0.3,), (0.6,)],
+            0.6,
+        ),
+        (
+            1500.0,
+            [
+                *[(1500.3,), (0.3,), (0.6,), (250.9,), (1.2,), (1.5,), (1.8,), (2.1,)],
+                *[(2.4,), (2.7,), (3.0,), (23.3,), (3.6,), (3.9,)],
+            ],
+            0.3 + 0.6 + 1.2 + 2.7,
+        ),
         # A pool filled the day after one that closes at 0.
         (300.0, [(300.3,), (300.5, 0.0), (324.8,), (325.1,)], 25.1),
         # On a young meter, a pool that holds more than it had measured.

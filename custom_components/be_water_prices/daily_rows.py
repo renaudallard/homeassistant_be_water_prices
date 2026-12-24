@@ -191,6 +191,8 @@ def _read_registers(
     # Those after which it started again from 0, and the levels it did so at.
     restarts: list[_Fall] = []
     levels: list[float] = []
+    # The bucket it jumped up in to where it stands, by more than water can.
+    jumped: float | None = None
     # The day before the window, so the first bucket in it counts as
     # following on rather than as arriving out of nowhere. Days with no
     # bucket of their own sit between this and the next one, and their
@@ -244,11 +246,21 @@ def _read_registers(
         # Assistant. At near 0 it may be a counter that did.
         reset = before is not None and register is not None and register < _RESET_SHARE * before
         near_0 = register is not None and register <= _DAYS_WATER_M3 and (exceeds or reset)
-        # A counter known to do that, on a day it stood within its reach.
+        # Down from where it jumped up to days ago, it is right again.
+        right_again = reset and _within_days(jumped, bucket)
+        if reset:
+            jumped = None
+        elif before is not None and register is not None and register - before > _MAX_STEP_M3:
+            jumped = bucket
+        # A counter known to do that, on a day it stood within its reach and
+        # drew no more than one step can hold.
         counter = (
             register is not None
             and register <= counter_up_to
             and (near_0 or before is None or before <= counter_up_to)
+            and not right_again
+            and delta <= _MAX_STEP_M3
+            and not (exceeds and _misread_that_day(before or 0.0, register, delta))
         )
         low: _Fall | None = None
         counted = False
@@ -270,8 +282,6 @@ def _read_registers(
                 pending_drop = 0.0
                 misread, stood = spike
                 falls = [fall for fall in falls if fall.admitted <= misread]
-                restarts = [fall for fall in restarts if fall.admitted <= misread]
-                levels = sorted(fall.stood for fall in restarts)
                 if register < stood - _SUM_NOISE_M3:
                     # Right again, a little lower than before the misread.
                     fall = _Fall(stood, stood, register, bucket, len(days), last_moved, False)
@@ -288,7 +298,8 @@ def _read_registers(
                 # One day of a counter closes lower than the one before it
                 # without either being misread.
                 if near_0 or before > counter_up_to:
-                    fall = _Fall(before, top, register, bucket, len(days), last_moved, near_0)
+                    again = near_0 and not right_again
+                    fall = _Fall(before, top, register, bucket, len(days), last_moved, again)
                     falls.append(fall)
             if register > 0 and falls and falls[-1].near_0 and not falls[-1].climbed_on:
                 falls[-1].climbed_on = True
@@ -362,6 +373,17 @@ def _read_registers(
     days = [day for day in days if day.start is None or day.start >= opens]
     taken_back = sum(day.booked - day.m3 for day in days)
     return ([(day.start, day.m3) for day in days], judged - len(days), taken_back), levels
+
+
+def _misread_that_day(before: float, register: float, change: float) -> bool:
+    """Whether a counter that fell that day had misread, rather than started
+    again from 0.
+
+    It closed the day where its water would have taken it without the climb
+    and the fall. One that starts again ends up there by chance alone.
+    """
+    top = before + change - register
+    return top > _DAYS_WATER_M3 and 0.0 <= register - before <= _DAYS_WATER_M3
 
 
 def _days_between(earlier: float, later: float | None) -> float:

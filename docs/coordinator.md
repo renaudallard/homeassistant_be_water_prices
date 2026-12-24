@@ -345,6 +345,13 @@ within `_reach`, and the one before was too or it has just fallen to near 0.
 The sum of a `total` sensor follows such a counter down, so there a fall of
 more than a tenth counts the register it ends on.
 
+A counter can misread as well. A bucket that adds more than 30 m³ is no water
+of it. Nor is it a restart, of a register not known as a counter either, when
+one that climbed by more than that from one day to the next comes down by more
+than a tenth within `_MISREAD_DAYS`. A bucket it falls in is a misread
+(`_misread_that_day`) when it closes up to 2 m³ above where it began, where its
+water would have taken it without the climb and the fall.
+
 `_recorder_ytd_m3` sums what was admitted since 1 January and returns it
 with the amount taken back and the start of the year's first bucket, `None`
 when there is no bucket since yesterday; a year whose buckets were all
