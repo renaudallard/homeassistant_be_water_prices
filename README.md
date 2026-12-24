@@ -802,7 +802,7 @@ before it, what each day adds is counted whole, as long as that is no more than
 30 m³ and it reads no more than 32 m³ above twice what it did before those
 restarts. A total it lost that is put back within a week is not water, and
 neither is the way back up from a reading too low, when that is more than the
-busiest of the last 31 days drew and 6 m³ on top. Until then, and for a
+busiest of the last 31 days drew for sure and 6 m³ on top. Until then, and for a
 meter that was replaced, a day that ends lower counts when it adds 2 m³ or
 less, or 1 m³ more for each day before it on which the meter showed nothing
 new. For a counter or a replaced meter that draws more than a household does,

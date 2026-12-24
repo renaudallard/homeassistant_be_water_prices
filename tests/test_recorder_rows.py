@@ -549,6 +549,19 @@ async def test_a_counter_that_restarts_within_a_week_loses_no_days() -> None:
                 *[(0.9,), (1.2, 0.0, 0.3), (0.9,), (1.5,), (2.1,), (22.1,)],
             ],
         ),
+        # Every night, while the garden takes more each day of a dry week.
+        (
+            0.1,
+            [(0.3,), *[(0.0, m3) for m3 in (0.4, 0.3, 1.8, 3.7, 5.3, 7.1, 9.0, 10.9, 12.7, 0.5)]],
+        ),
+        # On two days that draw 20 m³ each, the second time from that high.
+        (
+            0.1,
+            [
+                *[(0.3,), (0.5, 0.0, 0.2), (0.4,), (0.6, 0.0, 0.1), (2.1,), (4.0,), (6.1,)],
+                *[(8.1,), (8.3, 0.0, 19.9), (20.2,), (20.4, 0.0, 21.5), (21.8,)],
+            ],
+        ),
         # Every night on a farm, or every few days.
         (
             0.1,
@@ -639,6 +652,29 @@ async def test_a_counter_that_starts_again_from_0_is_not_billed_twice_when_it_mi
     total, *_ = await _year_to_date(rows, date(2026, 6, 30))
     # It had drawn 2.4 by the time it read 0.8.
     assert total == pytest.approx(2.4 + days[-1][-1] - 0.8)
+
+
+@pytest.mark.parametrize(
+    "days",
+    [
+        # At 0 for a moment, or for a night.
+        [(5.2, 0.0, 5.4), (7.6,), (9.8,), (10.0, 0.0, 10.2), (10.5,)],
+        [(5.4, 0.0), (5.6,), (7.6,), (9.8, 0.0), (10.0,), (10.3,)],
+        # Its total lost for a night.
+        [(5.2, 0.0, 0.2), (5.6,), (7.6,), (9.6, 0.0, 0.2), (10.0,), (10.3,)],
+    ],
+)
+async def test_a_misread_that_passed_for_a_restart_lets_no_other_one_pass(
+    days: list[tuple[float, ...]],
+) -> None:
+    """At 0 where a busy day's water could have taken it, a counter may have
+    started again, and what it stood at counts twice. Taken for the water of a
+    day, it would let the next one at 0 count twice from higher still."""
+    known = [*_TWICE_FROM_0, (2.9,), (5.0,)]
+    rows = _compiled(date(2026, 6, 1), [*known, *days], stood=5.0)
+    total, *_ = await _year_to_date(rows, date(2026, 6, 30))
+    # It had drawn 2.4 by the time it read 0.8.
+    assert total == pytest.approx(2.4 + days[-1][-1] - 0.8 + days[0][0])
 
 
 async def test_a_total_sensor_that_starts_again_from_0_loses_only_the_water_before_it() -> None:
@@ -1528,6 +1564,15 @@ async def test_the_first_day_of_an_external_statistic_is_not() -> None:
     rows = _compiled(date(2026, 6, 10), [(812.0, 815.1), (815.4,)], stood=812.0, total=0.0)
     total, *_ = await _year_to_date([row | {"state": None} for row in rows], date(2026, 6, 11))
     assert total == pytest.approx(0.3)
+
+
+async def test_a_day_that_shows_no_register_counts_what_it_adds() -> None:
+    """An import can leave one between the days Home Assistant compiled."""
+    rows = _compiled(date(2026, 6, 1), [*_TWICE_FROM_0, (3.0,), (5.0,), (5.4,)], stood=5.0)
+    rows[8]["state"] = None
+    total, *_ = await _year_to_date(rows, date(2026, 6, 30))
+    # It had drawn 2.4 by the time it read 0.8.
+    assert total == pytest.approx(2.4 + 5.4 - 0.8)
 
 
 @pytest.mark.parametrize(("until", "known"), [(4, True), (5, False)])

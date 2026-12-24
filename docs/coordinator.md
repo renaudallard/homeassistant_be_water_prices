@@ -341,7 +341,10 @@ is 30 m³, or a day's water where that is more.
     counter known by its other restarts so is any other. Unless it lands there
     within a week of the fall and is more than such a counter draws on a day
     (`busy`): 6 m³ on top of what the busiest of the last 31 (`_BUSY_DAYS`)
-    drew, up to one step.
+    drew, up to one step. When such a day took it from near 0 to where it had
+    stood, or up to a day's water above that, only the difference is sure
+    (`_drawn_at_least`), unless another day had taken it as far: a misread that
+    passed would let the next one pass from higher.
 - A bucket a later register shows was a misread keeps only its climb
   (`_took_back_a_spike`: the last admitted one, or one up to
   `_MISREAD_DAYS` (7) back). The register shows it by coming back between

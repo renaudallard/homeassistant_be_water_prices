@@ -89,6 +89,8 @@ class _Day:
     span: tuple[float, float] | None
     # If it was refused, the falls the register had not come back from before it.
     refused: list[_Fall] | None = None
+    # What it drew at least, less if some of ``m3`` may be a misread.
+    least: float = 0.0
 
 
 @dataclass(eq=False)
@@ -280,7 +282,7 @@ def _read_registers(
         # What can have been drawn since the register last moved.
         room = day_m3 + _days_between(last_moved, bucket) * _AWAY_M3_PER_DAY
         # More than a counter draws on a day after those of the month before.
-        busiest = max((day.m3 for day in days[-_BUSY_DAYS:]), default=0.0)
+        busiest = max((min(day.m3, day.least) for day in days[-_BUSY_DAYS:]), default=0.0)
         busy = min(busiest + 3.0 * _DAYS_WATER_M3, step)
         # A register that fell this far is a meter that started again to Home
         # Assistant. At near 0 it may be a counter that did.
@@ -415,7 +417,8 @@ def _read_registers(
             continue
         if low is not None:
             m3 = _settle_the_days_since(low, days, m3, counted=counted)
-        days.append(_Day(bucket, m3, m3, span))
+        least = _drawn_at_least(m3, before, register, pending, day_m3, busiest)
+        days.append(_Day(bucket, m3, m3, span, least=least))
     days = [
         day for day in days if day.refused is None and (day.start is None or day.start >= opens)
     ]
@@ -435,6 +438,28 @@ def _misread_that_day(
     """
     back = before > day_m3 and 0.0 <= register - before <= day_m3
     return back and max(before, change - register) > busy
+
+
+def _drawn_at_least(
+    m3: float,
+    before: float | None,
+    register: float | None,
+    falls: list[_Fall],
+    day_m3: float,
+    busiest: float,
+) -> float:
+    """What a day that counts ``m3`` drew at least.
+
+    A counter near 0 may have misread rather than started again. When it ends
+    within a day's water of where it had stood, it need not have drawn more than
+    that, unless some day had already taken it as far.
+    """
+    if before is None or register is None:
+        return m3
+    if before <= day_m3:
+        before = falls[-1].stood if falls else math.inf
+    back = busiest + _SUM_NOISE_M3 < before <= register <= before + day_m3
+    return register - before if back else m3
 
 
 def _days_between(earlier: float, later: float | None) -> float:
