@@ -1140,6 +1140,11 @@ asks for both.
   figure bills on it. The live check is what catches that, by failing
   when the cards of one year disagree. Saint-Léger's are SWDE's, since
   its decision prints neither.
+- **A Walloon page can show the next price beside the current one.** Each
+  figure is read under its own label and by the day printed with it, so the
+  next one waits for its day. When no day tells the two apart, or a dearer
+  one says when in words the parser does not know, the page is refused: the
+  entry keeps its last good card and the live check opens an issue.
 - **Wallonia régies communales** (~30 small operators -- Chimay,
   Theux, Libramont, ...) are deferred indefinitely, Saint-Léger aside. They have no
   central publication channel and the dev-hours / customer ratio

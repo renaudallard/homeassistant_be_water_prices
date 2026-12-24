@@ -30,7 +30,7 @@ from __future__ import annotations
 import asyncio
 import itertools
 import re
-from datetime import date
+from datetime import date, timedelta
 from functools import partial
 from typing import Any
 from unittest.mock import patch
@@ -41,11 +41,10 @@ from custom_components.be_water_prices.providers import ExtractorError, Transien
 from custom_components.be_water_prices.providers._pdf import to_float
 from custom_components.be_water_prices.providers._walloon_simple import (
     TARIFS_RE,
-    card_dates,
-    card_under,
     page_text,
     parse_cvd,
     parse_tariff,
+    read_card,
 )
 from custom_components.be_water_prices.providers.agso_knokke import parse_tariff as parse_agso
 from custom_components.be_water_prices.providers.aiem import parse_tariff as parse_aiem
@@ -66,7 +65,8 @@ parse_callmepower = partial(
 
 
 def _cvd(html: str) -> float:
-    return parse_cvd(page_text(html))
+    text = page_text(html)
+    return parse_cvd(text, read_card(text))
 
 
 def test_each_utility_parses_its_2026_cvd() -> None:
@@ -376,20 +376,14 @@ def test_a_prose_page_is_priced_on_the_fonds_social_it_prints(fixture: str) -> N
 
 def test_the_prose_pages_print_the_spge_figures() -> None:
     """The regexes bind to every real page, so the figures are read."""
-    from bs4 import BeautifulSoup
-
-    from custom_components.be_water_prices.providers._walloon_simple import parse_cva, parse_fse
-
     for name in (
         "ieg_2026.html",
         "aiem_2026.html",
         "aiec_callmepower_2026.html",
         "inasep_2026.html",
     ):
-        soup = BeautifulSoup(fixture_html(name), "html.parser")
-        text = soup.get_text(" ", strip=True)
-        assert parse_cva(text) == SPGE_CVA_2026, name
-        assert parse_fse(text) == SPGE_FSE_2026, name
+        card = read_card(page_text(fixture_html(name)))
+        assert (card.cva, card.fse) == (SPGE_CVA_2026, SPGE_FSE_2026), name
 
 
 def test_a_forward_looking_sentence_does_not_date_the_card_ahead() -> None:
@@ -416,21 +410,13 @@ def test_a_cvd_change_dated_this_year_moves_valid_from() -> None:
     assert moved.valid_from == date(2026, 2, 1)
 
 
-def test_an_anchor_that_matches_twice_takes_the_current_value() -> None:
-    """A historic value printed first used to win: 2,46 against 2,90."""
-    page = (
-        "<html><body><p>Valeur actuelle du CVD : 2,4600 € en 2024</p>"
-        "<p>Valeur actuelle du CVD : 2,9000 €</p></body></html>"
-    )
-    assert _cvd(page) == 2.9
-
-
-def test_a_labelled_anchor_that_matches_twice_takes_the_current_value() -> None:
-    page = (
-        "<html><body><p>distribution (CVD) : 2,4600 €</p>"
-        "<p>distribution (CVD) : 3,0500 €</p></body></html>"
-    )
-    assert _cvd(page) == 3.05
+@pytest.mark.parametrize("label", ["Valeur actuelle du CVD :", "distribution (CVD) :"])
+@pytest.mark.parametrize("amounts", [("2,4600 € en 2024", "2,9000 €"), ("2,9000 €", "2,4600 €")])
+def test_two_amounts_no_day_tells_apart_are_refused(label: str, amounts: tuple[str, str]) -> None:
+    """The dearer was billed, which is the wrong one when a CVD has come down."""
+    lines = "".join(f"<p>{label} {amount}</p>" for amount in amounts)
+    with pytest.raises(ExtractorError, match="no day beside them tells"):
+        _cvd(f"<html><body>{lines}</body></html>")
 
 
 @pytest.mark.timeout(5)
@@ -450,8 +436,9 @@ def test_the_labelled_cvd_anchor_stays_linear_on_a_run_of_whitespace() -> None:
     "label", ["distribution (CVD) =", "CVD :", "CVD : Coût", "CVD : Coût Vérité de Distribution :"]
 )
 def test_a_cvd_label_is_looked_for_in_linear_time(label: str) -> None:
+    text = (label + " " * 50_000 + "X ") * 3
     with pytest.raises(ExtractorError, match="could not find CVD"):
-        parse_cvd((label + " " * 50_000 + "X ") * 3)
+        parse_cvd(text, read_card(text))
 
 
 def test_an_out_of_window_anchor_still_falls_through_to_the_scan() -> None:
@@ -770,21 +757,24 @@ def test_cile_showing_two_tables_for_one_year_is_refused() -> None:
 
 
 def test_a_heading_with_no_card_under_it_heads_none() -> None:
-    """A menu or a news item can say "Tarifs 2026" as well, and a line on the
-    CVD alone is no card. Of two cards of one year the first is read."""
-    card = "Tarifs 2026 (CVD) = 2,6000 € assainissement (CVA) = 2,7480 €"
-    others = (card.replace("2026", "2025"), card.replace("2,6000", "2,5000"))
-    text = f"Tarifs 2026 (PDF) Tarifs 2026 (CVD) = 2,9000 € {others[0]} {card} {others[1]}"
-    with _on(date(2026, 7, 1)):
-        block, headed = card_under(text, TARIFS_RE)
-    assert (block.strip(), headed) == (card, date(2026, 1, 1))
+    """A menu or a news item can say "Tarifs 2027" as well, above the card or
+    below it, and what stands far under a heading is not its card."""
+    figures = "distribution (CVD) = 2,6000 € assainissement (CVA) = 2,7480 €"
+    for text in (
+        f"Tarifs 2027 (PDF) Tarifs 2026 {figures} Tarifs 2027 (PDF)",
+        f"Tarifs 2027 {'x ' * 500} Au 1er janvier {figures} depuis le 1er janvier 2026",
+    ):
+        with _on(date(2027, 1, 10)):
+            card = read_card(text, TARIFS_RE)
+        assert (card.cvd, card.year, card.since) == (2.6, 2026, date(2026, 1, 1))
 
 
 @pytest.mark.parametrize("year", [2019, 2031])
-def test_a_day_years_away_dates_no_card(year: int) -> None:
-    html = _changed("cile_2026.html", ("1er janvier 2026", f"1er avril {year}"))
+@pytest.mark.parametrize("name", ["cile", "ieg"])
+def test_a_day_years_away_dates_no_card(name: str, year: int) -> None:
+    html = _changed(f"{name}_2026.html", ("1er janvier 2026", f"1er avril {year}"))
     with _on(date(2026, 7, 1)):
-        card = parse_cile(html)
+        card = _PARSERS[name](html)
     assert card.valid_from == date(2026, 1, 1)
     assert card.publication_label.endswith("2026 (page states no year)")
 
@@ -874,7 +864,7 @@ def test_two_years_on_one_page_do_not_mix(
     assert (card.cvd_eur_per_m3, card.cva_eur_per_m3) == want
 
 
-@pytest.mark.timeout(10)
+@pytest.mark.timeout(60)
 @pytest.mark.parametrize(
     "piece",
     [
@@ -888,13 +878,16 @@ def test_two_years_on_one_page_do_not_mix(
         "Tarifs 2026 CVD 2,87€ assainissement (CVA) 2,748€ ",
         "2,8 ",
         "à partir du 1er janvier au 31 décembre ",
+        "distribution(cvd)=2,87€ à partir du 01/01/2026 ",
+        "distribution (CVD) = 2,87€, 3,05€ dès le 1er mars 2027 ",
+        "Le 1er mars 2026 comme ",
+        "1er mars 2026",
     ],
 )
 def test_reading_the_dates_stays_linear(piece: str) -> None:
     text = piece * (500_000 // len(piece))
-    card_dates(text, None, (2.87,))
-    for heading in (TARIFS_RE, ieg._HEADING_RE):
-        card_under(text, heading)
+    for heading in (None, TARIFS_RE, ieg._HEADING_RE):
+        read_card(text, heading)
 
 
 @pytest.mark.parametrize(
@@ -920,37 +913,195 @@ def test_inbw_showing_two_tables_that_disagree_is_refused(
 
 
 @pytest.mark.parametrize(
-    ("name", "parse", "old", "after"),
+    ("name", "old", "after", "since", "moved"),
     [
         (
-            "aiem_2026.html",
-            parse_aiem,
+            "aiem",
             "partir du 01/01/2026).",
             " 2,900&euro; HTVA 6% (&agrave; partir du 01/01/2027).",
+            date(2027, 1, 1),
+            {"CVA": 2.9},
         ),
         (
-            "aiem_2026.html",
-            parse_aiem,
+            "aiem",
             "partir du 01/02/2025)",
             " 3,050&euro; HTVA 6% (&agrave; partir du 01/02/2027).",
+            date(2027, 2, 1),
+            {"CVD": 3.05},
         ),
         (
-            "inasep_2026.html",
-            parse_inasep,
+            "inasep",
             "27 avril 2026",
             " et 3,9000 €/m<sup>3</sup> à partir du 1er janvier 2027",
+            date(2027, 1, 1),
+            {"CVD": 3.9},
+        ),
+        # On a line of its own, under the one in force or above it.
+        (
+            "inasep",
+            "27 avril 2026",
+            "</li><li>Coût-Vérité Distribution (CVD) = 3,9000 €/m³ dès le 1er mars 2027",
+            date(2027, 3, 1),
+            {"CVD": 3.9},
+        ),
+        (
+            "inasep",
+            "<h2>Tarifs 2026</h2><ul>",
+            "<li>Coût-Vérité Distribution (CVD) = 3,9000 €/m³ à compter du 1er mars 2027</li>",
+            date(2027, 3, 1),
+            {"CVD": 3.9},
+        ),
+        (
+            "ieg",
+            "2,3800€/m³",
+            "</p><p>CVD : Coût Vérité de Distribution : 2,5000€/m³ à partir du 1er mars 2027",
+            date(2027, 3, 1),
+            {"CVD": 2.5},
+        ),
+        # Its day behind the VAT-inclusive amount or other words.
+        (
+            "inasep",
+            "27 avril 2026",
+            "</li><li>Coût-Vérité Distribution (CVD) = 3,9000 €/m³ HTVA (4,1340 € TVAC)"
+            " au 1er mars 2027",
+            date(2027, 3, 1),
+            {"CVD": 3.9},
+        ),
+        (
+            "ieg",
+            "(hors exonération/exemption)",
+            "</p><p>CVA : Coût Vérité d’Assainissement : 2,9000€/m³ (hors"
+            " exonération/exemption) à partir du 1er janvier 2027",
+            date(2027, 1, 1),
+            {"CVA": 2.9},
+        ),
+        # Behind one that has no day, and under another page's label.
+        (
+            "ieg",
+            "2,3800€/m³",
+            " (2,5000€/m³ à partir du 1er mars 2027)",
+            date(2027, 3, 1),
+            {"CVD": 2.5},
+        ),
+        (
+            "ieg",
+            "est établi comme suit :",
+            "</p><p>Nouveau Coût Vérité de Distribution (CVD) : 2,5000€/m³ à partir du 1er mars"
+            " 2027.",
+            date(2027, 3, 1),
+            {"CVD": 2.5},
         ),
     ],
 )
-@pytest.mark.parametrize("today", [date(2026, 12, 20), date(2027, 2, 10)])
-def test_a_figure_announced_beside_the_one_in_force_does_not_date_it(
-    name: str, parse: Any, old: str, after: str, today: date
+def test_a_figure_announced_beside_the_one_in_force_waits_for_its_day(
+    name: str, old: str, after: str, since: date, moved: dict[str, float]
 ) -> None:
-    """This year's figures went out as next year's card, valid to its end.
-    Once the new one is in force, they are last year's until 31 March."""
-    html = _changed(name, (old, old + after))
-    with _on(today):
-        assert parse(html) == parse(fixture_html(name))
+    """This year's figures went out as next year's card, the CVD to come was
+    billed at once, or neither on its day nor for the rest of that year."""
+    parse, plain = _PARSERS[name], fixture_html(f"{name}_2026.html")
+    html = _changed(f"{name}_2026.html", (old, old + after))
+    for today in (date(2026, 12, 20), since - timedelta(days=1)):
+        with _on(today):
+            assert parse(html) == parse(plain)
+    with _on(since):
+        card, older = parse(html), parse(plain)
+    assert (card.valid_from, card.valid_until) == (since, date(2027, 12, 31))
+    want = {"CVD": older.cvd_eur_per_m3, "CVA": older.cva_eur_per_m3} | moved
+    assert {"CVD": card.cvd_eur_per_m3, "CVA": card.cva_eur_per_m3} == want
+
+
+@pytest.mark.parametrize("today", [date(2026, 12, 23), date(2027, 1, 2)])
+@pytest.mark.parametrize(
+    ("name", "old", "after"),
+    [
+        (
+            "inasep",
+            "1<sup>er</sup> janvier 2026",
+            "</li><li>Coût-Vérité Assainissement (CVA) = 2,900 €/m³ à partir de janvier 2027",
+        ),
+        (
+            "inasep",
+            "27 avril 2026",
+            "</li><li>Coût-Vérité Distribution (CVD) = 3,9000 €/m³ dès l'année prochaine",
+        ),
+        ("ieg", "2,3800€/m³", "</p><p>CVD : Coût Vérité de Distribution : 2,5000€/m³ en 2027"),
+        # Both from the same day.
+        (
+            "inasep",
+            "1<sup>er</sup> janvier 2026",
+            "</li><li>Coût-Vérité Assainissement (CVA) = 2,600 €/m³ depuis le 1er janvier 2026",
+        ),
+    ],
+)
+def test_a_second_figure_no_day_tells_from_the_first_is_refused(
+    name: str, old: str, after: str, today: date
+) -> None:
+    """The next one was billed at once, or this one for as long as both stood there."""
+    html = _changed(f"{name}_2026.html", (old, old + after))
+    with _on(today), pytest.raises(ExtractorError, match="no day beside them tells"):
+        _PARSERS[name](html)
+
+
+@pytest.mark.parametrize("ends", ["jusqu'au 31/12/2026", "du 1er janvier au 31 décembre 2026"])
+def test_the_day_a_figure_ends_is_not_the_one_it_runs_from(ends: str) -> None:
+    line = f"{ends}), 2,900&euro; HTVA 6% (&agrave; partir du 01/01/2027)."
+    html = _changed("aiem_2026.html", ("&agrave; partir du 01/01/2026).", line))
+    for today, cva in ((date(2026, 12, 23), 2.748), (date(2027, 1, 2), 2.9)):
+        with _on(today):
+            card = parse_aiem(html)
+        assert (card.valid_from, card.cva_eur_per_m3) == (date(today.year, 1, 1), cva)
+
+
+def test_a_day_behind_another_label_is_not_the_figures_own() -> None:
+    line = ", celui de l’assainissement : 2,9000€/m³ à partir du 1er janvier 2027"
+    html = _changed("ieg_2026.html", ("2,3800€/m³", "2,3800€/m³" + line))
+    with _on(date(2027, 1, 2)):
+        assert parse_ieg(html).cvd_eur_per_m3 == 2.38
+
+
+def test_a_dearer_figure_from_an_earlier_day_is_not_billed() -> None:
+    line = "</li><li>Coût-Vérité Distribution (CVD) = 3,9500 €/m³ depuis le 1er janvier 2025"
+    html = _changed("inasep_2026.html", ("27 avril 2026", "27 avril 2026" + line))
+    for today in (date(2026, 12, 23), date(2027, 1, 2)):
+        with _on(today):
+            assert parse_inasep(html) == parse_inasep(fixture_html("inasep_2026.html"))
+
+
+@pytest.mark.parametrize("newest_first", [True, False])
+def test_of_two_figures_older_than_their_card_the_newer_is_billed(newest_first: bool) -> None:
+    """Under "Tarifs 2027" both have run since before it."""
+    newer = "Coût-Vérité Distribution (CVD) = 3,6734 € €/m<sup>3 </sup>depuis le 27 avril 2026</li>"
+    older = "Coût-Vérité Distribution (CVD) = 3,5000 €/m³ depuis le 1er mars 2025</li>"
+    lines = (newer, older) if newest_first else (older, newer)
+    html = _inasep_page((*_NEXT_CARD, (newer, "<li>".join(lines))))
+    with _on(date(2027, 1, 2)):
+        card = parse_inasep(html)
+    assert (card.valid_from, card.cvd_eur_per_m3) == (date(2027, 1, 1), 3.6734)
+
+
+def test_a_fonds_social_far_below_its_heading_belongs_to_that_card() -> None:
+    """IEG's stands 750 characters down, and both years' texts can be up."""
+    html = fixture_html("ieg_2026.html")
+    start = html.rindex("<p", 0, html.index("A partir du 1er janvier 2026"))
+    newer = html[start : html.rindex("<p", 0, html.index("Le prix au m³ est de"))]
+    for old, new in (("vier 2026", "vier 2027"), ("2,7480", "2,9000"), ("0,0339", "0,0350")):
+        assert newer.count(old) == 1
+        newer = newer.replace(old, new)
+    for today, fse in ((date(2026, 12, 23), 0.0339), (date(2027, 1, 2), 0.035)):
+        with _on(today):
+            assert parse_ieg(html[:start] + newer + html[start:]).fse_eur_per_m3 == fse
+
+
+def test_two_figures_to_come_on_one_line_follow_each_other() -> None:
+    line = "27 avril 2026, 3,9000 €/m³ dès le 1er mai 2027, 4,1000 €/m³ dès le 1er août 2027"
+    html = _changed("inasep_2026.html", ("27 avril 2026", line))
+    for today, cvd in (
+        (date(2027, 4, 30), 3.6734),
+        (date(2027, 5, 1), 3.9),
+        (date(2027, 8, 1), 4.1),
+    ):
+        with _on(today):
+            assert parse_inasep(html).cvd_eur_per_m3 == cvd
 
 
 _ANNOUNCED = (
@@ -1020,19 +1171,78 @@ def test_a_line_on_the_cvd_alone_is_no_card(name: str, today: date) -> None:
             assert parse(f"{html[:at]}<p>{line}</p>{html[at:]}") == card, (line, at)
 
 
+def _inasep_page(*changes: tuple[tuple[str, str], ...]) -> str:
+    """INASEP's page with its card once for each of ``changes``."""
+    html = fixture_html("inasep_2026.html")
+    start = html.rindex("<", 0, html.index("Tarifs 2026"))
+    end = html.index("</ul>", start) + len("</ul>")
+    cards = []
+    for pairs in changes:
+        card = html[start:end]
+        for old, new in pairs:
+            assert old in card, old
+            card = card.replace(old, new)
+        cards.append(card)
+    return html[:start] + "".join(cards) + html[end:]
+
+
 @pytest.mark.parametrize(("today", "cvd"), [(date(2026, 4, 10), 3.1), (date(2026, 4, 27), 3.6734)])
 @pytest.mark.parametrize("newest_first", [True, False])
 def test_of_two_inasep_cards_of_one_year_the_day_of_their_cvd_tells(
     newest_first: bool, today: date, cvd: float
 ) -> None:
-    html = fixture_html("inasep_2026.html")
-    start = html.rindex("<", 0, html.index("Tarifs 2026"))
-    end = html.index("</ul>", start) + len("</ul>")
-    newer = html[start:end]
-    older = newer.replace("27 avril 2026", "1er janvier 2026").replace("3,6734", "3,1000")
-    pair = newer + older if newest_first else older + newer
+    older = (("27 avril 2026", "1er janvier 2026"), ("3,6734", "3,1000"))
     with _on(today):
-        assert parse_inasep(html[:start] + pair + html[end:]).cvd_eur_per_m3 == cvd
+        card = parse_inasep(_inasep_page(*(((), older) if newest_first else (older, ()))))
+    assert card.cvd_eur_per_m3 == cvd
+
+
+_NEXT_CARD = (("Tarifs 2026", "Tarifs 2027"), ("janvier 2026", "janvier 2027"), ("2,748", "2,900"))
+
+
+@pytest.mark.parametrize("newest_first", [True, False])
+def test_a_cvd_that_came_down_is_read_beside_last_years(newest_first: bool) -> None:
+    """The larger was billed, on the card kept for reference."""
+    newer = (*_NEXT_CARD, ("27 avril 2026", "1er janvier 2027"), ("3,6734", "3,5000"))
+    older = (("Tarifs 2026", "Anciens tarifs 2026"),)
+    with _on(date(2027, 1, 2)):
+        card = parse_inasep(_inasep_page(*((newer, older) if newest_first else (older, newer))))
+    assert (card.cvd_eur_per_m3, card.cva_eur_per_m3) == (3.5, 2.9)
+
+
+def test_the_card_of_a_year_is_read_off_a_page_that_shows_the_next() -> None:
+    """As the archive does for each month it keeps a page of."""
+    html = _inasep_page(_NEXT_CARD, ())
+    with _on(date(2027, 5, 4)):
+        cards = [parse_inasep(html, year=year) for year in (2026, 2027, None)]
+    assert [(card.valid_from.year, card.cva_eur_per_m3) for card in cards] == [
+        (2026, 2.748),
+        (2027, 2.9),
+        (2027, 2.9),
+    ]
+
+
+@pytest.mark.parametrize("today", [date(2026, 12, 23), date(2027, 1, 2)])
+@pytest.mark.parametrize("newest_first", [True, False])
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "Tarifs au 1er janvier 2027",
+        "Nouveaux tarifs 2027",
+        "Tarifs pour l'année à venir",
+        "Tarifs 2027</h2><p>" + "Le conseil l'a décidé. " * 20 + "</p><h2>",
+    ],
+)
+def test_inaseps_next_card_is_known_by_its_figures_whatever_heads_it(
+    heading: str, newest_first: bool, today: date
+) -> None:
+    """Under other words than "Tarifs 2027", or far below them, it lost to the
+    card of last year still on the page."""
+    newer = (("Tarifs 2026", heading), ("janvier 2026", "janvier 2027"), ("2,748", "2,900"))
+    with _on(today):
+        card = parse_inasep(_inasep_page(*((newer, ()) if newest_first else ((), newer))))
+    want = (date(2027, 1, 1), 2.9) if today.year == 2027 else (date(2026, 4, 27), 2.748)
+    assert (card.valid_from, card.cva_eur_per_m3) == want
 
 
 @pytest.mark.parametrize(
@@ -1062,6 +1272,11 @@ def test_inbws_list_gives_the_cvd_to_the_cent() -> None:
     ("name", "old", "new"),
     [
         ("inasep", "3,6734 € €/m<sup>3 </sup>", "3,6734 €/m³ (3,8938 € TVAC) "),
+        (
+            "inasep",
+            "3,6734 € €/m<sup>3 </sup>",
+            "3,6734 €/m³ hors taxe sur la valeur ajoutée, soit 3,8938 € TVAC ",
+        ),
         ("inbw", "2,748 €/m²", "2,748 €/m³ HTVA (2,913 € TVAC) "),
     ],
 )

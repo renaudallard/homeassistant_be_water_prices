@@ -1,7 +1,7 @@
 # inBW
 
 Module: `custom_components/be_water_prices/providers/inbw.py`, using
-`build_tariff`, `card_under`, `card_dates` and `spge_components` from
+`build_tariff`, `read_card` and `spge_components` from
 `custom_components/be_water_prices/providers/_walloon_simple.py`.
 Tests: `tests/test_inbw.py`, plus the inBW cases in
 `tests/test_parser_cross_checks.py` and `tests/test_walloon_small.py`.
@@ -84,9 +84,11 @@ heading row with no amount falls through to the unlabelled row below it.
   differ: the tables name no year.
 - Cross-check: the list under the "Tarifs 2026" heading prints the CVD, to
   the cent, and the CVA again. A cent or more between the list and the table
-  refuses the page: only one of the two was brought up to date.
-- Year: the "Tarifs 2026" heading (`card_under`, `TARIFS_RE`). A figure
-  dated in a later year under it makes it that year's card (`card_dates`).
+  refuses the page: only one of the two was brought up to date. Of a figure
+  listed with the one to come it is the one in force (`read_card`), and the
+  page is refused when no day tells which that is.
+- Year: the "Tarifs 2026" heading (`read_card`, `TARIFS_RE`). A figure
+  dated in a later year under it makes it that year's card.
   Without the heading the dates beside the figures give the year, and with
   none of those the clock, which the label then says.
 - `yearly_fixed_fee`: `20 x CVD + 30 x CVA`, computed by `build_tariff`
@@ -106,7 +108,7 @@ the fetch.
 
 ### Dates
 
-- `valid_from` is the newest day the text dates one of the figures from
+- `valid_from` is the newer of the days the list dates the CVD and the CVA from
   ("2,60 €/m³ depuis le ...") when it is in the card's year, else 1 January;
   `valid_until` 31 December. A page still on last
   year's card in January is dated last year and stands until 31 March
@@ -117,11 +119,11 @@ the fetch.
 - `TransientFetchError` for a network error, timeout, HTTP 5xx or 429, and
   for a chain the shipped intermediates do not verify, which the live check
   files.
-- `ExtractorError`: no table, no full-CVD row, tables with
-  different CVDs or CVAs, a list and a table that disagree on one of them, a
-  first block that is not half the CVD, a redevance that is not 20 x CVD, a
-  CVD outside the window, a missing CVA or Fonds Social row, a CVA or FSE
-  outside its window.
+- `ExtractorError`: no table, no full-CVD row, tables with different CVDs or
+  CVAs, a list and a table that disagree on one of them, two amounts for one
+  figure in the list that no day tells apart, a first block that is not half
+  the CVD, a redevance that is not 20 x CVD, a CVD outside the window, a
+  missing CVA or Fonds Social row, a CVA or FSE outside its window.
 
 ## Checks
 

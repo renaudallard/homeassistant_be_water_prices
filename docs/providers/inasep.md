@@ -1,7 +1,7 @@
 # INASEP
 
 Module: `custom_components/be_water_prices/providers/inasep.py`, using
-`build_tariff`, `read_spge`, `card_under` and `card_dates` from
+`build_tariff`, `read_card` and `spge_components` from
 `custom_components/be_water_prices/providers/_walloon_simple.py`.
 Tests: `tests/test_inasep.py`. Fixture: `tests/fixtures/inasep_2026.html`.
 
@@ -38,26 +38,22 @@ docstring).
 `parse_tariff` in the module, on the page's flat text with script and
 style tags dropped.
 
-- `cvd_eur_per_m3`: `_CVD_RE` anchors on the heading "Coût-Vérité
-  Distribution (CVD) = N,NNNN €/m³", so the other euro amounts on the page
-  (yearly impact figures, per-glass examples) cannot win. It tolerates the
-  accent-stripped spellings bs4 sometimes produces ("Cout", "Verite"), a
-  missing "=", the unit rendered as "€ €/m 3", and one to five decimals.
-  The fixture reads 3,6734.
-- Year: the "Tarifs 2026" heading (`TARIFS_RE`). It wins over the "1er
-  janvier" dates on the SPGE lines below it, which can still carry last
-  year's date under a new heading. On a page with two such cards
-  `card_under` takes the one whose day came last, which is the day its CVD
-  is dated from when that is later than 1 January. Without one the
-  dates beside the figures give the year (`card_dates`), and with none of
-  those the clock, which the label then says.
-- `valid_from`: the newest of the days glued to the three figures
-  ("3,6734 €/m³ depuis le 27 avril 2026", `card_dates`). Days in earlier
-  years leave 1 January. A figure already dated next year makes the card
-  next year's, whatever the heading and the other lines still say.
-- CVA and FSE: `read_spge` reads them with `parse_cva`
-  ("assainissement (CVA) = N €") and `parse_fse` ("fonds social de l'eau =
-  N €") and hands them to `spge_components`.
+- `cvd_eur_per_m3`: the figure under "Distribution (CVD) = N,NNNN €", so the
+  other euro amounts on the page (yearly impact figures, per-glass examples)
+  cannot win. The fixture reads 3,6734.
+- CVA and FSE: "assainissement (CVA) = N €" and "fonds social de l'eau = N €",
+  handed to `spge_components`.
+- The three are read by `read_card`, each by the day beside it ("3,6734 €/m³
+  depuis le 27 avril 2026"). Where the page also shows the next one, on the
+  same line, on a line of its own or in a card of its own, the one whose day
+  came last is taken, whatever that card is headed with. A dearer one on the
+  card with no day the parser can read is refused.
+- `valid_from`: the newer of the CVD's day and the CVA's, or 1 January for days
+  in earlier years. A figure already dated next year makes the card next
+  year's, whatever the heading and the other lines still say.
+- Year: that day's, or the "Tarifs 2026" heading's (`TARIFS_RE`) when that is
+  later: the SPGE lines can still carry last year's date under a new heading.
+  A page that states none is dated by the clock, which the label then says.
 - `yearly_fixed_fee`: `20 x CVD + 30 x CVA`, computed by `build_tariff`,
   which also holds the CVD to the 1.5 to 6.0 EUR/m³ window.
 - VAT: ex-VAT figures; `vat_rate` is the rate the page states ("TVA : 6 %",
@@ -65,7 +61,6 @@ style tags dropped.
 
 ### CVA and FSE
 
-`read_spge` reads them with `parse_cva` and `parse_fse` and
 `spge_components` in `providers/_walloon_simple.py` checks them: the card
 is priced on them as printed, and a figure the page does not print, or
 one outside its window (1 to 10 EUR/m³ for the CVA, 0,01 to 0,2 for the
@@ -83,7 +78,8 @@ FSE), fails the fetch.
   other HTTP errors and a redirect off the site or off https raise
   `ExtractorError`.
 - `ExtractorError`: no CVD heading, a CVD outside the window, a CVA or FSE
-  not printed or outside its window.
+  not printed or outside its window, two amounts for one figure that no day
+  tells apart.
 
 ## Checks
 
@@ -96,9 +92,9 @@ FSE), fails the fetch.
 - INASEP revises its CVD in the middle of the year. The previous rate is
   not published, so the year-to-date cost still bills the whole year's
   volume at the current one; only `valid_from` says when it started.
-- Every optional piece of whitespace in `_CVD_RE` is tied to its literal.
-  An earlier `\s*(?:er)?\s+` shape backtracked quadratically on a page
-  padded with spaces; `tests/test_inasep.py` pins the linear version with
+- Every optional piece of whitespace in the shared patterns is tied to its
+  literal. An earlier `\s*(?:er)?\s+` shape backtracked quadratically on a
+  page padded with spaces; `tests/test_inasep.py` pins the linear version with
   a 50 000-space run.
 
 ## See also

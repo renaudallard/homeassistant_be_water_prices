@@ -64,6 +64,7 @@ from ._walloon_simple import (
     card_label,
     in_force,
     named_day,
+    near_today,
     spge_components,
     stated_vat_rate,
 )
@@ -108,7 +109,12 @@ def _card_in_force(
     only half the time, so a column no heading dates is read only when it is
     the only one.
     """
-    columns = [(day, (rows, index)) for rows in tables for day, index in _dated_columns(rows)]
+    columns = [
+        (day, rows, index)
+        for rows in tables
+        for day, index in _dated_columns(rows)
+        if near_today(day)
+    ]
     chosen = in_force(columns, year)
     if chosen is None:
         if len(tables) > 1 or max(len(row) for row in tables[0]) > 2:
@@ -117,7 +123,7 @@ def _card_in_force(
                 "refusing to guess which one the household is billed at"
             )
         return None, tables[0], -1
-    since, (table, column) = chosen
+    since, table, column = chosen
     if any(rows != table and since in dict(_dated_columns(rows)) for rows in tables):
         raise ExtractorError(f"CILE shows two different tables for {since}")
     return since, table, column
@@ -156,7 +162,8 @@ def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
     if since is None and year is None:
         # Of the rest of the page only a "Tarifs YYYY" does as well: its
         # alerts are dated too.
-        stated = in_force([(date(int(named), 1, 1), None) for named in TARIFS_RE.findall(text)])
+        days = map(named_day, TARIFS_RE.finditer(text))
+        stated = in_force([(day,) for day in days if day is not None and near_today(day)])
         since = stated[0] if stated is not None else None
     target = since.year if since is not None else year
 

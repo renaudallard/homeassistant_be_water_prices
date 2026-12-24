@@ -345,33 +345,35 @@ publication_label_prefix=, heading=None)`, which wires `fetch_tariff` and
 `_webdev_card.parse_card`. The others parse their own page and use the
 pieces:
 
-- `parse_cvd(text)`: the CVD off a prose page's `page_text(html)`. It tries
-  the labels the pages print it under, "actuelle du CVD" (AIEM),
-  "distribution (CVD)" (Callmepower, INASEP, inBW) and "CVD : Coût Vérité de
-  Distribution" (IEG), taking the largest value inside the plausibility
-  window (1.5 to 6.0 EUR/m³), then the largest "CVD ... N €" in the window
-  that is not the CVA the page prints. A sentence on the CVD to come names no
-  such label. Largest, because a CVD only
-  indexes up and pages quote an older one beside the current one. Nothing
-  plausible is an `ExtractorError`.
-- `card_under(text, heading, year=None)`: the card on a page, the 400
-  characters under its heading or fewer where the next heading comes first,
-  and the day it runs from. `heading` is the operator's own way to head a
-  card (`TARIFS_RE`, "Tarifs YYYY" with its capital, for INASEP and inBW,
-  which stands for 1 January; `ieg._HEADING_RE`; none for AIEM). A CVD
-  dated later than its heading makes the card run from that day. With
-  several cards, the one whose day came last is taken, or the first to come
-  when none has (`in_force`, which CILE's columns go through too). Only a
-  year within one of today counts, and only a heading with a CVD and a CVA
-  under it: a menu entry, a news item or a line on the CVD alone is no card.
-- `card_dates(text, headed, figures)`: the card's year and the day it runs
-  from. The year is the heading's; without one, that of the 1 January one
-  of the `figures` is dated from ("N € ... depuis le", "à partir du"), then
-  what `detect_published_year` finds, then None. The newest day beside one
-  of the `figures` is the day the card runs from, in its year or the next;
-  a figure dated twice, one said to stay the same next year, counts from
-  the first. A day beside any other amount is not the card's, nor is one that
-  opens the next sentence or stands behind the next label.
+- `read_card(page, heading=None, year=None)`: the figures a prose page's
+  `page_text(html)` bills today and the days that date them, a `Card(cvd, cva,
+  fse, year, since)`. Each figure is read by itself, under the labels the
+  pages print it under, "actuelle du CVD" (AIEM), "distribution (CVD)"
+  (Callmepower, INASEP, inBW) and "CVD : Coût Vérité de Distribution" (IEG)
+  for the CVD. A page can show the next one beside it: on its line ("2,87 €
+  depuis le ..., 3,05 € à partir du ..."), on a line of its own or in a card
+  of its own. Each amount runs from the day beside it, or from the day its
+  card is headed with when that is later, and the one whose day came last is
+  taken, or the first to come when none has. Of two that run from one day it
+  is the one whose own day came last. When that does not settle it either, or
+  a dearer one on the card has no day of its own ("en 2027", "dès l'année
+  prochaine"), nothing tells the next one from the current one and the page is
+  refused. A sentence on a figure to come has no such label and changes
+  nothing. `heading` is the operator's own way to head a card (`TARIFS_RE`,
+  "Tarifs YYYY" with its capital, for INASEP and inBW, which stands for
+  1 January; `ieg._HEADING_RE`; none for AIEM), and heads what stands within
+  1000 characters under it, down to the next heading.
+  The newer of the CVD's day and the CVA's is `since`, the day the card runs
+  from. `year` is its year, or without such a day the one of the heading or of
+  a 1 January beside a figure, then what `detect_published_year` finds, then
+  None. A day more than a year away dates nothing.
+- `in_force(cards, year=None)` and `near_today(day)`: of cards led by the day
+  they run from, the one whose day came last or the first to come, and
+  whether a day is within a year of today. CILE's columns go through both.
+- `parse_cvd(text, card)`: the CVD of the `card`, or on a page that prints
+  none under a label the largest "CVD ... N €" inside the plausibility window
+  (1.5 to 6.0 EUR/m³) that is not the CVA the page prints. Nothing plausible is
+  an `ExtractorError`.
 - `card_label(prefix, year)`: the publication label, "(page states no
   year)" added when the year is None and `build_tariff` takes the clock's.
 - `detect_published_year(text, today=None)`: the tariff year a page
@@ -384,9 +386,6 @@ pieces:
   fetch, and so does one outside its window, 1 to 10 EUR/m³ for the CVA
   and 0,01 to 0,2 for the FSE, which is what a decimal place out or one
   label's number read for the other looks like.
-- `read_spge(text, page, utility_id=)`: reads the CVA and FSE of the card in
-  `text` (`parse_cva`, `parse_fse`), an FSE it lacks off the whole `page`,
-  and hands them to `spge_components`.
 - `stated_vat_rate(text, label=)`: the VAT rate a Walloon page states
   ("TVA : 6 %", "TVA de 6%", "HTVA 6%", "6 % TVA", SWDE's "VAT ... 6 %"),
   `DEFAULT_VAT_RATE` when it states none, and an `ExtractorError` when it

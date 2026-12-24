@@ -1,7 +1,7 @@
 # CILE
 
 Module: `custom_components/be_water_prices/providers/cile.py`, using
-`build_tariff`, `in_force` and `spge_components` from
+`build_tariff`, `in_force`, `near_today` and `spge_components` from
 `custom_components/be_water_prices/providers/_walloon_simple.py`.
 Tests: `tests/test_cile.py`, plus the CILE cases in
 `tests/test_walloon_small.py`. Fixture: `tests/fixtures/cile_2026.html`.

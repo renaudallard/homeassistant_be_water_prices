@@ -52,21 +52,17 @@ one.
 
 from __future__ import annotations
 
-import re
-
 import aiohttp
 
 from ..const import REGION_WALLONIA
 from ._html import fetch_and_parse
-from ._pdf import to_float
 from ._walloon_simple import (
     TARIFS_RE,
     build_tariff,
-    card_dates,
     card_label,
-    card_under,
     page_text,
-    read_spge,
+    read_card,
+    spge_components,
     stated_vat_rate,
 )
 from .base import ExtractorError, WaterExtractor, WaterTariff
@@ -75,45 +71,27 @@ UTILITY_ID = "inasep"
 LABEL = "INASEP"
 SOURCE_URL = "https://www.inasep.be/prix-de-leau-et-evolution"
 
-# The page renders ``Coût-Vérité Distribution (CVD) = 3,6734 €/m³``,
-# but bs4's text extraction drops the accents on some passes and the
-# superscript ``³`` becomes a plain ``3``. Tolerate accent-stripped
-# spellings of "Coût" and "Vérité".
-#
-# Every optional piece of whitespace is tied to its literal. A shape
-# like `\s*X?\s+` lets the engine split one run of spaces two ways and
-# try every split when the match fails, which is quadratic in the run:
-# a page with a few thousand spaces after the date held the parser for
-# seconds, and the body cap allows millions.
-_CVD_RE = re.compile(
-    r"Co[ûu]t.{0,3}V[ée]rit[ée]\s+Distribution\s*\(CVD\)\s*(?:=\s*)?([\d]+,\d{1,5})\s*€",
-    re.IGNORECASE | re.DOTALL,
-)
-
 
 def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
     """Parse a captured INASEP page."""
-    # The block is headed "Tarifs YYYY": date the card from that rather
-    # than the clock, so a page still on last year's card in January
-    # looks stale instead of being relabelled as this year's.
+    # The card is headed "Tarifs YYYY": date it from that rather than the
+    # clock, so a page still on last year's card in January looks stale
+    # instead of being relabelled as this year's.
     page = page_text(html)
-    text, headed = card_under(page, TARIFS_RE, year)
-    match = _CVD_RE.search(text)
-    if match is None:
+    card = read_card(page, TARIFS_RE, year)
+    if card.cvd is None:
         raise ExtractorError("could not find INASEP CVD on the tariff page")
-    cvd = to_float(match.group(1))
-    cva, fse = read_spge(text, page, utility_id=UTILITY_ID)
-    target, since = card_dates(text, headed, (cvd, cva, fse))
+    cva, fse = spge_components(cva=card.cva, fse=card.fse, label=UTILITY_ID)
     return build_tariff(
         utility_id=UTILITY_ID,
-        cvd=cvd,
+        cvd=card.cvd,
         source_url=SOURCE_URL,
-        publication_label=card_label("INASEP votre eau au coût-vérité", target),
-        year=target,
+        publication_label=card_label("INASEP votre eau au coût-vérité", card.year),
+        year=card.year,
         cva=cva,
         fse=fse,
         vat_rate=stated_vat_rate(page, label=UTILITY_ID),
-        valid_from=since,
+        valid_from=card.since,
     )
 
 

@@ -33,12 +33,15 @@ The extractor is built by `build_extractor` and parses with
 `_walloon_simple.parse_tariff`. Script and style tags are dropped and the
 page is read as flat text.
 
-- `cvd_eur_per_m3` (`parse_cvd`): the page spells out the formula with
-  worked examples before it gives the value, "0,5 x CVD (soit 1,435€)", so a
-  first-match read would take half the rate. The parser tries, in order:
+- `cvd_eur_per_m3` (`read_card`, then `parse_cvd`): the page spells out the
+  formula with worked examples before it gives the value, "0,5 x CVD (soit
+  1,435€)", so a first-match read would take half the rate. The parser tries,
+  in order:
   1. `_ACTUAL_CVD_RE`, "actuelle du CVD ... N,NNN €". This is the anchor
-     AIEM's page answers to. The largest match inside the plausibility
-     window wins.
+     AIEM's page answers to. Where it gives the next one as well, "2,87€
+     HTVA 6% (à partir du 01/02/2025), 3,05€ HTVA 6% (à partir du ...)", the
+     one whose day came last is taken, a dearer one with no day beside it is
+     refused, and only what stands inside the plausibility window is read.
   2. `_LABELED_DIST_CVD_RE`, "distribution (CVD) : N,NNN €" (the
      Callmepower phrasing, not present here).
   3. The generic scan `_CVD_RE`: every "CVD ... N,NNN €", the largest one
@@ -48,9 +51,8 @@ page is read as flat text.
   The floor is set to exclude the 1,435 example: a page left with only the
   example raises "no plausible CVD" rather than billing half the rate. The
   fixture reads 2,87.
-- CVA and FSE: read off the page with `parse_cva` ("actuelle du CVA ...")
-  and `parse_fse` ("Fonds social de l'eau ... x 0,0339€"), then handed to
-  `spge_components` (see below).
+- CVA and FSE: read the same way, "actuelle du CVA ..." and "Fonds social de
+  l'eau ... x 0,0339€", then handed to `spge_components` (see below).
 - `yearly_fixed_fee`: the redevance, `20 x CVD + 30 x CVA`, computed by
   `build_tariff`. The page does not print it as a figure.
 - VAT: the page prints ex-VAT ("HTVA 6%") figures; `vat_rate` is the rate
@@ -58,22 +60,22 @@ page is read as flat text.
 
 ### CVA and FSE
 
-Both are the SPGE flat-Wallonia figures, read off the page by
-`read_spge` in `providers/_walloon_simple.py`: the card is priced on them
-as printed. A figure the page does not print, or one outside its window
+Both are the SPGE flat-Wallonia figures, read off the page and checked by
+`spge_components` in `providers/_walloon_simple.py`: the card is priced on
+them as printed. A figure the page does not print, or one outside its window
 (1 to 10 EUR/m³ for the CVA, 0,01 to 0,2 for the FSE), fails the fetch.
 
 ### Year and dates
 
 - The page heads its card with no year. It dates the three figures one by
   one, "2,748€ HTVA 6% (à partir du 01/01/2026)", "0,0339€ HTVA 6% (depuis
-  le 01 janvier 2026)", and the 1st of January beside one of them names the
-  year (`card_dates`). Only that day does: the CVD line's "01/02/2025" is
+  le 01 janvier 2026)", and the 1st of January beside the CVD or the CVA names
+  the year (`read_card`). Only that day does: the CVD line's "01/02/2025" is
   the day the CVD last moved. Failing that, `detect_published_year` looks
   for a year anywhere on the page, and a page that states none is dated by
   the Belgian clock (`belgian_today`) and labelled "(page states no year)".
-- `valid_from`: the newest of the days glued to the three figures, "2,87€
-  HTVA 6% (à partir du DD/MM/YYYY)" (`card_dates`). The fixture's CVD
+- `valid_from`: the newer of the days beside the CVD and the CVA, "2,87€
+  HTVA 6% (à partir du DD/MM/YYYY)" (`read_card`). The fixture's CVD
   dates from 01/02/2025, its CVA from 01/01/2026, so the 2026 card runs
   from 1 January. A figure already dated next year makes the card next
   year's.
@@ -86,7 +88,8 @@ as printed. A figure the page does not print, or one outside its window
   (`fetch_text` in `providers/_pdf.py`); other HTTP errors and a redirect
   off the site or off https raise `ExtractorError`.
 - `ExtractorError`: no CVD at all, no CVD inside the window, a CVA or FSE
-  not printed or outside its window.
+  not printed or outside its window, two amounts for one figure that no day
+  tells apart.
 
 ## Checks
 

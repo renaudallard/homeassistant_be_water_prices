@@ -65,11 +65,8 @@ from ._html import extract_amounts, fetch_html, parse_page, table_rows
 from ._walloon_simple import (
     TARIFS_RE,
     build_tariff,
-    card_dates,
     card_label,
-    card_under,
-    parse_cva,
-    parse_cvd,
+    read_card,
     spge_components,
     stated_vat_rate,
 )
@@ -177,27 +174,25 @@ def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
         fse=_row_amount_after_label(rows, ("fonds social",)),
         label="inBW",
     )
-    card, headed = card_under(text, TARIFS_RE, year)
-    if card is not text:
-        # The list above the table prints both figures again, the CVD to the
-        # cent. When only one of the two is brought up to date, nothing on the
-        # page says which is billed.
-        for name, listed, billed in (("CVD", parse_cvd(card), cvd), ("CVA", parse_cva(card), cva)):
-            if listed is not None and round(abs(listed - billed), 4) >= 0.01:
-                raise ExtractorError(
-                    f"inBW lists a {name} of {listed} and bills one of {billed} in its table"
-                )
-    target, since = card_dates(card, headed, (cvd, cva, fse))
+    # The list above the table prints the figures again, the CVD to the cent,
+    # and dates them. When only one of the two is brought up to date, nothing
+    # on the page says which is billed.
+    card = read_card(text, TARIFS_RE, year)
+    for name, listed, billed in (("CVD", card.cvd, cvd), ("CVA", card.cva, cva)):
+        if listed is not None and round(abs(listed - billed), 4) >= 0.01:
+            raise ExtractorError(
+                f"inBW lists a {name} of {listed} and bills one of {billed} in its table"
+            )
     return build_tariff(
         utility_id=UTILITY_ID,
         cvd=cvd,
         source_url=SOURCE_URL,
-        publication_label=card_label("inBW prix de l'eau", target),
-        year=target,
+        publication_label=card_label("inBW prix de l'eau", card.year),
+        year=card.year,
         cva=cva,
         fse=fse,
         vat_rate=stated_vat_rate(text, label="inBW"),
-        valid_from=since,
+        valid_from=card.since,
     )
 
 

@@ -54,8 +54,12 @@ neither.
 
 from __future__ import annotations
 
+import math
 import re
+from bisect import bisect_left
+from collections.abc import Iterator
 from datetime import date
+from typing import Any, NamedTuple
 
 import aiohttp
 
@@ -96,9 +100,8 @@ _ACTUAL_CVD_RE = re.compile(
 # "Coût vérité distribution (CVD) : N €", where the value FOLLOWS the
 # "distribution (CVD)" label; the reversed card text cannot match it.
 # INASEP and inBW list it as "Distribution (CVD) = N €". The whitespace
-# after the optional sign belongs to the sign, for the reason
-# inasep._CVD_RE gives: two free runs around it make a failed match
-# quadratic.
+# after the optional sign belongs to the sign: two free runs around it
+# make a failed match quadratic.
 _LABELED_DIST_CVD_RE = re.compile(
     r"distribution\s*\(\s*CVD\s*\)\s*(?:[:=]\s*)?(\d+,\d{1,5})\s*€",
     re.IGNORECASE,
@@ -108,6 +111,7 @@ _CVD_LABEL_RE = re.compile(
     r"CVD\s*:\s*Co[ûu]t\s+V[ée]rit[ée]\s+de\s+Distribution\s*:\s*(\d+,\d{1,5})\s*€",
     re.IGNORECASE,
 )
+_CVD_RES = (_ACTUAL_CVD_RE, _LABELED_DIST_CVD_RE, _CVD_LABEL_RE)
 # Plausibility window for residential Walloon CVDs. As of 2026 the
 # lowest is Saint-Léger's 1.7976 EUR/m³, the lowest intercommunale's
 # ~2.30 and the highest ~3.60. The lower bound MUST exclude AIEM's documented example
@@ -150,24 +154,6 @@ _FSE_RES = (
     # AIEM: "Fonds social de l'eau ... Nombre de m³ x 0,0339€"
     re.compile(r"fonds\s+social\s+de\s+l.eau[^€]{0,80}?x\s*(\d+,\d{1,5})\s*€", re.IGNORECASE),
 )
-
-
-def _first_amount(text: str, patterns: tuple[re.Pattern[str], ...]) -> float | None:
-    for pattern in patterns:
-        match = pattern.search(text)
-        if match is not None:
-            return to_float(match.group(1))
-    return None
-
-
-def parse_cva(text: str) -> float | None:
-    """The CVA a prose page prints, or ``None`` when it prints none."""
-    return _first_amount(text, _CVA_RES)
-
-
-def parse_fse(text: str) -> float | None:
-    """The Fonds social contribution a prose page prints, or ``None``."""
-    return _first_amount(text, _FSE_RES)
 
 
 # What the two SPGE figures can plausibly be, in EUR/m3 ex-VAT: 2,748 and
@@ -228,16 +214,6 @@ def stated_vat_rate(text: str, *, label: str) -> float:
     return found.pop()
 
 
-def read_spge(text: str, page: str, *, utility_id: str) -> tuple[float, float]:
-    """The CVA and FSE of the card in ``text``, read with :func:`parse_cva` and
-    :func:`parse_fse` and checked by :func:`spge_components`. An FSE printed
-    once for two years' cards, as IEG would, is found on the ``page``."""
-    fse = parse_fse(text)
-    return spge_components(
-        cva=parse_cva(text), fse=parse_fse(page) if fse is None else fse, label=utility_id
-    )
-
-
 def page_text(html: str) -> str:
     """A page as its visible text."""
     soup = parse_page(html)
@@ -246,46 +222,20 @@ def page_text(html: str) -> str:
     return soup.get_text(" ", strip=True)
 
 
-def parse_cvd(text: str) -> float:
-    """Return the CVD in EUR/m³ from a Walloon utility page's text.
+def parse_cvd(text: str, card: Card) -> float:
+    """The CVD in EUR/m³ of the ``card`` read off a page's ``text``.
 
-    Tries in order:
-      1. ``actuelle du CVD : N,NNN €`` (the AIEM "current value" phrasing).
-      2. ``distribution (CVD) : N,NNN €`` -- the Callmepower prose label,
-         where the value FOLLOWS the "distribution (CVD)" text. This wins
-         on Callmepower's redesigned summary-card pages, whose cards place
-         "CVD (distribution)" just before the CVA card's number and would
-         otherwise mislead the forward scan below. INASEP and inBW list
-         theirs under the same label.
-      3. ``CVD : Coût Vérité de Distribution : N,NNN €``, IEG's line.
-      4. The largest CVD reference whose value falls inside the
-         plausibility window. Picking the largest rather than the first
-         protects against pages that quote a historic value before the
-         current one (CVDs only index up). A sentence on next year's CVD
-         names a larger one too, so a figure under its own label goes first.
+    On a page that prints none under a label of its own it is the largest CVD
+    reference inside the plausibility window. Picking the largest rather than
+    the first protects against pages that quote a historic value before the
+    current one (CVDs only index up). A sentence on next year's CVD names a
+    larger one too, so a figure under its own label goes first.
 
     Raises :class:`ExtractorError` when no ``CVD … N,NNN €`` string is
     found inside the rendered text.
     """
-    for pattern in (_ACTUAL_CVD_RE, _LABELED_DIST_CVD_RE, _CVD_LABEL_RE):
-        # Every plausible match the anchor finds, not the first. Taking
-        # the first meant a page that prints a historic value under the
-        # same label before the current one, or a neighbouring
-        # distributor's, priced the household on whichever came earlier in
-        # the markup: AIEC's 2,46 against 2,90 is 40 EUR a year. The
-        # generic scan below already reasons this way, and for the same
-        # reason: a CVD only indexes up, so the largest of the values a
-        # page presents under a current-value label is the current one.
-        #
-        # The window gate stays: a labelled but out-of-window value falls
-        # through to that scan rather than riding straight out.
-        candidates = [
-            value
-            for value in (to_float(m) for m in pattern.findall(text))
-            if _MIN_PLAUSIBLE_CVD <= value <= _MAX_PLAUSIBLE_CVD
-        ]
-        if candidates:
-            return max(candidates)
+    if card.cvd is not None:
+        return card.cvd
 
     matches = [to_float(m) for m in _CVD_RE.findall(text)]
     if not matches:
@@ -297,11 +247,11 @@ def parse_cvd(text: str) -> float:
     # let it stand in for a rate it is not. A distributor whose real CVD
     # lands on the same figure loses the fallback and raises, which is the
     # visible failure.
-    cva = parse_cva(text)
     plausible = [
         v
         for v in matches
-        if _MIN_PLAUSIBLE_CVD <= v <= _MAX_PLAUSIBLE_CVD and (cva is None or abs(v - cva) > 1e-9)
+        if _MIN_PLAUSIBLE_CVD <= v <= _MAX_PLAUSIBLE_CVD
+        and (card.cva is None or abs(v - card.cva) > 1e-9)
     ]
     if plausible:
         return max(plausible)
@@ -341,20 +291,28 @@ DAY = (
     r"(\d{1,2})\s?(?:er)?[\s/]{1,3}(\d{1,2}|[^\W\d]{3,9})"
     r"(?:\s{1,3}au\s{1,3}\d{1,2}\s?(?:er)?\s{1,3}[^\W\d]{3,9})?[\s/]{1,3}(20\d\d)\b"
 )
-# A day glued to the figure it dates: "2,87€ HTVA 6% (à partir du 01/02/2025)",
-# "3,6734 €/m³ depuis le 27 avril 2026". A capital but a tax mark's, or a
-# colon, begins the next sentence or label, and the day is not the figure's.
-_SINCE_RE = re.compile(
-    r"(?<![\d,])(\d{1,3},\d{1,5})\s?€(?-i:(?:H?TVAC?|[^,:A-ZÀ-Þ]){0,25}?"
-    rf"\b(?:à\s+partir\s+du|depuis\s+le))\s+{DAY}",
-    re.IGNORECASE,
+# What can stand behind an amount on its line. A capital but a tax mark's, or
+# a colon, begins the next sentence or label. Of the other amounts only its
+# own with the VAT in it is passed over.
+_BEHIND = r"(?:H?TVA\b|\d{1,3},\d{1,5}\s?€\s?TVAC|(?!\d{1,4}(?:,\d{1,5})?\s?€)[^:A-ZÀ-Þ])"
+# An amount and the day beside it: "2,87€ HTVA 6% (à partir du 01/02/2025)",
+# "3,6734 €/m³ depuis le 27 avril 2026", "2,38 €/m³ au 1er mars 2027", but not
+# the day it ends: "jusqu'au 31/12/2026", "du 1er janvier au 31 décembre".
+_SINCE = (
+    rf"(?<![\d,])(\d{{1,3}},\d{{1,5}})\s?€(?!\s?TVAC)(?:(?!jusqu|du\s+\d){_BEHIND}){{0,40}}?"
+    rf"\b(?:à\s+(?:partir|compter)\s+du|depuis\s+le|dès\s+le|au)\s+{DAY}"
 )
+_SINCE_RE = re.compile(_SINCE)
+# The one to come behind it: ", 3,9000 €/m³ à partir du 1er mai 2027".
+_NEXT_RE = re.compile(rf"{_BEHIND}{{0,60}}?{_SINCE}")
+# How many of them are followed, so that a page of nothing else stays quick.
+_MOST_ON_A_LINE = 4
 # How INASEP and inBW head their card, by its capital: a sentence speaks of
 # "les tarifs 2027". The other operators' own headings stand in their modules.
 TARIFS_RE = re.compile(r"\bT(?:arifs?|ARIFS?)\s+(20\d\d)\b")
-# How far under its heading a card goes. The CVD and the CVA stand within 190
-# characters of it on all three pages that have one.
-_HEADING_REACH = 400
+# How far under its heading a card goes. IEG prints its FSE 750 characters
+# below; the others have all three figures within 190.
+_HEADING_REACH = 1000
 
 # The phrasings these pages name a year with, for a card nothing else dates.
 # Only the 1st of January dates a tariff year: AIEM's CVD line reads "à
@@ -413,101 +371,149 @@ def named_day(match: re.Match[str]) -> date | None:
         return None
 
 
-def in_force[T](cards: list[tuple[date, T]], year: int | None = None) -> tuple[date, T] | None:
-    """Of ``cards`` and the day each runs from, the one whose day came last, or
-    the first to come when none has.
+def near_today(day: date) -> bool:
+    """Whether a card from ``day`` can be the one in force or the next: a page
+    can carry historic references as well."""
+    return abs(day.year - belgian_today().year) <= 1
 
-    Only the cards of ``year`` count, or without one those of a year next to
-    today's: these pages carry historic references as well.
-    """
+
+def in_force[T: tuple[date, *tuple[Any, ...]]](cards: list[T], year: int | None = None) -> T | None:
+    """Of ``cards``, each led by the day it runs from, the one whose day came
+    last, today or in ``year``, or the first to come when none has."""
     today = belgian_today()
-    near = [
-        card
-        for card in cards
-        if (card[0].year == year if year else abs(card[0].year - today.year) <= 1)
-    ]
-    due = [card for card in near if card[0] <= today]
+    on = min(today, date(year, 12, 31)) if year else today
+    due = [card for card in cards if card[0] <= on]
     if due:
         return max(due, key=lambda card: card[0])
-    return min(near, key=lambda card: card[0], default=None)
+    return min(cards, key=lambda card: card[0], default=None)
 
 
-def _moved(text: str, figures: tuple[float, ...]) -> list[date]:
-    """The day ``text`` dates each of ``figures`` from: the first it names for
-    one, as a figure said to stay the same next year is not new then."""
-    days: dict[float, date] = {}
-    for match in _SINCE_RE.finditer(text):
-        figure, day = to_float(match.group(1)), named_day(match)
-        if figure in figures and day is not None:
-            days[figure] = min(day, days.get(figure, day))
-    return list(days.values())
+class _Printed(NamedTuple):
+    """An amount a page prints and the day it runs from: the one its card is
+    headed with, ``date.min`` for none, or the ``day`` beside it if later."""
+
+    since: date
+    amount: float
+    headed: date
+    day: date | None = None
 
 
-def _card_cvd(text: str) -> float | None:
-    """The CVD of the card in ``text``, ``None`` when it holds none. A card
-    prints its CVA too, which a line about the CVD alone does not."""
-    try:
-        return parse_cvd(text) if parse_cva(text) is not None else None
-    except ExtractorError:
-        return None
+class Card(NamedTuple):
+    """The figures :func:`read_card` found and the days it dates them with."""
+
+    cvd: float | None
+    cva: float | None
+    fse: float | None
+    year: int | None
+    since: date | None
 
 
-def card_under(
-    text: str, heading: re.Pattern[str] | None, year: int | None = None
-) -> tuple[str, date | None]:
-    """The card on a page and the day it runs from: the whole page and
-    ``None`` when no ``heading`` on it heads one.
+def _printed(
+    text: str, label: re.Pattern[str], heads: list[tuple[int, date]]
+) -> Iterator[_Printed]:
+    """Every amount ``text`` prints under ``label``, those to come beside it too.
 
-    A page can show two cards, last year's or the one announced beside the
-    one in force. Each is what stands close under its heading, up to the next
-    one, so that no other figure or day on the page counts. A heading with no
-    card there is a menu entry or a news item. Two can be headed with one
-    year, and the day beside the CVD then tells them apart, or the first is
-    read.
+    A card for 2027 says of a rate that did not move since when it has stood,
+    so the day of its heading counts when it is the later one.
     """
-    cards: list[tuple[date, str]] = []
-    end = len(text)
-    for match in reversed(list(heading.finditer(text)) if heading else []):
-        start, day = match.start(), named_day(match)
-        card = text[start : min(end, start + _HEADING_REACH)]
-        cvd = _card_cvd(card)
-        if day is not None and cvd is not None:
-            cards.append((max([day, *_moved(card, (cvd,))]), card))
-        end = start
-    chosen = in_force(cards[::-1], year)
-    if chosen is None:
-        return text, date(year, 1, 1) if year else None
-    return chosen[1], chosen[0]
+    for match in label.finditer(text):
+        above = bisect_left(heads, (match.start(),)) - 1
+        near = above >= 0 and match.start() - heads[above][0] <= _HEADING_REACH
+        headed = heads[above][1] if near else date.min
+        dated = _SINCE_RE.match(text, match.start(1))
+        if dated is None:
+            yield _Printed(headed, to_float(match.group(1)), headed)
+            dated = _NEXT_RE.match(text, match.end())
+        for _ in range(_MOST_ON_A_LINE):
+            if dated is None:
+                break
+            day = named_day(dated)
+            yield _Printed(max(day or headed, headed), to_float(dated.group(1)), headed, day)
+            dated = _NEXT_RE.match(text, dated.end())
 
 
-def card_dates(
-    text: str, headed: date | None, figures: tuple[float, ...]
-) -> tuple[int | None, date | None]:
-    """The year of the card in ``text``, ``None`` when nothing on it tells, and
-    the day it runs from when the page names one in that year.
+def _own_day(figure: _Printed) -> date:
+    return figure.day or figure.headed
 
-    ``headed`` is the day :func:`card_under` found. Without one, the 1
-    January a figure of the card is dated from names the year, as the CVA and
-    the FSE move on that day, then what :func:`detect_published_year` finds.
-    The figures move one by one, so the newest day among theirs dates the
+
+def _billed(
+    text: str,
+    labels: tuple[re.Pattern[str], ...],
+    heads: list[tuple[int, date]],
+    year: int | None,
+    window: tuple[float, float] = (0.0, math.inf),
+) -> _Printed | None:
+    """The figure in force of those the page prints under one of ``labels``.
+
+    Of two on one card the later of the days beside them tells which. When no
+    day does, or a dearer one has none, the page is refused: that is the next
+    figure, its day in words nobody reads here, or the last one still listed,
+    and the wrong one of the two would be billed for months.
+    """
+    low, high = window
+    figures = [
+        figure
+        for label in labels
+        for figure in _printed(text, label, heads)
+        if low <= figure.amount <= high
+    ]
+    figures.sort(key=_own_day, reverse=True)
+    billed = in_force(figures, year)
+    for other in figures:
+        if billed is None or other.amount == billed.amount:
+            continue
+        untold = other.day is None and other.headed in (date.min, billed.headed)
+        if (untold and other.amount > billed.amount) or (
+            (other.since, _own_day(other)) == (billed.since, _own_day(billed))
+        ):
+            raise ExtractorError(
+                f"the page lists both {billed.amount} and {other.amount} EUR/m3 for one"
+                " figure, and no day beside them tells which it bills"
+            )
+    return billed
+
+
+def read_card(page: str, heading: re.Pattern[str] | None = None, year: int | None = None) -> Card:
+    """What the ``page`` of a Walloon operator bills today, or billed in ``year``.
+
+    A page can show the next figure beside the one in force, on its line, on
+    one of its own or in a card of its own. Each figure is therefore read by
+    itself, under its own label and by its own day (:func:`_printed`), and
+    ``heading`` is what a card on the page is headed with. A sentence about a
+    figure, before or after it moves, has no such label and counts for
+    nothing.
+
+    The CVD and the CVA move one by one, so the newer of their days dates the
     card: a December page whose CVA is already next year's is next year's
-    card, whatever its other lines still say. A day beside any other amount
-    dates that amount, a VAT-inclusive twin or one only announced, and not
-    the card.
+    card, whatever its other lines still say. The FSE moves with the CVA and
+    dates nothing, as IEG prints it once below however many cards. The heading
+    names the year, or the 1 January one of the two runs from, then what
+    :func:`detect_published_year` finds. A day in the middle of an earlier
+    year names none: the figure just has not moved since.
     """
-    this_year = belgian_today().year
-    moved = _moved(text, figures)
-    if headed is not None:
-        moved.append(headed)
-        year: int | None = headed.year
-    else:
-        januaries = {day.year for day in moved if (day.month, day.day) == (1, 1)}
-        near = januaries & {this_year - 1, this_year, this_year + 1}
-        year = max(near) if near else detect_published_year(text)
-    since = max(moved, default=None)
-    if since is None or not (year or this_year) <= since.year <= this_year + 1:
-        return year, None
-    return since.year, since
+    heads = [
+        (match.start(), day)
+        for match in (heading.finditer(page) if heading else ())
+        if (day := named_day(match)) is not None
+    ]
+    # A labelled CVD out of its window falls through to the scan in parse_cvd
+    # rather than riding straight out.
+    cvd = _billed(page, _CVD_RES, heads, year, (_MIN_PLAUSIBLE_CVD, _MAX_PLAUSIBLE_CVD))
+    cva, fse = (_billed(page, labels, heads, year) for labels in (_CVA_RES, _FSE_RES))
+    days = [figure.since for figure in (cvd, cva) if figure is not None]
+    naming = [figure.headed for figure in (cvd, cva) if figure is not None]
+    naming += [day for day in days if (day.month, day.day) == (1, 1)]
+    year = max((day.year for day in naming if near_today(day)), default=year)
+    year = year or detect_published_year(page)
+    since = max(days, default=date.min)
+    dated = near_today(since) and since.year >= (year or belgian_today().year)
+    return Card(
+        cvd=None if cvd is None else cvd.amount,
+        cva=None if cva is None else cva.amount,
+        fse=None if fse is None else fse.amount,
+        year=since.year if dated else year,
+        since=since if dated else None,
+    )
 
 
 def card_label(prefix: str, year: int | None) -> str:
@@ -579,20 +585,18 @@ def parse_tariff(
     """One-call parser for any of the small Walloon intercommunales, whose page
     heads its card with ``heading`` if it does."""
     page = page_text(html)
-    text, headed = card_under(page, heading, year)
-    cvd = parse_cvd(text)
-    cva, fse = read_spge(text, page, utility_id=utility_id)
-    target, since = card_dates(text, headed, (cvd, cva, fse))
+    card = read_card(page, heading, year)
+    cva, fse = spge_components(cva=card.cva, fse=card.fse, label=utility_id)
     return build_tariff(
         utility_id=utility_id,
-        cvd=cvd,
+        cvd=parse_cvd(page, card),
         source_url=source_url,
-        publication_label=card_label(label_prefix, target),
-        year=target,
+        publication_label=card_label(label_prefix, card.year),
+        year=card.year,
         cva=cva,
         fse=fse,
         vat_rate=stated_vat_rate(page, label=utility_id),
-        valid_from=since,
+        valid_from=card.since,
     )
 
 

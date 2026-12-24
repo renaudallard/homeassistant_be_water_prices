@@ -34,14 +34,14 @@ neighbouring communes.
 Built by `build_extractor` and parsed with `_walloon_simple.parse_tariff`,
 on the page's flat text with script and style tags dropped.
 
-- `cvd_eur_per_m3` (`parse_cvd`): the IEG pattern "CVD : Coût Vérité de
+- `cvd_eur_per_m3` (`read_card`): the IEG pattern "CVD : Coût Vérité de
   Distribution : N €", so a sentence on the CVD to come is not read for it.
-  Should the label change, the generic scan answers: every "CVD ... N,NNN €"
-  on the card, the largest inside the 1.5 to 6.0 EUR/m³ window, a value equal
-  to the CVA the page prints skipped. The fixture reads 2,38.
-- CVA: `parse_cva`, the IEG pattern "CVA : Coût Vérité d'Assainissement :
-  N €".
-- FSE: `parse_fse`, the IEG pattern "fonds social de l'eau de N €".
+  Should the label change, the generic scan answers (`parse_cvd`): every
+  "CVD ... N,NNN €" on the page, the largest inside the 1.5 to 6.0 EUR/m³
+  window, a value equal to the CVA the page prints skipped. The fixture reads
+  2,38.
+- CVA: the IEG pattern "CVA : Coût Vérité d'Assainissement : N €".
+- FSE: the IEG pattern "fonds social de l'eau de N €".
 - `yearly_fixed_fee`: `20 x CVD + 30 x CVA`, computed by `build_tariff`. The
   page gives the formula "(20 x CVD) + (30 x CVA)" but no amount.
 - VAT: ex-VAT figures; `vat_rate` is the rate the page states ("TVA de
@@ -49,9 +49,9 @@ on the page's flat text with script and style tags dropped.
 
 ### CVA and FSE
 
-Both are the SPGE flat-Wallonia figures, read off the page by
-`read_spge` in `providers/_walloon_simple.py`: the card is priced on them
-as printed. A figure the page no longer prints fails the fetch:
+Both are the SPGE flat-Wallonia figures, read off the page and checked by
+`spge_components` in `providers/_walloon_simple.py`: the card is priced on
+them as printed. A figure the page no longer prints fails the fetch:
 `tests/test_walloon_small.py` rewrites "CVA" to "C.V.A." on this fixture
 and expects "CVA is not printed on its card". So does one outside its
 window (1 to 10 EUR/m³ for the CVA, 0,01 to 0,2 for the FSE).
@@ -61,8 +61,10 @@ window (1 to 10 EUR/m³ for the CVA, 0,01 to 0,2 for the FSE).
 - The card is headed "A partir du 1er janvier 2026, le prix du m³ ..."
   (`_HEADING_RE`), which gives the year and `valid_from`: a card headed "A
   partir du 1er avril 2027" runs from 1 April.
-- On a page showing two cards, `card_under` takes the figures from under
-  the heading whose day came last.
+- On a page showing two cards each figure is read from under the heading whose
+  day came last. A next CVD on a line of its own with its day beside it waits
+  for that day (`read_card`). Two lists or two amounts that no day tells apart
+  are refused.
 - Without that heading, `detect_published_year` looks for a year anywhere
   on the page, and a page that states none is dated by the clock and
   labelled "(page states no year)".
@@ -76,7 +78,8 @@ window (1 to 10 EUR/m³ for the CVA, 0,01 to 0,2 for the FSE).
   other HTTP errors and a redirect off the site or off https raise
   `ExtractorError` (`fetch_text` in `providers/_pdf.py`).
 - `ExtractorError`: no CVD, no CVD inside the window, a CVA or FSE not
-  printed or outside its window.
+  printed or outside its window, two amounts for one figure that no day tells
+  apart.
 
 ## Checks
 

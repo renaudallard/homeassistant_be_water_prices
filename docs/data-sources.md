@@ -234,8 +234,7 @@ options, so an addition reaches entries that picked the commune earlier.
 The Walloon CVA and FSE are not constants either. Every Walloon page
 prints both beside its CVD (AIEC's picture too, read or transcribed
 with its CVD), and each extractor reads them and passes them through
-`spge_components` in `providers/_walloon_simple.py`, directly or through
-`read_spge` for pages printing them in prose. A figure the page does not
+`spge_components` in `providers/_walloon_simple.py`. A figure the page does not
 print fails the fetch, and `scripts/live_check.py` fails when the cards of
 one year disagree on either (`_check_spge`). Saint-Léger's decision prints
 neither, so its card takes SWDE's, read in the same fetch.
