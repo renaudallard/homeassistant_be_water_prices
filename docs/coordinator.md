@@ -328,8 +328,17 @@ is 30 m³, or a day's water where that is more.
     since would have taken it, or within a week of the fall where it was when
     it fell or up to a day's water lower, as a counter does that has the total
     it lost put back.
-  - Up to 30 m³ from near 0 can be water too. On a counter known by its other
-    restarts it is, and so is a climb the days since can have drawn.
+    What was drawn above that is less than it fell by, or water alone would
+    have taken it there. It is no more than a day's water when the register had
+    not reached 30 m³ before it fell, since a pool can then have taken a counter
+    there. From higher, the day it lands may have filled a pool, 30 m³. Later
+    than a week after the fall it is no more than such a counter draws on a day
+    (`busy`, below), or one filled then would pass for the way back.
+  - A climb from near 0 that the days since can have drawn is water, and on a
+    counter known by its other restarts so is any other. Unless it lands there
+    within a week of the fall and is more than such a counter draws on a day
+    (`busy`): 6 m³ on top of what the busiest of the last 31 (`_BUSY_DAYS`)
+    drew, up to one step.
 - A bucket a later register shows was a misread keeps only its climb
   (`_took_back_a_spike`: the last admitted one, or one up to
   `_MISREAD_DAYS` (7) back). The register shows it by coming back between

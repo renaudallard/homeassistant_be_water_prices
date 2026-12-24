@@ -120,6 +120,11 @@ async def _year_to_date(rows: list[dict[str, Any]], until: date) -> tuple[float,
 # A counter that starts again from 0 twice in a week, from 5.0 on, and draws
 # 2.4 in all.
 _TWICE_FROM_0 = [(5.3,), (5.6, 0.1), (0.4,), (0.7,), (1.0, 0.2), (0.5,), (0.8,)]
+# One that does from 12 and from 11, and stands at 12 again.
+_TWICE_FROM_12 = [
+    *[(8.0,), (12.0, 0.0), (3.0,), (6.0,), (9.0,)],
+    *[(11.0, 0.0, 0.2), (3.0,), (6.0,), (9.0,), (12.0,)],
+]
 # Ten days of 0.3 each on a register that started again.
 _CLIMB = [(round(0.3 * n, 1),) for n in range(1, 11)]
 
@@ -522,6 +527,20 @@ async def test_a_counter_that_restarts_within_a_week_loses_no_days() -> None:
                 *[(7.0,), (10.1,), (12.0, 0.0, 2.6), (6.0,), (9.2,), (9.9, 0.0, 3.1)],
             ],
         ),
+        # Once, and a day that draws more than one step can hold: soon after,
+        # or a fortnight after it stood that high.
+        (3.6, [(4.0,), (4.2, 0.0, 0.1), (0.4,), (0.7,), (34.0,), (34.3,)]),
+        (24.5, [(24.8,), (24.9, 0.0), *_CLIMB, (3.3,), (3.6,), (3.9,), (4.2,), (40.4,), (40.7,)]),
+        # Or to less than one step above where it stood.
+        (45.0, [(45.3,), (45.4, 0.0), *_CLIMB, (62.9,), (63.2,)]),
+        # In a garden watered every eight days.
+        (
+            0.0,
+            [
+                *[(0.6,), (1.2,), (1.5, 0.0, 0.3), (20.3,), (20.9,), (21.2, 0.0, 0.3)],
+                *[(0.9,), (1.2, 0.0, 0.3), (0.9,), (1.5,), (2.1,), (22.1,)],
+            ],
+        ),
         # Every night on a farm, or every few days.
         (
             0.1,
@@ -562,6 +581,13 @@ async def test_a_counter_that_restarts_within_a_week_loses_no_days() -> None:
                 *[(0.0, 9.0, m3) for m3 in (34.2, 21.6, 38.7, 25.3, 31.4, 19.8, 40.2, 27.5) * 2],
             ],
         ),
+        (
+            3.6,
+            [
+                *[(38.0,), (0.0, 18.5), (47.0,), (85.7,), (0.0, 20.7), (43.3,), (61.2,)],
+                *[(0.0, 34.5), (72.0,), (88.6,), (0.0, 14.8), (44.2,)],
+            ],
+        ),
     ],
 )
 async def test_a_counter_that_starts_again_from_0_keeps_every_day(
@@ -575,6 +601,34 @@ async def test_a_counter_that_starts_again_from_0_keeps_every_day(
     total, back, _since = await _year_to_date(rows, date(2026, 6, 30))
     assert total == pytest.approx(drawn)
     assert back == 0.0
+
+
+@pytest.mark.parametrize(
+    "days",
+    [
+        # At 0 for a moment, for a night, or only as the day closes.
+        [(12.1, 0.0, 12.3), (12.6,)],
+        [(12.3, 0.0), (0.0, 12.6), (12.9,)],
+        [(12.1, 0.0), (12.5,), (12.8,)],
+        # A digit too low for a moment, or for three days.
+        [(12.1, 2.1, 12.3), (12.6,)],
+        [(2.3,), (2.6,), (2.9,), (13.2,), (13.5,)],
+        # Its total lost, and put back two days later.
+        [(12.3, 0.0), (0.3,), (12.9,), (13.2,)],
+        # One moment at 0 after another.
+        [(12.1, 0.0, 12.3), (12.6,), (12.8, 0.0, 12.9), (13.2,), (13.4, 0.0, 13.5)],
+    ],
+)
+async def test_a_counter_that_starts_again_from_0_is_not_billed_twice_when_it_misreads(
+    days: list[tuple[float, ...]],
+) -> None:
+    """All it had measured by then is more than it draws on a day, and it is
+    back where it stood."""
+    known = [*_TWICE_FROM_0, (3.0,), (6.0,), (9.0,), (12.0,)]
+    rows = _compiled(date(2026, 6, 1), [*known, *days], stood=5.0)
+    total, *_ = await _year_to_date(rows, date(2026, 6, 30))
+    # It had drawn 2.4 by the time it read 0.8.
+    assert total == pytest.approx(2.4 + days[-1][-1] - 0.8)
 
 
 async def test_a_total_sensor_that_starts_again_from_0_loses_only_the_water_before_it() -> None:
@@ -844,6 +898,15 @@ async def test_a_register_read_too_low_for_days_is_taken_back(
             0.3 + 0.3 + 0.3 + 0.2 + 0.3,
         ),
         (44.7, [(45.0,), (45.3, 0.0, 0.02), (0.05, 45.0, 45.2), (45.5,)], 0.3 + 0.32 + 0.3),
+        # A meter reads 0 for a night, and becomes a counter weeks later.
+        (
+            20.0,
+            [
+                *[(20.3,), (20.4, 0.0), (20.8,), (21.1,), (21.4,), (21.5, 0.0, 0.1)],
+                *[(0.4,), (0.7,), (1.0,), (1.1, 0.0, 0.1), (0.4,), (0.7,)],
+            ],
+            3.3,
+        ),
         # A counter that started again twice misreads for an hour, or for a
         # night, and one is read right again the day after it lost its total.
         (5.0, [*_TWICE_FROM_0, (2.6,), (2.9, 27.9, 3.2), (3.5,)], 5.1),
@@ -861,6 +924,28 @@ async def test_a_register_read_too_low_for_days_is_taken_back(
         (5.0, [*_TWICE_FROM_0, (251.1,), (1.4,), (3.5, 0.0, 0.7), (1.0,)], 6.9),
         # Still ninety too high after it started again meanwhile.
         (5.0, [*_TWICE_FROM_0, (91.1,), (90.0,), (90.3,), (0.8,), (1.1,)], 2.7),
+        # One that starts again from 12 or so and draws 3 a day is at 0 for a
+        # night, or for a moment, when it stands that high.
+        (5.0, [*_TWICE_FROM_12, (12.3, 0.0), (12.6,), (12.9,)], 30.9),
+        (5.0, [*_TWICE_FROM_12, (12.1, 0.0, 12.3), (12.6,), (12.9,)], 30.9),
+        # And one on a farm, higher than it has started again from.
+        (
+            0.0,
+            [
+                *[(9.0,), (18.0,), (18.5, 0.0, 9.0), (18.0,), (27.0,), (28.0, 0.0, 8.0)],
+                *[(17.0,), (26.0,), (35.0,), (45.0,), (45.5, 0.0), (54.0,), (63.0,)],
+            ],
+            109.5,
+        ),
+        # At 0 for two nights, days after a pool of nearly 30.
+        (
+            45.0,
+            [
+                *[(45.3,), (45.6,), (45.8, 0.0, 0.1), (0.4,), (0.6, 0.0, 0.1)],
+                *[(28.1,), (28.4,), (0.0,), (0.0,), (30.3,), (31.6,)],
+            ],
+            33.0,
+        ),
         # A pool, and it starts again the day after, or the same day.
         (5.0, [*_TWICE_FROM_0, (15.0,), (15.1, 0.0, 0.7), (1.0,)], 17.7),
         (5.0, [*_TWICE_FROM_0, (12.3, 0.0, 3.2), (3.5,)], 17.4),
@@ -894,6 +979,12 @@ async def test_a_register_read_too_low_for_days_is_taken_back(
         (300.0, [(300.3,), (300.5, 0.0), (324.8,), (325.1,)], 25.1),
         # On a young meter, a pool that holds more than it had measured.
         (14.0, [(14.3,), (14.5, 0.0), (32.4,), (33.0,)], 19.0),
+        # Too low for three nights, and back on a day that draws a lot.
+        (45.0, [(45.3,), (0.2,), (0.5,), (0.8,), (58.5,), (58.8,)], 13.8),
+        # A leading digit lost for longer than a week, and right again on a
+        # day that draws ten times as much.
+        (80.0, [(80.3,), *_CLIMB, (86.6,), (86.9,)], 6.9),
+        (30.3, [(30.6,), *_CLIMB, (36.9,), (37.2,)], 6.9),
         # Too high for a week, and right again where it stood.
         (400.0, [(430.0,), (430.5,), (400.0,)], 0.0),
         (1594.0, [(1596.0,), (1594.0,)], 0.0),

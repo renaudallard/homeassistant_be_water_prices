@@ -296,7 +296,7 @@ def _read_registers(
         counted = False
         if before is not None and register is not None:
             low = _low_reading_ended(
-                falls, levels, days, before, register, bucket, room, day_m3, reach
+                falls, levels, days, before, register, bucket, room, day_m3, busy, highest
             )
         if low is not None:
             counted = low.climbed_on
@@ -443,7 +443,8 @@ def _low_reading_ended(
     bucket: float | None,
     room: float,
     day_m3: float,
-    reach: float,
+    busy: float,
+    highest: float,
 ) -> _Fall | None:
     """The fall that led to a low reading ``register`` shows to be over, if any.
 
@@ -462,15 +463,18 @@ def _low_reading_ended(
             others.remove(fall.stood)
         no_higher = bisect_right(others, fall.stood)
         alike = others[no_higher - 1] if no_higher else 0.0
+        climbed = register - (before if low is None else low.stood)
+        known = max(highest, _reach(others, day_m3), 2.0 * alike)
         if _came_back(
             fall,
-            register - (before if low is None else low.stood),
+            climbed,
             register,
             days,
             bucket,
             room,
             day_m3,
-            counter=fall.stood <= max(reach, _reach(others, day_m3), 2.0 * alike),
+            busy,
+            counter=fall.stood <= known,
         ):
             low = fall
         elif register < fall.stood:
@@ -487,6 +491,7 @@ def _came_back(
     bucket: float | None,
     room: float,
     day_m3: float,
+    busy: float,
     *,
     counter: bool,
 ) -> bool:
@@ -508,24 +513,28 @@ def _came_back(
         return False
     since = [day.m3 for day in days[fall.admitted :] if day.m3 > 0.0 and day.start != fall.bucket]
     unseen = max(0.0, _days_between(fall.moved, bucket) - len(since)) * _AWAY_M3_PER_DAY
-    can_be_water = fall.near_0 and climbed <= _MAX_STEP_M3 + unseen
-    if can_be_water and (counter or (fall.climbed_on and climbed <= room)):
-        # A counter's own water takes it that far.
-        return False
+    recent = _within_days(fall.bucket, bucket)
     water = register - fall.top
     most = day_m3 + unseen
-    if can_be_water and fall.climbed_on:
-        # A climb of more water than way back is explained by water alone.
-        most = min(most, fall.top - fall.low)
-    else:
+    # A counter's own water takes it that far as well, but seldom just to where
+    # it stood on a day that draws more than those before it.
+    put_back = recent and climbed > busy
+    put_back = put_back and -day_m3 <= water <= sum(since) + most
+    if fall.near_0 and ((counter and not put_back) or (fall.climbed_on and climbed <= room)):
+        return False
+    if not fall.climbed_on:
         # The day it comes back may have filled a pool.
         most = max(most, _MAX_STEP_M3)
-    if not fall.climbed_on:
         return register >= fall.stood and (
             (not fall.near_0 and climbed <= _IMPLAUSIBLE_JUMP_M3) or water <= sum(since) + most
         )
-    put_back = climbed > 2.0 * room and _within_days(fall.bucket, bucket)
-    if put_back and -day_m3 <= water <= most:
+    if fall.top >= _MAX_STEP_M3:
+        # So it may here, where a pool alone seldom takes a register that high.
+        # Later than a misread is put right, the pool is the likelier one.
+        most = max(most, _MAX_STEP_M3 if recent else busy)
+    # A climb of more water than way back is explained by water alone.
+    most = min(most, fall.top - fall.low)
+    if recent and climbed > 2.0 * room and -day_m3 <= water <= most:
         return True
     return sum(since) - _SUM_NOISE_M3 <= water <= sum(since) + most
 
