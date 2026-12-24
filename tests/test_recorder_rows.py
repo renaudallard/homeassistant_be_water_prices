@@ -641,6 +641,8 @@ async def test_a_counter_that_starts_again_from_0_keeps_every_day(
         [(1012.3,), (1012.6,), (12.9,), (13.2,)],
         # One moment at 0 after another.
         [(12.1, 0.0, 12.3), (12.6,), (12.8, 0.0, 12.9), (13.2,), (13.4, 0.0, 13.5)],
+        # A digit too high for a night is no busy day.
+        [(62.3,), (12.6,), (12.8, 0.0, 12.9), (13.2,)],
     ],
 )
 async def test_a_counter_that_starts_again_from_0_is_not_billed_twice_when_it_misreads(
@@ -655,6 +657,7 @@ async def test_a_counter_that_starts_again_from_0_is_not_billed_twice_when_it_mi
     assert total == pytest.approx(2.4 + days[-1][-1] - 0.8)
 
 
+@pytest.mark.parametrize("higher", [0.0, 40.0])
 @pytest.mark.parametrize(
     ("days", "twice"),
     [
@@ -666,13 +669,14 @@ async def test_a_counter_that_starts_again_from_0_is_not_billed_twice_when_it_mi
     ],
 )
 async def test_a_misread_that_passed_for_a_restart_lets_no_other_one_pass(
-    days: list[tuple[float, ...]], twice: float
+    days: list[tuple[float, ...]], twice: float, higher: float
 ) -> None:
     """At 0 where a busy day's water could have taken it, a counter may have
     started again, and what it stood at counts twice. Taken for the water of a
-    day, it would let the next one at 0 count twice from higher still."""
-    known = [*_TWICE_FROM_0, (2.9,)]
-    rows = _compiled(date(2026, 6, 1), [*known, *days], stood=5.0)
+    day, it would let the next one at 0 count twice from higher still. What it
+    stood at before an earlier restart is no matter."""
+    known = [(5.3 + higher,), (5.6 + higher, 0.1), *_TWICE_FROM_0[2:], (2.9,)]
+    rows = _compiled(date(2026, 6, 1), [*known, *days], stood=5.0 + higher)
     total, *_ = await _year_to_date(rows, date(2026, 6, 30))
     # It had drawn 2.4 by the time it read 0.8.
     assert total == pytest.approx(2.4 + days[-1][-1] - 0.8 + twice)
