@@ -214,10 +214,12 @@ priced in the year it was folded for.
 meter changed, and returns nothing without one. It asks the recorder
 (`_recorder_ytd_m3`, 1 January to today) only when the record cannot
 answer on its own: another meter or year, no frame, no reading, a frame
-that has fallen behind the published figure, or `_ytd_arbitrate`. After
-that query it reads the meter again, folds, and saves the record when it
-changed. If a meter event moved the cycle during the save, it folds once
-more with no evidence and publishes the cycle as it stands.
+that has fallen behind the published figure, or `_ytd_arbitrate`. That is
+left set for the next tick by a query that fails and by an answer there is
+nothing to weigh on: no reading above 0, or no bucket this year. After that
+query it reads the meter again, folds, and saves the record when it changed.
+If a meter event moved the cycle during the save, it folds once more with no
+evidence and publishes the cycle as it stands.
 
 The YTD Store is `_YtdStore`. Its shape moves on the minor version
 (`_YTD_STORE_MINOR_VERSION`), so an older release meets a newer record

@@ -434,6 +434,7 @@ class _YtdMixin:
             and self._ytd.m3 > live - self._ytd.offset_m3
             and not math.isclose(self._ytd.m3, live - self._ytd.offset_m3, abs_tol=1e-6)
         )
+        asked = self._ytd_arbitrate
         # Decide before folding, not after: the fold clears the record itself
         # when the meter has been repointed, and a gate reading the cleared
         # record would miss the very case that needs the query most.
@@ -443,7 +444,7 @@ class _YtdMixin:
             or self._ytd.offset_m3 is None
             or live is None
             or stale_frame
-            or self._ytd_arbitrate
+            or asked
         ):
             self._ytd_arbitrate = False
             today = dt_util.now().date()
@@ -465,12 +466,17 @@ class _YtdMixin:
             except RecorderUnavailable as err:
                 _LOGGER.debug("recorder unreadable for %s: %s", meter, err)
                 self._recorder_ok = False
+                # What there was to ask still stands.
+                self._ytd_arbitrate = True
             # That query yielded to the loop, and the reading captured before
             # it is the one thing here that can have gone stale meanwhile. Read
             # the meter again: this is the tick that decides how the year is
             # framed, and framing it on a reading the meter has already moved
             # past is wrong for the rest of the year, not just for this tick.
             live = self._live_reading(meter, self.hass.states.get(meter))
+            if asked and recorder_has_statistic and (not live or recorder_since is None):
+                # No reading to weigh the answer on, or no days to weigh.
+                self._ytd_arbitrate = True
         else:
             # The cycle answered on its own, so nothing asked the recorder and
             # there is no pending doubt about it. Forget the last answer rather

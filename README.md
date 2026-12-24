@@ -552,7 +552,8 @@ you paid is worth more than a tidy chart.
   A refresh that finds the meter unavailable, or caught reading 0, leaves
   the year alone: rebuilding the frame on that value would hold the meter
   against the lowered figure once it came back, and the year would stay
-  short until January. The 0 is refused on its own because a confirmed
+  short until January. What there was to ask the recorder is then asked at
+  the next one. The 0 is refused on its own because a confirmed
   swap leaves the frame below zero, where every reading sits inside it.
   There used to be another condition, about water the recorder could not
   account for, and it turned out to be answering a
@@ -785,11 +786,13 @@ counted day and that day's own end: then that day was a misread and keeps
 only the climb to where the register came back. One that stood for up to a
 week is taken back the same way when it added at least 2 m³ more than was
 drawn while it stood. A register read too low counts only what it climbed
-from where it stood before, once it is back there. A counter that goes back
-to 0 now and then without saying so keeps its water: once it has done so
-twice and climbed on from there, in the year or the month before it, what
-each day adds is counted whole, as long as it reads no more than twice what
-it did before those restarts and 2 m³. Until then, and for a meter that was
+from where it stood before, once it is back there: the days in between keep
+what they climbed on it, and the day it comes back holds the rest. A counter
+that goes back to 0 now and then without saying so keeps its water: once it
+has done so twice and climbed on from there, in the year or the month before
+it, what each day adds is counted whole, as long as it reads no more than
+twice what it did before those restarts and 2 m³. A total it lost that is put
+back within a week is not water. Until then, and for a meter that was
 replaced, a day that ends lower counts when it adds 2 m³ or less, or 1 m³
 more for each day before it on which the meter showed nothing new. Until
 the recorder holds about a year of the meter, all four report `unknown`. A

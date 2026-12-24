@@ -30,6 +30,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from datetime import date
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -43,6 +44,7 @@ from custom_components.be_water_prices.const import (
     CONF_WATER_METER_SENSOR,
     DOMAIN,
 )
+from custom_components.be_water_prices.meter_reads import RecorderUnavailable
 from custom_components.be_water_prices.providers.base import WaterExtractor, WaterTariff
 from tests.harness import MockConfigEntry
 from tests.test_ha_coordinator import _fresh_tariff
@@ -52,6 +54,11 @@ _YTD = "custom_components.be_water_prices.coordinator_ytd._recorder_ytd_m3"
 
 async def _fetch(_session: Any) -> WaterTariff:
     return _fresh_tariff()
+
+
+def _jan_1() -> float:
+    """Where the days of an answer begin that has the whole year behind it."""
+    return dt_util.start_of_local_day(date(dt_util.now().year, 1, 1)).timestamp()
 
 
 @asynccontextmanager
@@ -75,7 +82,7 @@ async def _metered_year(
     fake = WaterExtractor(id="vivaqua", label="VIVAQUA", region="brussels", fetch=_fetch)
     with (
         patch("custom_components.be_water_prices.coordinator.get", return_value=fake),
-        patch(_YTD, new=AsyncMock(return_value=(published, 0.0, None))) as recorder,
+        patch(_YTD, new=AsyncMock(return_value=(published, 0.0, _jan_1()))) as recorder,
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
@@ -127,6 +134,83 @@ async def test_a_counter_a_large_draw_brings_back_has_the_recorder_asked(
             hass.states.async_set("sensor.water_meter", reading)
             await hass.async_block_till_done()
         assert coordinator.data.ytd_consumption_m3 == pytest.approx(49.7)
-        recorder.return_value = (71.3, 0.0, None)
+        recorder.return_value = (71.3, 0.0, _jan_1())
         ytd_m3, _cost = await coordinator._compute_ytd(_fresh_tariff())
     assert ytd_m3 == pytest.approx(71.3)
+
+
+async def test_a_query_that_fails_leaves_the_question_to_the_next_tick(
+    hass: HomeAssistant,
+) -> None:
+    """A replaced meter, and a database that was locked when the tick asked.
+
+    The question went with the failed query, and the year stayed on the new
+    register without the water of the old one.
+    """
+    async with _metered_year(hass, reading=3.0, published=3.0, offset=0.0) as (
+        coordinator,
+        recorder,
+    ):
+        coordinator._ytd_arbitrate = True
+        recorder.side_effect = RecorderUnavailable("database is locked")
+        ytd_m3, _cost = await coordinator._compute_ytd(_fresh_tariff())
+        assert ytd_m3 == 3.0
+
+        recorder.side_effect = None
+        recorder.return_value = (71.3, 0.0, _jan_1())
+        for _ in range(2):
+            ytd_m3, _cost = await coordinator._compute_ytd(_fresh_tariff())
+    assert ytd_m3 == pytest.approx(71.3)
+
+
+async def test_a_meter_without_statistics_is_asked_about_once(hass: HomeAssistant) -> None:
+    """It never has the days a question waits for."""
+    async with _metered_year(hass, reading=1030.0, published=30.0, offset=1000.0) as (
+        coordinator,
+        recorder,
+    ):
+        coordinator._ytd_arbitrate = True
+        recorder.return_value = None
+        for _tick in range(2):
+            ytd_m3, _cost = await coordinator._compute_ytd(_fresh_tariff())
+            assert ytd_m3 == 30.0
+    recorder.assert_awaited_once()
+
+
+async def test_a_tick_that_only_missed_the_meter_leaves_no_question(hass: HomeAssistant) -> None:
+    async with _metered_year(hass, reading=1030.0, published=30.0, offset=1000.0) as (
+        coordinator,
+        recorder,
+    ):
+        for reading in ("unavailable", "1030.1"):
+            hass.states.async_set("sensor.water_meter", reading)
+            await hass.async_block_till_done()
+            ytd_m3, _cost = await coordinator._compute_ytd(_fresh_tariff())
+    assert ytd_m3 == pytest.approx(30.1)
+    recorder.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    ("reading", "days"), [("unavailable", True), ("0", True), ("1030.0", False)]
+)
+async def test_a_question_stands_until_its_answer_can_be_weighed(
+    hass: HomeAssistant, reading: str, days: bool
+) -> None:
+    """The meter was out of sight at that tick, or Home Assistant had just
+    started and had not compiled the days it was down for yet."""
+    async with _metered_year(hass, reading=1030.0, published=30.0, offset=1000.0) as (
+        coordinator,
+        recorder,
+    ):
+        coordinator._ytd_arbitrate = True
+        hass.states.async_set("sensor.water_meter", reading)
+        await hass.async_block_till_done()
+        recorder.return_value = (10.1, 0.0, _jan_1() if days else None)
+        ytd_m3, _cost = await coordinator._compute_ytd(_fresh_tariff())
+        assert ytd_m3 == 30.0
+
+        hass.states.async_set("sensor.water_meter", "1030.1")
+        await hass.async_block_till_done()
+        recorder.return_value = (10.2, 0.0, _jan_1())
+        ytd_m3, _cost = await coordinator._compute_ytd(_fresh_tariff())
+    assert ytd_m3 == pytest.approx(10.2)
