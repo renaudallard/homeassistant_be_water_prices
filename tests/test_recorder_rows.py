@@ -454,10 +454,10 @@ async def test_a_counter_that_restarts_within_a_week_loses_no_days() -> None:
         # Or once it is past the highest it has stood, having drawn more since
         # than it shows.
         (
-            8.7,
+            3.6,
             [
-                *[(9.0,), (9.1, 0.0, 0.2), (1.6,), (3.0,)],
-                *[(3.1, 0.0, 0.2), (0.5,), (9.8,), (10.1,)],
+                *[(3.9,), (4.1, 0.0, 0.2), (0.9,), (1.6,)],
+                *[(1.7, 0.0, 0.1), (0.8,), (1.5,), (5.3,), (5.6,)],
             ],
         ),
         # From higher than it was known to climb, on a day that drew a lot.
@@ -670,37 +670,80 @@ async def test_a_day_that_ends_on_a_low_reading_loses_only_its_own_water(low: fl
 
 
 @pytest.mark.parametrize(
-    "low",
+    ("low", "each"),
     [
-        [(4.1,), (4.3,), (4.6,)],
+        ([(4.1,), (4.3,), (4.6,)], [0.3, 0.2, 0.3, 0.9, 0.2]),
         # Within a tenth of the register, which Home Assistant takes for a
         # correction rather than a restart.
-        [(37.0,), (37.2,), (37.5,)],
+        ([(37.0,), (37.2,), (37.5,)], [0.3, 0.3, 1.1, 0.2]),
         # Near 0, climbing on from there as a counter that restarted would.
-        [(0.1,), (0.3,), (0.6,)],
-        [(0.0,), (0.0,), (0.0,)],
+        ([(0.1,), (0.3,), (0.6,)], [0.3, 0.0, 0.2, 0.3, 0.9, 0.2]),
+        ([(0.0,), (0.0,), (0.0,)], [0.3, 0.0, 0.0, 0.0, 1.4, 0.2]),
+        # Only the digits before the point gone, and one more on the way.
+        ([(0.45,), (0.8,), (0.1,)], [0.3, 0.0, 0.35, 0.1, 0.95, 0.2]),
         # Lower still in between, back at once or by way of the first.
-        [(20.0,), (20.1,), (5.0,), (5.2,)],
-        [(20.0,), (20.1,), (5.0,), (5.2,), (20.4,)],
+        ([(20.0,), (20.1,), (5.0,), (5.2,)], [0.3, 0.1, 0.2, 1.1, 0.2]),
+        ([(20.0,), (20.1,), (5.0,), (5.2,), (20.4,)], [0.3, 0.1, 0.2, 0.1, 1.0, 0.2]),
         # Longer than the week a reading too high is looked for in.
-        [(4.0 + 0.1 * night,) for night in range(12)],
+        ([(4.0 + 0.1 * night,) for night in range(12)], [0.3, *[0.1] * 11, 0.3, 0.2]),
+        # Climbing by more than there was, a digit at a time.
+        ([(4.0,), (5.0,), (6.0,)], [0.3, 0.0, 0.0, 1.4, 0.2]),
     ],
 )
 async def test_a_register_read_too_low_for_days_is_taken_back(
-    low: list[tuple[float, ...]],
+    low: list[tuple[float, ...]], each: list[float]
 ) -> None:
-    """Back where it stood, the climb from there holds the water of the days
-    in between, and what they climbed on the wrong register is not counted
-    as well."""
+    """Back where it stood, the climb from there is the water of all the days
+    since. They keep what they climbed on the wrong register, and the one it
+    is right again on holds the rest."""
     until = date(2026, 3, 20)
     rows = _compiled(date(2026, 3, 1), [(40.3,), *low, (41.7,), (41.9,)], stood=40.0)
     total, back, _since = await _year_to_date(rows, until)
     assert total == pytest.approx(1.9)  # 40.0 -> 41.9
-    # On no day before was it more, and all that was booked while the
-    # register was low is said to be taken back.
+    admitted, *_ = _admitted_changes(rows, "sensor.m", date(2026, 3, 1), until, level=0)
+    assert [m3 for _day, m3 in admitted] == pytest.approx(each)
+    # What was booked before that and is no water is said to be taken back.
     earlier = [await _year_to_date(rows[:known], until) for known in range(1, len(rows))]
-    assert max(m3 for m3, *_ in earlier) < 1.9
-    assert back == pytest.approx(sum(earlier[-2][:2]) - 0.3)
+    assert total + back >= max(m3 + gone for m3, gone, *_ in earlier) - 1e-9
+
+
+@pytest.mark.parametrize(
+    ("stood", "days", "water"),
+    [
+        # A meter that was replaced, which is no habit of starting again from
+        # 0, closes one day of the new register at 0.1.
+        (
+            742.0,
+            [(742.3,), (0.3,), (15.0,), (30.0,), (45.0,), (45.3, 0.1), (45.6,), (45.9,)],
+            0.3 + 45.9,
+        ),
+        # A pool filled on the day that closes at 0, and two days in the
+        # garden around a midnight that does.
+        (800.0, [(800.3,), (820.0, 0.0), (820.6,), (820.9,)], 20.9),
+        (71.3, [(71.6,), (73.8, 0.0, 0.1), (73.9, 75.0), (75.3,)], 4.0),
+        # A counter in its first days closes one at 0 and is given the
+        # reading of the meter. What it drew before that shows nowhere.
+        (0.0, [(0.3,), (0.3, 0.0), (46.5, 46.8), (47.1,)], 0.6),
+        # One that lost its total is given it back, without what it drew
+        # since, after it has started again twice, or a little short.
+        (
+            13.0,
+            [(13.3,), (13.5, 0.0, 0.1), (0.4,), (0.5, 0.0, 0.1), (0.2, 13.5, 13.7), (14.0,)],
+            0.3 + 0.3 + 0.3 + 0.2 + 0.3,
+        ),
+        (44.7, [(45.0,), (45.3, 0.0, 0.02), (0.05, 45.0, 45.2), (45.5,)], 0.3 + 0.32 + 0.3),
+        # A pool filled the day after one that closes at 0.
+        (300.0, [(300.3,), (300.5, 0.0), (324.8,), (325.1,)], 25.1),
+        # On a young meter, a pool that holds more than it had measured.
+        (14.0, [(14.3,), (14.5, 0.0), (32.4,), (33.0,)], 19.0),
+    ],
+)
+async def test_a_register_is_not_water_beside_a_bad_reading(
+    stood: float, days: list[tuple[float, ...]], water: float
+) -> None:
+    rows = _compiled(date(2026, 6, 1), days, stood=stood)
+    total, *_ = await _year_to_date(rows, date(2026, 6, 30))
+    assert total == pytest.approx(water)
 
 
 async def test_a_meter_that_reads_too_low_twice_is_no_counter() -> None:
@@ -716,10 +759,10 @@ async def test_a_register_read_too_low_over_new_year_is_measured_from_december()
     days = [(400.3,), (4.0,), (4.2,), (4.5,), (401.6,), (401.9,)]
     rows = _compiled(date(2025, 12, 29), days, stood=400.0)
     total, back, _since = await _year_to_date(rows, date(2026, 1, 3))
-    # The days it read low are booked on the one it was right again, as an
-    # absence is, and the 397.1 m3 it jumped back are not water.
-    assert total == pytest.approx(401.9 - 400.3)
-    assert back == pytest.approx(0.3)  # of 1 January, not of the year before
+    # December keeps the 0.2 it climbed on the wrong register, and the 397.1
+    # it jumped back are not water.
+    assert total == pytest.approx(401.9 - 400.3 - 0.2)
+    assert back == 0.0
 
 
 async def test_a_new_meter_that_reads_0_counts_only_its_climb() -> None:
