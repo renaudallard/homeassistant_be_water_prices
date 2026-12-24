@@ -485,8 +485,9 @@ def _billed(
     for other in printed:
         if billed is None or other.amount == billed.amount:
             continue
-        untold = other.day is None and other.headed in (date.min, billed.headed)
-        if (untold and other.amount > billed.amount) or (
+        cheaper, dearer = sorted((billed, other), key=lambda found: found.amount)
+        untold = dearer.day is None and dearer.headed in (date.min, cheaper.headed)
+        if (untold and other.since <= billed.since) or (
             (other.since, _own_day(other)) == (billed.since, _own_day(billed))
         ):
             raise ExtractorError(

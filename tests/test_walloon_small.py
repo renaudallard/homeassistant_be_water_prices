@@ -1069,6 +1069,13 @@ def test_a_figure_announced_beside_the_one_in_force_waits_for_its_day(
             "</li><li>Coût-Vérité Distribution (CVD) = 3,9000 €/m³ dès l'année prochaine",
         ),
         ("ieg", "2,3800€/m³", "</p><p>CVD : Coût Vérité de Distribution : 2,5000€/m³ en 2027"),
+        # Beside one that has not moved since before the card it is on.
+        (
+            "ieg",
+            "2,3800€/m³",
+            " depuis le 1er février 2025</p><p>CVD : Coût Vérité de Distribution : 2,5000€/m³"
+            " en 2027",
+        ),
         # Both from the same day.
         (
             "inasep",
@@ -1112,6 +1119,15 @@ def test_a_cva_that_comes_down_is_billed_from_its_day(ends: str) -> None:
     for today, cva in ((date(2026, 12, 23), 2.748), (date(2027, 1, 2), 2.6)):
         with _on(today):
             assert parse_aiem(html).cva_eur_per_m3 == cva
+
+
+def test_a_cheaper_figure_to_come_changes_nothing_before_its_day() -> None:
+    """On it the dearer one has no day to say it is the older of the two."""
+    html = _changed("ieg_2026.html", ("2,3800€/m³", "2,3800€/m³ (2,2000€/m³ dès le 1er mars 2027)"))
+    with _on(date(2027, 2, 28)):
+        assert parse_ieg(html) == parse_ieg(fixture_html("ieg_2026.html"))
+    with _on(date(2027, 3, 1)), pytest.raises(ExtractorError, match="no day beside them tells"):
+        parse_ieg(html)
 
 
 @pytest.mark.parametrize(
