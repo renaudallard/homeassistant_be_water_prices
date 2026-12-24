@@ -148,16 +148,18 @@ async def test_a_low_misread_in_a_year_the_meter_drove_comes_back_out(
     assert coordinator.data.ytd_consumption_m3 == pytest.approx(1.0, abs=0.05)
 
 
+@pytest.mark.parametrize("restarts", [False, True])
 @pytest.mark.usefixtures("_vivaqua")
 @pytest.mark.asyncio
 async def test_the_way_back_up_from_a_low_night_is_not_water(
-    hass: HomeAssistant, freezer: Any
+    hass: HomeAssistant, freezer: Any, restarts: bool
 ) -> None:
     """20 m3 too low from one evening to the next.
 
     The frame followed the low reading, and coming back up is less than one
     report may add, so the year took it on sight and had 31.4 for 11.4 until
-    January.
+    January. Nor may it stand where Home Assistant restarts every day, and
+    no refresh comes but the first.
     """
     coordinator = await _started(
         hass,
@@ -178,7 +180,13 @@ async def test_the_way_back_up_from_a_low_night_is_not_water(
 
     for day, m3 in ((12, 1211.1), (13, 1211.4)):
         await _hour_read(hass, freezer, datetime(2026, 2, day, 9, 50), m3)
-        await _tick(hass, coordinator)
+        if restarts:
+            assert await hass.config_entries.async_reload(coordinator.entry.entry_id)
+            # The meter is read behind the setup.
+            await hass.async_block_till_done(wait_background_tasks=True)
+            coordinator = coordinator.entry.runtime_data
+        else:
+            await _tick(hass, coordinator)
 
     assert coordinator.data.ytd_consumption_m3 == pytest.approx(11.4)
 

@@ -173,7 +173,7 @@ a recorder answer, a meter event a reading only. In outline:
   year's figure stands at is one Home Assistant's sum starts again from,
   and the frame does not follow. The ticks ask the recorder while the frame
   trails the year, and the round asks for one more answer (`arbitrate`) for
-  when a large draw takes the register back past that point within the day.
+  when a draw takes the register back past that point within the day.
 - A step of more than `_RECORDER_LAG_M3` (2 m³) that is taken on sight agrees
   with the frame it moved, so nothing else would have a tick ask whether it
   was water. It can also be the way back up from a low reading the frame was
@@ -200,6 +200,10 @@ a recorder answer, a meter event a reading only. In outline:
 - The published figure is the highest of the mark, the reading's figure
   and the recorder's. Its cost (`_ytd_cost_from_m3`, the fixed fee
   pro-rated to the day) is clamped to the floor while `basis` holds.
+- A reading that comes out short of it in a round with an answer has the frame
+  moved under it. Not in the first round after a start, which has no earlier
+  reading to tell a dip from a climb by. The next tick asks once more either
+  way.
 
 `_fold_cycle` is the only caller that keeps the answer. It measures the
 gap since the last round, picks the card in force, computes the basis

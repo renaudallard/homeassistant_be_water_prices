@@ -1885,6 +1885,25 @@ def test_a_step_on_a_tick_whose_answer_has_not_seen_it_is_asked_about_again() ->
     assert out.arbitrate is True
 
 
+def test_a_frame_left_short_after_a_restart_has_the_recorder_asked_again() -> None:
+    """The answer that took a misread out was an hour old, and so is the frame.
+
+    The first round of a process cannot tell a dip from a climb, so it leaves
+    the frame. The next reading took that past the figure, and the hour was
+    lost to the year.
+    """
+    first = _round(_anchored(10.9, 1200.2), reading=1211.1, recorder_m3=11.1)
+    assert first.m3 == 11.1
+    assert first.cycle.offset_m3 == 1200.2
+    assert first.arbitrate is True
+
+    live = _round(first.cycle, reading=1211.4, high_m3=first.high_m3)
+    assert live.m3 == pytest.approx(11.2)
+    out = _round(live.cycle, reading=1211.4, recorder_m3=11.4, high_m3=live.high_m3)
+    assert out.m3 == 11.4
+    assert out.cycle.offset_m3 == pytest.approx(1200.0)
+
+
 @pytest.mark.parametrize("reading", [None, 0.0, 5.0])
 def test_a_tick_without_the_meter_lowers_no_year(reading: float | None) -> None:
     """Out of sight, or on a reading below the year's frame."""

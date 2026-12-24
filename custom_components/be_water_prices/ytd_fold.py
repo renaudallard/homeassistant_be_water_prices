@@ -704,8 +704,6 @@ def _fold(
         and reading is not None
         and recorder_m3 is not None
         and candidate is not None
-        and was_high is not None
-        and reading >= was_high
         and published > reading - offset
         and (reading >= published or after_swap)
     ):
@@ -718,8 +716,9 @@ def _fold(
         # fresh year -- and a reading that happens to dip cannot be told
         # from one that climbs, so a single low sample would rebuild the
         # frame beneath the meter and over-report every day until January.
-        # Waiting a round for the mark to re-establish itself costs the
-        # correction nothing. The
+        # Waiting for the mark to re-establish itself costs the correction
+        # nothing, as long as the next tick asks again: a reading in between
+        # can take the frame past the figure, and nothing else would. The
         # figure on its own says how much water the year has seen but not
         # where the meter stood when it did, and the frame's own last position
         # is not an answer: a reading held as a spike, or one never seen at
@@ -744,7 +743,8 @@ def _fold(
         # What looked like a replacement can still be a misread that has not
         # ended, and the frame just built would then add the way back up. It
         # is self-consistent and asks nothing more, so ask once more here.
-        offset = reading - published
+        if was_high is not None and reading >= was_high:
+            offset = reading - published
         arbitrate = True
 
     cost = cost_of(published)
