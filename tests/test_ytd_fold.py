@@ -950,10 +950,18 @@ def test_a_frame_built_on_a_recorder_answer_asks_it_once_more() -> None:
     )
     assert corrected.m3 == pytest.approx(100.2)
 
-    # A frame built on a reading alone, a year starting empty, has no
-    # answer to doubt.
+
+def test_a_year_a_reading_starts_has_the_recorder_asked() -> None:
+    """The first report of January can hold a day's water, and the statistics
+    have it on the 1st. The year went without it, as it began on that reading."""
     last_year = _YtdCycle(meter=_METER, year=_YEAR - 1, m3=100.0, offset_m3=4000.0)
-    assert not _round(last_year, reading=4105.0, recorder_ok=None).arbitrate
+    started = _round(last_year, reading=4105.0)
+    assert started.m3 == 0.0
+    assert started.arbitrate
+
+    out = _round(started.cycle, reading=4105.1, recorder_m3=0.7, high_m3=started.high_m3)
+    assert out.m3 == 0.7
+    assert out.cycle.offset_m3 == pytest.approx(4104.4)
 
 
 def test_a_repointed_meter_anchors_on_its_own_recorder_figure() -> None:

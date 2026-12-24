@@ -163,7 +163,8 @@ a recorder answer, a meter event a reading only. In outline:
   of it into the year until the next recorder answer takes it out.
 - With no frame yet, a reading builds one from the highest figure the year
   has, or starts an empty year at 0 when the record already knew this
-  meter and the recorder did not just fail.
+  meter and the recorder did not just fail. The next tick asks then: the
+  statistics have what was drawn since the last reading of December.
 - In the frame, a step larger than `_MAX_STEP_M3` (30 m³) plus 1 m³ for
   each day the meter was out of sight (`_AWAY_M3_PER_DAY`, measured from
   `seen_at`) is held until the next reading confirms it. A confirmed step

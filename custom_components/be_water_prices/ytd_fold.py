@@ -472,6 +472,9 @@ def _fold(
             # simply could not read, and anchoring would discard it.
             offset = reading
             candidate = 0.0
+            # What was drawn since midnight, or since the last reading of
+            # December, is in the recorder.
+            arbitrate = True
     else:
         hold_run = 0
         hold_span_s = 0.0
