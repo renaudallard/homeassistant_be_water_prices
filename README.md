@@ -548,23 +548,22 @@ you paid is worth more than a tidy chart.
   that begin later than the year did, after the database lost some of it or
   when the meter was only then given a state class, say nothing of the water
   before them and lower nothing, unless they hold all the water the year
-  has, as with a meter bought in June. Nor do statistics that stopped: with
-  nothing since yesterday, they lack what was drawn since.
-  A refresh that finds the meter unavailable, or caught reading 0, leaves
-  the year alone: rebuilding the frame on that value would hold the meter
-  against the lowered figure once it came back, and the year would stay
-  short until January. What there was to ask the recorder is then asked at
-  the next one, after a restart too. The 0 is refused on its own because
-  a confirmed swap leaves the frame below zero, where every reading sits
-  inside it.
-  There used to be another condition, about water the recorder could not
-  account for, and it turned out to be answering a
-  question that never arises: Home Assistant carries a meter's running
-  total across any gap and attributes the whole increase to the moment it
-  comes back, so an outage costs the recorder nothing and a real catch-up
-  needs no protecting from it. Then it is not a dip but the year's own
-  statistics, and the figure is corrected to them, frame and cost floor
-  included. That is what takes back a meter spike small enough to have
+  has, as with a meter bought in June. Nor do statistics that stopped, with
+  nothing since yesterday, or that end more than 2 m³ from where the meter
+  stands: they lack what was drawn since.
+  A refresh that finds the meter unavailable, or caught reading 0, leaves the
+  year alone: rebuilding the frame on that value would hold the meter against
+  the lowered figure once it came back, and the year would stay short until
+  January. What there was to ask the recorder is then asked at the next one,
+  after a restart too. The 0 is refused on its own because a confirmed swap
+  leaves the frame below zero, where every reading sits inside it. There used
+  to be another condition, about water the recorder could not account for, and
+  it turned out to be answering a question that never arises: Home Assistant
+  carries a meter's running total across any gap and attributes the whole
+  increase to the moment it comes back, so an outage costs the recorder nothing
+  and a real catch-up needs no protecting from it. Then it is not a dip but the
+  year's own statistics, and the figure is corrected to them, frame and cost
+  floor included. That is what takes back a meter spike small enough to have
   been admitted in the first place, which otherwise stood until January,
   also when the recorder was asked while the meter misread. The next
   refresh asks it once more.
@@ -576,9 +575,9 @@ you paid is worth more than a tidy chart.
   register read too low, for a night or for weeks, adds its whole way back
   up, and once it is back only the climb from where it stood before counts.
   A reading that adds more than 2 m³ at once can be such a way back up as
-  well, when the baseline was built on the low reading, so the first daily
-  refresh once Home Assistant has compiled its hour asks the recorder whether
-  that was water.
+  well, when the baseline was built on the low reading, so the next daily
+  refresh asks the recorder whether that was water, and the one after it when
+  Home Assistant had yet to compile that hour.
   The refresh the correction brings usually asks before
   Home Assistant has compiled the hour holding it, so that answer still
   carries the spike. The next one asks once more and gets the corrected

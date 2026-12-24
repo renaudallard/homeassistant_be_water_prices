@@ -111,7 +111,7 @@ async def _setup(hass: HomeAssistant) -> tuple[MockConfigEntry, WaterCoordinator
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     return entry, entry.runtime_data
 
 
@@ -138,8 +138,6 @@ def _vivaqua() -> Any:
         yield
 
 
-# 16 s of CPU on a Raspberry Pi 4, more than half the suite's 30 s.
-@pytest.mark.timeout(120)
 @pytest.mark.usefixtures("_vivaqua")
 async def test_a_renamed_meter_keeps_its_year(hass: HomeAssistant, freezer: Any) -> None:
     """The old id has no statistic left, and its zero is not the year's.
@@ -161,7 +159,7 @@ async def test_a_renamed_meter_keeps_its_year(hass: HomeAssistant, freezer: Any)
 
     freezer.move_to(datetime(2026, 12, 31, 20, 0, tzinfo=tz))
     hass.states.async_set(_METER, "1000.0", _TOTAL)
-    _import_hours(hass, datetime(2026, 12, 1, tzinfo=tz), 24 * 30, 900.0, 7.2)
+    _import_hours(hass, datetime(2026, 12, 1, tzinfo=tz), 24 * 30, 992.8, 7.2)
     await async_wait_recording_done(hass)
     _entry, coordinator = await _setup(hass)
     # The setup tick framed the meter on the recorder's answer and asks it
@@ -169,19 +167,13 @@ async def test_a_renamed_meter_keeps_its_year(hass: HomeAssistant, freezer: Any)
     await _tick(hass, coordinator)
 
     # The live path rolls the year over, so nothing has asked the
-    # recorder about the new one.
+    # recorder about the new one when the meter is renamed.
     freezer.move_to(datetime(2027, 1, 1, 0, 10, tzinfo=tz))
-    hass.states.async_set(_METER, "1000.1", _TOTAL)
+    for step in range(24):
+        hass.states.async_set(_METER, f"{1000.1 + 1.3 * step:.1f}", _TOTAL)
     await hass.async_block_till_done()
     assert coordinator._ytd.year == 2027
     assert coordinator._ytd.recorder_hwm is None
-
-    _import_hours(hass, datetime(2027, 1, 1, tzinfo=tz), 24 * 44, 1000.0, 30.0)
-    await async_wait_recording_done(hass)
-    freezer.move_to(datetime(2027, 2, 14, 12, 0, tzinfo=tz))
-    hass.states.async_set(_METER, "1030.0", _TOTAL)
-    await hass.async_block_till_done()
-    await _tick(hass, coordinator)
     assert coordinator.data is not None
     year = coordinator.data.ytd_consumption_m3
     assert year is not None and round(year, 1) == 29.9
@@ -192,8 +184,8 @@ async def test_a_renamed_meter_keeps_its_year(hass: HomeAssistant, freezer: Any)
     await hass.async_block_till_done()
     await async_wait_recording_done(hass)
 
-    for day in (15, 16):
-        freezer.move_to(datetime(2027, 2, day, 12, 0, tzinfo=tz))
+    for day in (2, 3):
+        freezer.move_to(datetime(2027, 1, day, 12, 0, tzinfo=tz))
         await _tick(hass, coordinator)
         assert coordinator.data.ytd_consumption_m3 == year
 

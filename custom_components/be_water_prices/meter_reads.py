@@ -34,7 +34,7 @@ import asyncio
 import calendar
 import logging
 import math
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
 from datetime import UTC, date, timedelta
 from functools import partial
 from typing import Any, Literal
@@ -52,6 +52,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import VolumeConverter
 
 from .daily_rows import _admitted_changes
+from .ytd_fold import _RECORDER_LAG_M3
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -402,7 +403,13 @@ async def _recorder_daily_rows(
 
 
 async def _recorder_ytd_m3(
-    hass: HomeAssistant, entity_id: str, start: date, end: date, *, register: bool = True
+    hass: HomeAssistant,
+    entity_id: str,
+    start: date,
+    end: date,
+    *,
+    register: bool = True,
+    stands: Callable[[], float | None] = lambda: None,
 ) -> tuple[float, float, float | None] | None:
     """Sum daily ``change`` deltas for ``entity_id`` over ``[start, end]``.
 
@@ -417,9 +424,11 @@ async def _recorder_ytd_m3(
     caller adds it back to tell a corrected answer from a database that
     lost some of the year. The start of the period's first bucket comes
     third, for the same end: a database that lost some begins later than it
-    did. It is ``None`` when there is no bucket since yesterday either. Home
-    Assistant keeps no statistics for the meter any more, or not for days,
-    and what it has says nothing of the water since.
+    did. It is ``None`` when there is no bucket since yesterday either, or the
+    register the last one ends on is not where the meter ``stands`` once they
+    are read. Home Assistant keeps no statistics for the meter any more, or
+    has yet to compile the hours since, the last ones before it went down
+    included, and what it has says nothing of the water in them.
 
     Those are different answers and the caller has to tell them apart: a
     year with no statistics may be anchored at zero, a query that failed may
@@ -451,8 +460,18 @@ async def _recorder_ytd_m3(
         dt_util.start_of_local_day(day).timestamp() for day in (start, end - timedelta(days=1))
     )
     buckets = [row["start"] for row in rows if (row.get("start") or 0.0) >= opens]
-    since = buckets[0] if buckets and buckets[-1] >= yesterday else None
+    current = bool(buckets) and buckets[-1] >= yesterday and not _trails(rows[-1], stands())
+    since = buckets[0] if current else None
     return max(0.0, sum(m3 for _bucket, m3 in admitted)), taken_back, since
+
+
+def _trails(row: Any, reading: float | None) -> bool:
+    """Whether the register ``row`` ends on is not where a meter at ``reading``
+    stands, by more than the hour not yet compiled usually makes."""
+    state = row.get("state")
+    return (
+        reading is not None and state is not None and abs(reading - float(state)) > _RECORDER_LAG_M3
+    )
 
 
 async def _recorder_full_year_m3(

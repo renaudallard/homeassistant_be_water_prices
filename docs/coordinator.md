@@ -135,19 +135,16 @@ date.
 ## The year to date
 
 The running consumption and bill are one record, `_YtdCycle`: the meter it
-belongs to, the `year` that dates the whole record, the published figure
-`m3` (a high-water mark), the cost floor `cost`, the frame `offset_m3` (a
-live reading `r` counts as `r - offset_m3` for the year), `basis` (what
-the floor was priced for), `recorder_hwm` (the last answer the
-recorder gave this year that was believed), `recorder_since` (the start
-of its first bucket, or until there is one the moment a first reading started
-the year; 1 January for a record from before the field), `stepped_at` (when a
-reading last added more than an answer may trail the meter by, until the
-recorder has answered for it), `seen_at` (when a reading was last placed) and
+belongs to, the `year` that dates the whole record, the published figure `m3`
+(a high-water mark), the cost floor `cost`, the frame `offset_m3` (a live
+reading `r` counts as `r - offset_m3` for the year), `basis` (what the floor
+was priced for), `recorder_hwm` (the last answer the recorder gave this year
+that was believed), `recorder_since` (the start of its first bucket, or until
+there is one the moment a first reading started the year; 1 January for a
+record from before the field), `seen_at` (when a reading was last placed) and
 `started_at` (when a swap restarted the year, or when a meter the recorder
-holds no statistics for started it empty; `None` means 1 January). A
-record stamped with an earlier year keeps its fields but none of them
-count.
+holds no statistics for started it empty; `None` means 1 January). A record
+stamped with an earlier year keeps its fields but none of them count.
 
 `_fold` is the whole rule, a pure function with no clock and no I/O. Both
 callers hand it the evidence they have: the daily tick a reading and maybe
@@ -180,9 +177,8 @@ a recorder answer, a meter event a reading only. In outline:
 - A step of more than `_RECORDER_LAG_M3` (2 m³) that is taken on sight agrees
   with the frame it moved, so nothing else would have a tick ask whether it
   was water. It can also be the way back up from a low reading the frame was
-  built on. `stepped_at` has the first tick ask that comes once the hour of
-  the step is compiled (`_COMPILED_AFTER_S`, 65 minutes). An answer from
-  before that lacks the step and lowers nothing.
+  built on. So the round asks for an answer, unless it has one that knows its
+  days.
 - A recorder answer counts only for a meter it holds a statistic for and
   only while it is not below `recorder_hwm` (the water the reader took
   back out of misread days added back for that comparison), or its days are
@@ -197,9 +193,12 @@ a recorder answer, a meter event a reading only. In outline:
   they hold all the year has to within 2 m³, as with a meter bought in June.
   Hours do not count: the first bucket of a year that started late in the
   evening is dated the next midnight, and a change of time zone moves every
-  midnight. An answer with no bucket since yesterday lowers nothing: Home
-  Assistant keeps no statistics for the meter any more, or was down and has
-  yet to compile them.
+  midnight.
+- An answer that does not know its days (`recorder_since` is `None`) lowers
+  nothing. It has no bucket since yesterday, or the register its last bucket
+  ends on is more than 2 m³ from where the meter stands (`_trails`): Home
+  Assistant keeps no statistics for the meter any more, or has yet to compile
+  the last hours, those before it went down included.
 - The published figure is the highest of the mark, the reading's figure
   and the recorder's. Its cost (`_ytd_cost_from_m3`, the fixed fee
   pro-rated to the day) is clamped to the floor while `basis` holds.
@@ -225,14 +224,13 @@ priced in the year it was folded for.
 changed, and returns nothing without one. It asks the recorder
 (`_recorder_ytd_m3`, 1 January to today) only when the record cannot answer on
 its own: another meter or year, no frame, no reading, a frame that has fallen
-behind the published figure, a large step whose hour is compiled by now, or
-`_ytd_arbitrate`. That is cleared once the recorder has answered, and stays set
-for the next tick when the query fails, when there is nothing to weigh the
-answer on (no reading above 0, or no bucket since yesterday) and when a meter
-event was folded meanwhile, which may have asked something else. After that
-query it reads the meter again, folds, and saves the record when it changed. If
-a meter event moved the cycle during the save, it folds once more with no
-evidence and publishes the cycle as it stands.
+behind the published figure, or `_ytd_arbitrate`. That is cleared once the
+recorder has answered, and stays set for the next tick when the query fails,
+when there is nothing to weigh the answer on (no reading above 0, or no days it
+knows) and when a meter event was folded meanwhile, which may have asked
+something else. After that query it reads the meter again, folds, and saves the
+record when it changed. If a meter event moved the cycle during the save, it
+folds once more with no evidence and publishes the cycle as it stands.
 
 The YTD Store is `_YtdStore`. Its shape moves on the minor version
 (`_YTD_STORE_MINOR_VERSION`), so an older release meets a newer record without
@@ -244,13 +242,12 @@ minor version a rolled-back release stamped on it. The record holds
 `_ytd_arbitrate` as well (`arbitrate`), or a question would be lost when Home
 Assistant restarts before the tick that asks it; an older record, which does
 not say, has the recorder asked once. `async_load_ytd_state` drops a record
-`_cycle_from_record` cannot read rather than fail setup, and moves `stepped_at`
-up to now, since the hours Home Assistant was down for are compiled after it
-starts. The tick saves on change, a question raised being one, a meter event
-that changed the record schedules a save `_YTD_SAVE_DELAY_S` (30 s) later
-whether or not the figure moved, and `async_unload_entry` flushes through
-`async_save_ytd_state`. A report that changes nothing schedules none: a meter
-can make one every few seconds.
+`_cycle_from_record` cannot read rather than fail setup. The tick saves on
+change, a question raised being one, a meter event that changed the record
+schedules a save `_YTD_SAVE_DELAY_S` (30 s) later whether or not the figure
+moved, and `async_unload_entry` flushes through `async_save_ytd_state`. A
+report that changes nothing schedules none: a meter can make one every few
+seconds.
 
 ### Live tracking
 
@@ -391,7 +388,8 @@ it had climbed before it fell, is more than it draws on a day (`busy`).
 
 `_recorder_ytd_m3` sums what was admitted since 1 January and returns it
 with the amount taken back and the start of the year's first bucket, `None`
-when there is no bucket since yesterday; a year whose buckets were all
+when there is no bucket since yesterday or the register of the last one is not
+where the meter stands (`_trails`); a year whose buckets were all
 refused, more than `_REFUSALS_BEFORE_UNREADABLE` of them, is unreadable
 rather than empty. The rows it reads begin `_LOOK_BACK` (31 days) earlier:
 what the register did in December tells a counter from a meter on 1 January,

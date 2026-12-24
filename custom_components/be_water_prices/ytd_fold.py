@@ -105,12 +105,6 @@ _RESET_SHARE = 0.9
 _RECORDER_LAG_M3 = 2.0
 
 
-# How long after a reading Home Assistant has compiled the hour it came in,
-# with five minutes to spare. The year is read from hourly statistics, so an
-# answer from before that lacks the reading.
-_COMPILED_AFTER_S = 3900.0
-
-
 @dataclass(frozen=True)
 class _YtdCycle:
     """One year's running consumption, and the frame that produces it.
@@ -155,11 +149,6 @@ class _YtdCycle:
     # database that lost some of the year begins later than it did, so a
     # lower answer that begins as early is one a misread was corrected in.
     recorder_since: float | None = None
-    # When a reading was last taken on sight that added more than an answer
-    # of the recorder may trail the meter by, as epoch seconds, until the
-    # recorder has answered for it. It can be water, or the way back up from
-    # a reading too low that the frame was built on.
-    stepped_at: float | None = None
     # When a reading was last folded into this cycle, as epoch seconds.
     # Persisted, because the gap that matters most is the one across a
     # restart and no in-process clock survives that. It is what the step
@@ -190,14 +179,6 @@ class _YtdCycle:
         if self.started_at is None:
             return None
         return datetime.fromtimestamp(self.started_at, UTC)
-
-    def step_uncompiled(self, now_ts: float) -> bool:
-        """Whether an answer of the recorder still lacks the last large step.
-
-        A stamp ahead of the clock, set back since, does not count, or it
-        would keep the recorder out until the clock had caught up with it.
-        """
-        return self.stepped_at is not None and 0.0 <= now_ts - self.stepped_at < _COMPILED_AFTER_S
 
 
 @dataclass(frozen=True)
@@ -256,8 +237,8 @@ def _fold(
     or ``None`` when it was not asked or could not answer, and
     ``recorder_taken_back`` is how much the reader took back out of days it
     found to be misreads to arrive at it, and ``recorder_since`` the start
-    of the first day it read, ``None`` when it read none this year or its
-    days stopped some time ago, which says nothing against a figure the
+    of the first day it read, ``None`` when it read none this year or none
+    of what the meter showed last, which says nothing against a figure the
     meter gave since. ``recorder_ok``
     tells those apart for the one decision that needs it: ``False`` when
     the query failed, ``True`` when it succeeded, ``None`` when nothing has
@@ -303,11 +284,6 @@ def _fold(
     recorder_hwm = cycle.recorder_hwm if current else None
     since = cycle.recorder_since if current else None
     started_at = cycle.started_at if current else None
-    # The recorder answers for a large step once it has compiled the hour it
-    # came in. Until then an answer without it says nothing against it, and
-    # would take a pool filled just before the tick back out of the year.
-    stepped_at = cycle.stepped_at if current else None
-    lacks_step = current and cycle.step_uncompiled(now_ts)
     # Whether this meter's year restarted after 1 January. After a swap the
     # recorder's total for the meter still holds the old register's water
     # and stands above anything the new one can show, which the frame
@@ -381,9 +357,6 @@ def _fold(
     # bar, so the 0 is refused on its own. The highest reading on the register
     # would not do as a bar, because a spike raises it.
     placed = reading is not None and reading > 0 and (bar is None or reading >= bar)
-    answers = recorder_since is not None or not recorder_has_statistic
-    if placed and recorder_m3 is not None and answers and not lacks_step:
-        stepped_at = None
     if reading is None:
         # No reading to confirm or refute a held jump, and the hold only
         # means anything against the reading that follows it directly.
@@ -562,10 +535,16 @@ def _fold(
         else:
             candidate = framed
             hold_m3 = None
-        if candidate is not None and mark is not None and framed - mark > _RECORDER_LAG_M3:
-            # The frame agrees with what it took on sight, so nothing else
-            # has the tick ask whether that was water.
-            stepped_at = now_ts
+        if (
+            candidate is not None
+            and mark is not None
+            and framed - mark > _RECORDER_LAG_M3
+            and (recorder_m3 is None or recorder_since is None)
+        ):
+            # Water, or the way back up from a reading too low that the frame
+            # was built on. It agrees with either from now on, so nothing else
+            # has the tick ask which.
+            arbitrate = True
 
     if swapped:
         # The year restarts on the new meter, so a recorder total spanning
@@ -633,7 +612,6 @@ def _fold(
         since = began if begins_late or recorder_since is None else recorder_since
         if (
             candidate is not None
-            and not lacks_step
             and candidate - recorder_m3 > _RECORDER_LAG_M3
             and (whole or mark is None or recorder_m3 >= mark)
         ):
@@ -652,7 +630,6 @@ def _fold(
             candidate = None
         if (
             whole
-            and not lacks_step
             and placed
             and reading is not None
             and mark is not None
@@ -668,7 +645,8 @@ def _fold(
             # Only against a recorder whose days begin with the year and run
             # on until now. A database that lost the year before anyone asked
             # has later ones, and a meter Home Assistant stopped keeping
-            # statistics for has none of the water since.
+            # statistics for has none of the water since. Nor has an answer
+            # from before the hour a pool was filled in is compiled.
             #
             # And only on a round whose reading sits in the frame. The
             # spike this is for leaves the meter there, while a dropout
@@ -792,7 +770,6 @@ def _fold(
             basis=basis,
             recorder_hwm=recorder_hwm,
             recorder_since=since,
-            stepped_at=stepped_at,
             seen_at=seen_at,
             started_at=started_at,
         ),

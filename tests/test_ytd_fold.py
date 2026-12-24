@@ -36,7 +36,6 @@ from __future__ import annotations
 
 import random
 from collections.abc import Callable
-from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -1852,71 +1851,51 @@ def test_a_long_low_misread_leaves_no_water_behind(low: float) -> None:
     assert published == pytest.approx(12.2)
 
 
-@pytest.mark.parametrize(("reading", "waits"), [(1021.9, False), (1022.1, True), (1051.0, False)])
-def test_a_step_an_answer_may_lack_waits_for_one(reading: float, waits: bool) -> None:
+@pytest.mark.parametrize(("reading", "asks"), [(1021.9, False), (1022.1, True), (1051.0, False)])
+def test_a_step_an_answer_may_lack_has_the_recorder_asked(reading: float, asks: bool) -> None:
     """More than an answer may trail the meter by, taken on sight. The last
     one is too large for that and is held."""
-    out = _round(_anchored(20.0, 1000.0), reading=reading)
-
-    assert out.cycle.stepped_at == (_NOW_TS if waits else None)
+    assert _round(_anchored(20.0, 1000.0), reading=reading).arbitrate is asks
 
 
 @pytest.mark.parametrize(("answer", "year"), [(20.6, 20.6), (45.2, 45.3)])
-def test_an_answer_from_before_the_step_s_hour_was_compiled(answer: float, year: float) -> None:
+def test_an_answer_that_has_not_seen_the_step_leaves_it_standing(
+    answer: float, year: float
+) -> None:
     """A pool filled just before the tick is not in the recorder yet, and
     taking the answer would drop it from the year for a day.
 
-    Once the hour is compiled the answer tells the pool from the way back up
-    of a reading too low.
+    Such an answer comes without the start of its days. The next one tells
+    the pool from the way back up of a reading too low.
     """
     cycle = _anchored(20.0, 1000.0, cost=_bill(20.0), recorder_hwm=19.0, recorder_since=_JAN_1)
-    step = _round(cycle, reading=1045.0, now_ts=_JAN_1 + 40 * _DAY_S)
-    assert step.m3 == 45.0
+    step = _round(cycle, reading=1045.0)
+    early = _round(step.cycle, reading=1045.1, recorder_m3=20.2, recorder_since=None)
+    assert early.m3 == pytest.approx(45.1)
 
-    asked = step.cycle
-    for after_s, m3 in ((3600.0, 45.1), (_DAY_S, year)):
-        out = _round(
-            asked,
-            reading=1045.1 if after_s < _DAY_S else 1045.3,
-            recorder_m3=20.2 if after_s < _DAY_S else answer,
-            recorder_since=_JAN_1,
-            now_ts=_JAN_1 + 40 * _DAY_S + after_s,
-        )
-        asked = out.cycle
-        assert out.m3 == pytest.approx(m3)
-        assert asked.stepped_at == (step.cycle.stepped_at if after_s < _DAY_S else None)
+    out = _round(early.cycle, reading=1045.3, recorder_m3=answer)
+    assert out.m3 == pytest.approx(year)
 
 
-@pytest.mark.parametrize("reading", [None, 0.0])
-def test_a_tick_without_the_meter_leaves_the_step_to_the_next(reading: float | None) -> None:
+@pytest.mark.parametrize("reading", [None, 0.0, 5.0])
+def test_a_tick_without_the_meter_lowers_no_year(reading: float | None) -> None:
+    """Out of sight, or on a reading below the year's frame."""
     cycle = _anchored(45.0, 1000.0, recorder_hwm=19.0, recorder_since=_JAN_1)
-    stepped = replace(cycle, stepped_at=_NOW_TS - _DAY_S)
-    out = _round(stepped, reading=reading, recorder_m3=20.6, recorder_since=_JAN_1)
-
-    assert out.m3 == 45.0
-    assert out.cycle.stepped_at == _NOW_TS - _DAY_S
+    out = _round(cycle, reading=reading, recorder_m3=20.6)
+    assert (out.m3, out.cycle.offset_m3) == (45.0, 1000.0)
 
 
 @pytest.mark.parametrize("statistic", [True, False])
-def test_an_answer_without_days_leaves_the_step_to_the_next(statistic: bool) -> None:
-    """It has none since yesterday. A meter without statistics has none to come."""
-    cycle = _anchored(45.0, 1000.0, recorder_hwm=19.0, recorder_since=_JAN_1)
+def test_an_answer_without_days_lowers_no_year(statistic: bool) -> None:
+    """It has none since yesterday, or the meter has no statistics at all."""
     out = _round(
-        replace(cycle, stepped_at=_NOW_TS - _DAY_S),
+        _anchored(45.0, 1000.0, recorder_hwm=19.0, recorder_since=_JAN_1),
         reading=1045.2,
         recorder_m3=0.0,
         recorder_since=None,
         recorder_has_statistic=statistic,
     )
-
     assert out.m3 == pytest.approx(45.2)
-    assert out.cycle.stepped_at == (_NOW_TS - _DAY_S if statistic else None)
-
-
-def test_a_step_stamped_ahead_of_the_clock_keeps_nobody_out() -> None:
-    """The clock was a day fast and has been set back."""
-    cycle = replace(_anchored(45.0, 1000.0, recorder_hwm=19.0), stepped_at=_NOW_TS + _DAY_S)
-    assert _round(cycle, reading=1045.2, recorder_m3=20.6).m3 == 20.6
 
 
 @pytest.mark.parametrize("day", [0, 2])

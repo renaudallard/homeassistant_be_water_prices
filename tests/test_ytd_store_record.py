@@ -215,25 +215,6 @@ async def test_what_was_left_to_ask_the_recorder_is_asked_after_a_restart(
     assert coordinator._ytd_arbitrate is (arbitrate is not False)
 
 
-@pytest.mark.parametrize("stepped", [True, False])
-async def test_a_step_waits_for_its_hour_again_after_a_restart(stepped: bool) -> None:
-    """The hours Home Assistant was down for are compiled after it starts,
-    and the step of the day before may have come in one of them."""
-    now = dt_util.utcnow().timestamp()
-    coordinator = WaterCoordinator.__new__(WaterCoordinator)
-    coordinator._store = AsyncMock()
-    coordinator._store.async_load.return_value = {
-        "meter": "sensor.water_meter",
-        "year": 2026,
-        "m3": 45.0,
-        "offset_m3": 1000.0,
-        "recorder_since": 1_767_222_000.0,
-        "stepped_at": now - 86400.0 if stepped else None,
-    }
-    await coordinator.async_load_ytd_state()
-    assert coordinator._ytd.step_uncompiled(now + 60.0) is stepped
-
-
 def test_the_new_keys_round_trip_through_the_record() -> None:
     cycle = _cycle_from_record(
         {
@@ -243,7 +224,6 @@ def test_the_new_keys_round_trip_through_the_record() -> None:
             "offset_m3": 1000.0,
             "recorder_hwm": 39.5,
             "recorder_since": 1_758_000_000.0,
-            "stepped_at": 1_759_900_000.0,
             "seen_at": 1_760_000_000.0,
             "started_at": 1_759_000_000.0,
         }
@@ -251,7 +231,6 @@ def test_the_new_keys_round_trip_through_the_record() -> None:
     assert cycle is not None
     assert cycle.recorder_hwm == 39.5
     assert cycle.recorder_since == 1_758_000_000.0
-    assert cycle.stepped_at == 1_759_900_000.0
     assert cycle.seen_at == 1_760_000_000.0
     assert cycle.started_at == 1_759_000_000.0
 
@@ -268,7 +247,6 @@ def test_a_saved_record_holds_everything_the_cycle_does() -> None:
         basis="b",
         recorder_hwm=39.5,
         recorder_since=1_758_000_000.0,
-        stepped_at=1_759_900_000.0,
         seen_at=1_760_000_000.0,
         started_at=1_759_000_000.0,
     )

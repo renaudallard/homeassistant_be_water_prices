@@ -221,10 +221,6 @@ class _YtdMixin:
         if cycle is None:
             _LOGGER.warning("the persisted YTD cycle is not readable; starting a fresh one")
             return
-        if cycle.stepped_at is not None:
-            # The hours Home Assistant was down for are compiled after it
-            # starts, so what it is to be asked can be missing until then.
-            cycle = replace(cycle, stepped_at=dt_util.utcnow().timestamp())
         self._ytd = cycle
         self._ytd_card = _card_from_record(data.get("card"))
         # With the meter in sight nothing else would ask what was left to ask:
@@ -257,7 +253,6 @@ class _YtdMixin:
             "basis": self._ytd.basis,
             "recorder_hwm": self._ytd.recorder_hwm,
             "recorder_since": self._ytd.recorder_since,
-            "stepped_at": self._ytd.stepped_at,
             "seen_at": self._ytd.seen_at,
             "started_at": self._ytd.started_at,
             "arbitrate": self._ytd_arbitrate,
@@ -438,10 +433,6 @@ class _YtdMixin:
             and self._ytd.m3 > live - self._ytd.offset_m3
             and not math.isclose(self._ytd.m3, live - self._ytd.offset_m3, abs_tol=1e-6)
         )
-        # A step the frame took on sight, whose hour is compiled by now.
-        step_to_check = self._ytd.stepped_at is not None and not self._ytd.step_uncompiled(
-            dt_util.utcnow().timestamp()
-        )
         # Decide before folding, not after: the fold clears the record itself
         # when the meter has been repointed, and a gate reading the cleared
         # record would miss the very case that needs the query most.
@@ -451,7 +442,6 @@ class _YtdMixin:
             or self._ytd.offset_m3 is None
             or live is None
             or stale_frame
-            or step_to_check
             or self._ytd_arbitrate
         ):
             cycle = self._ytd
@@ -464,6 +454,7 @@ class _YtdMixin:
                     jan1,
                     today,
                     register=self._sees_a_register(meter, self.hass.states.get(meter)),
+                    stands=lambda: self._live_reading(meter, self.hass.states.get(meter)),
                 )
                 self._recorder_ok = True
                 # A meter with no statistic still starts an empty year at

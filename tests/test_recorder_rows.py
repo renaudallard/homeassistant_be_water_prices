@@ -1537,6 +1537,30 @@ async def test_days_that_stopped_do_not_say_when_the_year_began(until: int, know
     assert since == (dt_util.start_of_local_day(first).timestamp() if known else None)
 
 
+@pytest.mark.parametrize(
+    ("reading", "seen"), [(42.2, True), (42.4, False), (38.4, True), (38.2, False), (None, True)]
+)
+async def test_an_answer_that_ends_elsewhere_than_the_meter_stands_has_no_days(
+    reading: float | None, seen: bool
+) -> None:
+    """The hour a pool was filled in is not compiled yet, or the one a meter
+    was replaced in. The answer says what it has all the same."""
+    first = date(2026, 6, 1)
+    rows = _compiled(first, [(40.1,), (40.3,)], stood=40.0)
+    with patch(_ROWS, new=AsyncMock(return_value=rows)):
+        answer = await co._recorder_ytd_m3(
+            None,  # type: ignore[arg-type]
+            "sensor.m",
+            date(2026, 1, 1),
+            date(2026, 6, 2),
+            stands=lambda: reading,
+        )
+    assert answer is not None
+    total, _back, since = answer
+    assert total == pytest.approx(0.3)
+    assert since == (dt_util.start_of_local_day(first).timestamp() if seen else None)
+
+
 async def test_a_meter_installed_today_still_anchors_its_year() -> None:
     """The boundary trim is not evidence the year is unreadable.
 

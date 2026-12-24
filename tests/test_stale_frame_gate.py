@@ -139,8 +139,8 @@ async def test_a_counter_a_large_draw_brings_back_has_the_recorder_asked(
     assert ytd_m3 == pytest.approx(71.3)
 
 
-async def test_a_large_step_has_the_recorder_asked_once_its_hour_is_compiled(
-    hass: HomeAssistant, freezer: Any
+async def test_a_large_step_has_the_recorder_asked_until_it_has_seen_it(
+    hass: HomeAssistant,
 ) -> None:
     """A pool, or the way back up from a reading 20 m3 too low.
 
@@ -155,15 +155,14 @@ async def test_a_large_step_has_the_recorder_asked_once_its_hour_is_compiled(
         await hass.async_block_till_done()
         assert coordinator.data.ytd_consumption_m3 == pytest.approx(30.0)
 
-        recorder.return_value = (10.1, 0.0, _jan_1())
         published, asked = [], []
-        for later_s in (3600.0, 600.0, 86400.0, 86400.0):
-            freezer.tick(later_s)
+        for since in (None, _jan_1(), _jan_1(), _jan_1()):
+            recorder.return_value = (10.1, 0.0, since)
             ytd_m3, _cost = await coordinator._compute_ytd(_fresh_tariff())
             published.append(ytd_m3)
             asked.append(recorder.await_count)
-    # Not before, then once for the step and once for the answer it took.
-    assert asked == [0, 1, 2, 2]
+    # Until an answer has days, and once more for the answer it took.
+    assert asked == [1, 2, 3, 3]
     assert published == pytest.approx([30.0, 10.1, 10.1, 10.1])
 
 
@@ -226,10 +225,11 @@ async def test_a_question_stands_while_the_recorder_looks(
     ):
         coordinator._ytd_arbitrate = True
 
-        async def looking(*_args: Any, **_kwargs: Any) -> tuple[float, float, float]:
+        async def looking(*_args: Any, stands: Any, **_kwargs: Any) -> tuple[float, float, float]:
             hass.states.async_set("sensor.water_meter", reading)
             await hass.async_block_till_done()
             assert coordinator._cycle_state()["arbitrate"] is True
+            assert stands() == float(reading)
             return 30.0, 0.0, _jan_1()
 
         recorder.side_effect = looking

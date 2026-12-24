@@ -112,7 +112,6 @@ def _migrate_cycle_to_v2(old: dict[str, Any]) -> dict[str, Any]:
             "basis",
             "recorder_hwm",
             "recorder_since",
-            "stepped_at",
             "seen_at",
             "started_at",
             "arbitrate",
@@ -238,7 +237,6 @@ def _cycle_from_record(data: object) -> _YtdCycle | None:
             "offset_m3",
             "recorder_hwm",
             "recorder_since",
-            "stepped_at",
             "seen_at",
             "started_at",
         )
@@ -254,7 +252,6 @@ def _cycle_from_record(data: object) -> _YtdCycle | None:
         basis=basis,
         recorder_hwm=finite_figure(figures["recorder_hwm"]),
         recorder_since=finite_figure(figures["recorder_since"]),
-        stepped_at=finite_figure(figures["stepped_at"]),
         # No stamp means nothing has been seen on this meter since the
         # record was written, and the honest answer to "how long ago" is
         # that we do not know. Read as no gap, so the meter earns its
