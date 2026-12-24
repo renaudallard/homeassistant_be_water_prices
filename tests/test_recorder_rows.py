@@ -536,8 +536,9 @@ async def test_a_counter_that_restarts_within_a_week_loses_no_days() -> None:
             ],
         ),
         # Once, and a day that draws more than one step can hold: soon after,
-        # or a fortnight after it stood that high.
+        # from low or from higher, or a fortnight after.
         (3.6, [(4.0,), (4.2, 0.0, 0.1), (0.4,), (0.7,), (34.0,), (34.3,)]),
+        (24.5, [(24.8,), (24.9, 0.0), (0.3,), (0.6,), (40.4,), (40.7,)]),
         (24.5, [(24.8,), (24.9, 0.0), *_CLIMB, (3.3,), (3.6,), (3.9,), (4.2,), (40.4,), (40.7,)]),
         # Or to less than one step above where it stood.
         (45.0, [(45.3,), (45.4, 0.0), *_CLIMB, (62.9,), (63.2,)]),
@@ -675,6 +676,21 @@ async def test_a_misread_that_passed_for_a_restart_lets_no_other_one_pass(
     total, *_ = await _year_to_date(rows, date(2026, 6, 30))
     # It had drawn 2.4 by the time it read 0.8.
     assert total == pytest.approx(2.4 + days[-1][-1] - 0.8 + days[0][0])
+
+
+@pytest.mark.parametrize(("ago", "restarted"), [(28, True), (35, False)])
+async def test_a_busy_day_tells_for_a_month_what_a_counter_can_draw(
+    ago: int, restarted: bool
+) -> None:
+    """At 0 for a moment, it may have started again and drawn as much as it
+    stood at, when it drew 10 m³ on a day not long before."""
+    quiet = [(round(12.9 + 0.05 * day, 2),) for day in range(1, ago + 1)]
+    stood = quiet[-1][0]
+    days = [*_TWICE_FROM_0, (2.9,), (12.9,), *quiet, (stood, 0.0, stood + 0.2), (stood + 0.4,)]
+    rows = _compiled(date(2026, 6, 1), days, stood=5.0)
+    total, *_ = await _year_to_date(rows, date(2026, 8, 31))
+    # It had drawn 2.4 by the time it read 0.8.
+    assert total == pytest.approx(2.4 + stood + 0.4 - 0.8 + (stood if restarted else 0.0))
 
 
 async def test_a_total_sensor_that_starts_again_from_0_loses_only_the_water_before_it() -> None:
