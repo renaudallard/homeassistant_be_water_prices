@@ -181,3 +181,33 @@ async def test_the_way_back_up_from_a_low_night_is_not_water(
         await _tick(hass, coordinator)
 
     assert coordinator.data.ytd_consumption_m3 == pytest.approx(11.4)
+
+
+@pytest.mark.usefixtures("_vivaqua")
+@pytest.mark.asyncio
+async def test_a_year_that_began_on_a_low_reading_comes_right(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The first reading of 1 January was 20 m3 too low.
+
+    The meter drives the year from there, so the first answer the recorder
+    gives that year is the one that has to take the 20 m3 back out.
+    """
+    coordinator = await _started(
+        hass,
+        freezer,
+        [(datetime(2025, 12, 29, 22, 50), 844.0), (datetime(2025, 12, 30, 8, 50), 844.3)],
+    )
+    await _tick(hass, coordinator)
+    await _hour_read(hass, freezer, datetime(2025, 12, 31, 8, 50), 844.6)
+    await _tick(hass, coordinator)
+    await _hour_read(hass, freezer, datetime(2025, 12, 31, 22, 50), 844.8)
+
+    await _hour_read(hass, freezer, datetime(2026, 1, 1, 0, 10), 824.8)
+    await _read(hass, freezer, datetime(2026, 1, 1, 8, 50), 844.9)
+    assert coordinator.data.ytd_consumption_m3 == pytest.approx(20.1)
+    for day in (2, 3):
+        await _hour_read(hass, freezer, datetime(2026, 1, day, 9, 50), 844.8 + day / 10)
+        await _tick(hass, coordinator)
+
+    assert coordinator.data.ytd_consumption_m3 == pytest.approx(0.3)

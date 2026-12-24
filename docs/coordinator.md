@@ -140,9 +140,10 @@ belongs to, the `year` that dates the whole record, the published figure
 live reading `r` counts as `r - offset_m3` for the year), `basis` (what
 the floor was priced for), `recorder_hwm` (the last answer the
 recorder gave this year that was believed), `recorder_since` (the start
-of its first bucket), `stepped_at` (when a reading last added more than an
-answer may trail the meter by, until the recorder has answered for it),
-`seen_at` (when a reading was last placed) and
+of its first bucket, or until there is one the moment a first reading started
+the year; 1 January for a record from before the field), `stepped_at` (when a
+reading last added more than an answer may trail the meter by, until the
+recorder has answered for it), `seen_at` (when a reading was last placed) and
 `started_at` (when a swap restarted the year, or when a meter the recorder
 holds no statistics for started it empty; `None` means 1 January). A
 record stamped with an earlier year keeps its fields but none of them
@@ -162,8 +163,7 @@ a recorder answer, a meter event a reading only. In outline:
   year is served from the recorder with no frame) or the meter counts as
   replaced: the year restarts at 0 with `started_at` set. A run like that
   can also be a misread, and the meter coming back up then puts the depth
-  of it into the year, so the next recorder answer may lower the figure
-  even when it is the year's first.
+  of it into the year until the next recorder answer takes it out.
 - With no frame yet, a reading builds one from the highest figure the year
   has, or starts an empty year at 0 when the record already knew this
   meter and the recorder did not just fail.
@@ -185,17 +185,21 @@ a recorder answer, a meter event a reading only. In outline:
   before that lacks the step and lowers nothing.
 - A recorder answer counts only for a meter it holds a statistic for and
   only while it is not below `recorder_hwm` (the water the reader took
-  back out of misread days added back for that comparison), or its first
-  bucket is less than a day later than that answer's (`recorder_since`): a
-  day corrected before midnight simply holds less, while a database that
-  lost some of the year begins later. One that begins a day or more after
-  the year itself did, after a restart of the year (`started_at`), lowers
-  nothing. Hours do not count: the first bucket of a year that started late
-  in the evening is dated the next midnight, and a change of time zone moves
-  every midnight. It then beats a reading more than 2 m³ above it. Once the
-  recorder has spoken for the year before, and the same round has a reading
-  above 0 inside the frame, it also lowers a mark more than 2 m³ above it to
-  its figure, rebuilding the frame and dropping the floor.
+  back out of misread days added back for that comparison), or its days are
+  the year's: a day corrected before midnight simply holds less, while a
+  database that lost some of the year begins later. It then beats a reading
+  more than 2 m³ above it.
+- An answer whose days are the year's also lowers a mark more than 2 m³ above
+  it to its figure, when the same round has a reading above 0 inside the
+  frame, rebuilding the frame and dropping the floor. They are the year's
+  when the first is less than a day later than the one the year is known by
+  (`recorder_since`, or `started_at` after a restart of the year), or when
+  they hold all the year has to within 2 m³, as with a meter bought in June.
+  Hours do not count: the first bucket of a year that started late in the
+  evening is dated the next midnight, and a change of time zone moves every
+  midnight. An answer with no bucket since yesterday lowers nothing: Home
+  Assistant keeps no statistics for the meter any more, or was down and has
+  yet to compile them.
 - The published figure is the highest of the mark, the reading's figure
   and the recorder's. Its cost (`_ytd_cost_from_m3`, the fixed fee
   pro-rated to the day) is clamped to the floor while `basis` holds.
@@ -224,10 +228,10 @@ answer on its own: another meter or year, no frame, no reading, a frame
 that has fallen behind the published figure, a large step whose hour is
 compiled by now, or `_ytd_arbitrate`. That is left set for the next tick by a
 query that fails and by an answer there is nothing to weigh on: no reading
-above 0, or no bucket this year. After that query it reads the meter again,
-folds, and saves the record when it changed. If a meter event moved the cycle
-during the save, it folds once more with no evidence and publishes the cycle
-as it stands.
+above 0, or no bucket since yesterday. After that query it reads the meter
+again, folds, and saves the record when it changed. If a meter event moved
+the cycle during the save, it folds once more with no evidence and publishes
+the cycle as it stands.
 
 The YTD Store is `_YtdStore`. Its shape moves on the minor version
 (`_YTD_STORE_MINOR_VERSION`), so an older release meets a newer record
@@ -238,11 +242,12 @@ picking the newer year and the larger figure in it. A record that already
 has the new keys (`m3` or `offset_m3`) is passed through, whatever minor
 version a rolled-back release stamped on it. `async_load_ytd_state`
 drops a record `_cycle_from_record` cannot read rather than fail setup,
-and sets `_ytd_arbitrate` again for a swap no tick has dated yet. It moves
-`stepped_at` up to now, since the hours Home Assistant was down for are
-compiled after it starts. The tick saves on change, a meter event schedules a
-save `_YTD_SAVE_DELAY_S` (30 s) later, and `async_unload_entry` flushes
-through `async_save_ytd_state`.
+and sets `_ytd_arbitrate` again for a swap no tick has dated yet, and for a
+record that does not say when its days began. It moves `stepped_at` up to
+now, since the hours Home Assistant was down for are compiled after it
+starts. The tick saves on change, a meter event schedules a save
+`_YTD_SAVE_DELAY_S` (30 s) later, and `async_unload_entry` flushes through
+`async_save_ytd_state`.
 
 ### Live tracking
 
@@ -341,12 +346,12 @@ The sum of a `total` sensor follows such a counter down, so there a fall of
 more than a tenth counts the register it ends on.
 
 `_recorder_ytd_m3` sums what was admitted since 1 January and returns it
-with the amount taken back and the start of the year's first bucket; a year
-whose buckets were all refused, more than `_REFUSALS_BEFORE_UNREADABLE` of
-them, is unreadable rather than empty. The rows it reads begin `_LOOK_BACK`
-(31 days) earlier: what the register did in December tells a counter from a
-meter on 1 January, and where a meter stood before a misread that lasts into
-the year.
+with the amount taken back and the start of the year's first bucket, `None`
+when there is no bucket since yesterday; a year whose buckets were all
+refused, more than `_REFUSALS_BEFORE_UNREADABLE` of them, is unreadable
+rather than empty. The rows it reads begin `_LOOK_BACK` (31 days) earlier:
+what the register did in December tells a counter from a meter on 1 January,
+and where a meter stood before a misread that lasts into the year.
 `_recorder_full_year_m3` reads a closed calendar year the same way for the
 projection Repair: it needs a bucket before 1 January, one in December and
 buckets on two days in three (`_enough_days`), and offers nothing for a year

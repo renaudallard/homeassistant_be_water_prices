@@ -150,7 +150,8 @@ class _YtdCycle:
     # answer below it is a misread corrected since or a database that has
     # lost some of the year, and recorder_since tells which.
     recorder_hwm: float | None = None
-    # Start of the first bucket behind that answer, as epoch seconds. A
+    # Start of the first bucket behind that answer, as epoch seconds, or
+    # until there is one the moment a first reading started the year. A
     # database that lost some of the year begins later than it did, so a
     # lower answer that begins as early is one a misread was corrected in.
     recorder_since: float | None = None
@@ -255,7 +256,9 @@ def _fold(
     or ``None`` when it was not asked or could not answer, and
     ``recorder_taken_back`` is how much the reader took back out of days it
     found to be misreads to arrive at it, and ``recorder_since`` the start
-    of the first day it read. ``recorder_ok``
+    of the first day it read, ``None`` when it read none this year or its
+    days stopped some time ago, which says nothing against a figure the
+    meter gave since. ``recorder_ok``
     tells those apart for the one decision that needs it: ``False`` when
     the query failed, ``True`` when it succeeded, ``None`` when nothing has
     asked yet. ``recorder_has_statistic`` is ``False`` when the recorder
@@ -437,9 +440,6 @@ def _fold(
                 # from the recorder gets the same frame under a register
                 # replaced earlier in the year, below zero if need be.
                 offset = reading - base
-                if recorder_hwm is None:
-                    # As for the swap below.
-                    recorder_hwm = 0.0
                 # Ask the recorder on the next tick, as the swap below
                 # does. A frame rebuilt this way reproduces the figure
                 # already standing, so the stale-frame gate in
@@ -465,13 +465,8 @@ def _fold(
                 candidate = 0.0
                 # The year restarts on a register with no history, so what
                 # the recorder reported for the old meter, and any water it
-                # could not see there, go with it. Zero rather than nothing:
-                # a run of low readings can be a misread as well as a new
-                # register, and the meter coming back up then puts the depth
-                # of it into the year. The next answer has to be able to take
-                # that out, which a first answer may not.
-                recorder_hwm = 0.0
-                since = None
+                # could not see there, go with it.
+                recorder_hwm = since = None
                 hold_m3 = None
                 hold_run = 0
                 hold_span_s = 0.0
@@ -504,6 +499,7 @@ def _fold(
             # simply could not read, and anchoring would discard it.
             offset = reading
             candidate = 0.0
+            since = now_ts
     else:
         hold_run = 0
         hold_span_s = 0.0
@@ -573,21 +569,26 @@ def _fold(
     # A year that restarted dates itself until an answer does. Within a day
     # they are the same days: a bucket is dated by its midnight, the next one
     # for a year that started late in the evening, and a change of time zone
-    # moves them all.
+    # moves them all. And where they hold all the year has there was no water
+    # before them, as with a meter bought in June.
     began = started_at if since is None else since
     begins_late = (
         began is not None
         and recorder_since is not None
         and recorder_since - began >= _SECONDS_PER_DAY
+        and mark is not None
+        and recorder_m3 is not None
+        and mark - recorder_m3 > _RECORDER_LAG_M3
     )
-    spoken_before = recorder_hwm is not None and not begins_late
+    # An answer whose days begin with the year has its history behind it.
+    whole = recorder_since is not None and not begins_late
     if (
         recorder_has_statistic
         and recorder_m3 is not None
         and (
             recorder_hwm is None
             or recorder_m3 + recorder_taken_back >= recorder_hwm - 1e-6
-            or (since is not None and recorder_since is not None and not begins_late)
+            or (since is not None and whole)
         )
     ):
         # A recorder answer only climbs while its history is intact, since
@@ -620,13 +621,12 @@ def _fold(
         # Year, or one with no state class whose reading stepped back a
         # little, had its year taken down to nothing and saved that way.
         recorder_hwm = recorder_m3 + recorder_taken_back
-        if not begins_late:
-            since = recorder_since
+        since = began if begins_late or recorder_since is None else recorder_since
         if (
             candidate is not None
             and not lacks_step
             and candidate - recorder_m3 > _RECORDER_LAG_M3
-            and (spoken_before or mark is None or recorder_m3 >= mark)
+            and (whole or mark is None or recorder_m3 >= mark)
         ):
             # Published figures are the maximum of what a round holds, so
             # without this the recorder loses to the reading rather than
@@ -642,7 +642,7 @@ def _fold(
             )
             candidate = None
         if (
-            spoken_before
+            whole
             and not lacks_step
             and placed
             and reading is not None
@@ -656,10 +656,10 @@ def _fold(
             # corrected figure and the cost floor goes with it, or the
             # correction would show on the volume and not on the bill.
             #
-            # Only against a recorder that has already spoken for this
-            # year. One answering for the first time has nothing behind it
-            # to show its history is whole, and a database that lost the
-            # year before anyone asked would read exactly like this.
+            # Only against a recorder whose days begin with the year and run
+            # on until now. A database that lost the year before anyone asked
+            # has later ones, and a meter Home Assistant stopped keeping
+            # statistics for has none of the water since.
             #
             # And only on a round whose reading sits in the frame. The
             # spike this is for leaves the meter there, while a dropout

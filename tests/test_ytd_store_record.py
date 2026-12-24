@@ -28,6 +28,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -114,10 +115,8 @@ def test_a_record_written_before_the_new_keys_can_still_be_corrected() -> None:
 
     Nothing in an older record may stand in the way of the correction: a
     year sitting on a spike today is exactly what it was written for. What
-    such a record does lack is a recorder high-water mark, so the first
-    answer of the year still proves nothing about its own history and
-    cannot lower anything on its own, which is the one guard that should
-    hold an upgrading install back and only for a round.
+    such a record does lack is the day its year began by the recorder. That
+    is 1 January, unless the year restarted since.
     """
     old = _cycle_from_record(
         {"meter": "sensor.water_meter", "year": 2026, "m3": 40.0, "offset_m3": 1000.0}
@@ -126,6 +125,78 @@ def test_a_record_written_before_the_new_keys_can_still_be_corrected() -> None:
     assert old.recorder_hwm is None
     assert old.seen_at is None
     assert old.started_at is None
+    assert old.recorder_since == datetime(2026, 1, 1, tzinfo=UTC).timestamp()
+
+    restarted = _cycle_from_record(
+        {
+            "meter": "sensor.water_meter",
+            "year": 2026,
+            "m3": 4.0,
+            "offset_m3": 0.0,
+            "started_at": 1_759_000_000.0,
+        }
+    )
+    assert restarted is not None
+    assert restarted.recorder_since is None
+
+    # A newer one says when, or that no answer has yet.
+    unanswered = _cycle_from_record(
+        {
+            "meter": "sensor.water_meter",
+            "year": 2026,
+            "m3": 40.0,
+            "offset_m3": 1000.0,
+            "recorder_since": None,
+        }
+    )
+    assert unanswered is not None
+    assert unanswered.recorder_since is None
+
+
+async def test_an_older_record_has_the_recorder_asked_once(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """For the day its days begin, since the meter alone drives the year.
+
+    The meter was bought in June. Taken for a year since 1 January, a misread
+    of it would stand until the next one.
+    """
+    year = dt_util.now().year
+    june = datetime(year, 6, 9, 22, tzinfo=UTC).timestamp()
+    hass.states.async_set("sensor.water_meter", "30.2")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="VIVAQUA",
+        data={CONF_UTILITY: "vivaqua"},
+        options={
+            CONF_CONSUMPTION_M3_PER_YEAR: 80,
+            CONF_WATER_METER_SENSOR: "sensor.water_meter",
+        },
+        unique_id=f"{DOMAIN}_vivaqua",
+    )
+    entry.add_to_hass(hass)
+    hass_storage[f"{DOMAIN}.{entry.entry_id}.ytd"] = {
+        "version": 1,
+        "minor_version": _YTD_STORE_MINOR_VERSION,
+        "data": {"meter": "sensor.water_meter", "year": year, "m3": 30.0, "offset_m3": 0.0},
+    }
+    fake = WaterExtractor(id="vivaqua", label="VIVAQUA", region="brussels", fetch=_fetch)
+    with (
+        patch("custom_components.be_water_prices.coordinator.get", return_value=fake),
+        patch(
+            "custom_components.be_water_prices.coordinator_ytd._recorder_ytd_m3",
+            new=AsyncMock(return_value=(30.0, 0.0, june)),
+        ) as recorder,
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        coordinator = entry.runtime_data
+        assert coordinator._ytd.recorder_since == june
+        assert coordinator.data.ytd_consumption_m3 == pytest.approx(30.2)
+
+        asked = recorder.await_count
+        await coordinator._compute_ytd(_fresh_tariff())
+        assert recorder.await_count == asked
 
 
 @pytest.mark.parametrize("stepped", [True, False])

@@ -3854,7 +3854,8 @@ async def test_the_tick_after_a_swap_asks_the_recorder(hass: HomeAssistant) -> N
 
     # ...and the next tick spends it on a recorder query.
     hass.states.async_set("sensor.water_meter", "1234.6")
-    recorder = AsyncMock(return_value=(40.1, 0.0, None))
+    jan_1 = dt_util.start_of_local_day(date(dt_util.now().year, 1, 1)).timestamp()
+    recorder = AsyncMock(return_value=(40.1, 0.0, jan_1))
     with patch("custom_components.be_water_prices.coordinator_ytd._recorder_ytd_m3", new=recorder):
         await coordinator._compute_ytd(_fresh_tariff())
     recorder.assert_awaited()

@@ -417,7 +417,9 @@ async def _recorder_ytd_m3(
     caller adds it back to tell a corrected answer from a database that
     lost some of the year. The start of the period's first bucket comes
     third, for the same end: a database that lost some begins later than it
-    did.
+    did. It is ``None`` when there is no bucket since yesterday either. Home
+    Assistant keeps no statistics for the meter any more, or not for days,
+    and what it has says nothing of the water since.
 
     Those are different answers and the caller has to tell them apart: a
     year with no statistics may be anchored at zero, a query that failed may
@@ -445,8 +447,11 @@ async def _recorder_ytd_m3(
         )
     # No admitted change is negative any more, but the floor stays: it
     # costs nothing and the sensor must never read negative.
-    opens = dt_util.start_of_local_day(start).timestamp()
-    since = next((row["start"] for row in rows if (row.get("start") or 0.0) >= opens), None)
+    opens, yesterday = (
+        dt_util.start_of_local_day(day).timestamp() for day in (start, end - timedelta(days=1))
+    )
+    buckets = [row["start"] for row in rows if (row.get("start") or 0.0) >= opens]
+    since = buckets[0] if buckets and buckets[-1] >= yesterday else None
     return max(0.0, sum(m3 for _bucket, m3 in admitted)), taken_back, since
 
 

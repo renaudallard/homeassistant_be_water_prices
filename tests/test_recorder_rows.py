@@ -1057,6 +1057,15 @@ async def test_a_meter_whose_history_starts_inside_the_window_loses_its_first_da
     assert round(total, 3) == 0.9
 
 
+@pytest.mark.parametrize(("until", "known"), [(4, True), (5, False)])
+async def test_days_that_stopped_do_not_say_when_the_year_began(until: int, known: bool) -> None:
+    """The last day on record is 3 June, and the running one has none yet."""
+    first = date(2026, 6, 1)
+    rows = _compiled(first, [(1.0,), (1.3,), (1.6,)], stood=0.7)
+    *_, since = await _year_to_date(rows, date(2026, 6, until))
+    assert since == (dt_util.start_of_local_day(first).timestamp() if known else None)
+
+
 async def test_a_meter_installed_today_still_anchors_its_year() -> None:
     """The boundary trim is not evidence the year is unreadable.
 

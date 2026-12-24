@@ -61,8 +61,11 @@ _BASIS = "stand-in"
 
 # The wall clock every round is folded at, so a test says how long the
 # meter was out of sight by stamping the cycle that far back.
-_NOW_TS = 1_760_000_000.0
+_NOW_TS = 1_791_536_000.0
 _DAY_S = 86400.0
+
+# When the days of a recorder answer begin that has the whole year behind it.
+_JAN_1 = 1_767_222_000.0
 
 
 def _round(
@@ -71,7 +74,7 @@ def _round(
     reading: float | None = None,
     recorder_m3: float | None = None,
     recorder_taken_back: float = 0.0,
-    recorder_since: float | None = None,
+    recorder_since: float | None = _JAN_1,
     recorder_has_statistic: bool = True,
     recorder_ok: bool | None = True,
     hold_m3: float | None = None,
@@ -141,6 +144,7 @@ def _served(
     m3: float,
     cost: float | None = None,
     recorder_hwm: float | None = None,
+    recorder_since: float | None = None,
 ) -> _YtdCycle:
     """A cycle fed by the recorder alone: a figure, but no frame."""
     return _YtdCycle(
@@ -150,6 +154,7 @@ def _served(
         cost=cost,
         basis=_BASIS,
         recorder_hwm=recorder_hwm,
+        recorder_since=recorder_since,
     )
 
 
@@ -159,7 +164,9 @@ def test_a_first_reading_is_framed_by_the_recorder_figure() -> None:
 
     assert out.m3 == 20.0
     assert out.cost == _bill(20.0)
-    assert out.cycle == _anchored(20.0, 80.0, cost=_bill(20.0), recorder_hwm=20.0)
+    assert out.cycle == _anchored(
+        20.0, 80.0, cost=_bill(20.0), recorder_hwm=20.0, recorder_since=_JAN_1
+    )
 
 
 def test_an_empty_recorder_year_starts_the_cycle_at_zero() -> None:
@@ -451,6 +458,7 @@ def test_a_swap_ignores_a_recorder_total_spanning_the_old_meter() -> None:
 
     assert out.m3 == 0.0
     assert out.cycle.offset_m3 == 12.0
+    assert out.cycle.recorder_hwm is None
 
 
 def test_the_tick_after_a_swap_puts_the_new_register_under_the_recorder() -> None:
@@ -631,7 +639,8 @@ def test_a_lagging_recorder_does_not_unseat_a_frame_the_mark_agrees_with() -> No
     pull the frame down to itself: the mark is evidence too, and it is the
     higher of the two.
     """
-    out = _round(_anchored(150.0, 80.0), reading=225.0, recorder_m3=20.0, hold_m3=224.0)
+    year = _anchored(150.0, 80.0, recorder_since=_JAN_1)
+    out = _round(year, reading=225.0, recorder_m3=20.0, recorder_since=None, hold_m3=224.0)
 
     assert out.m3 == 150.0
     assert out.cycle.offset_m3 == 80.0
@@ -792,7 +801,7 @@ def test_a_rolled_over_cycle_starts_the_new_year_at_zero() -> None:
     assert out.m3 == 0.0
     # Last year's EUR 999 peak must not clamp the new year's opening bill.
     assert out.cost == _bill(0.0)
-    assert out.cycle == _anchored(0.0, 4105.0, cost=_bill(0.0))
+    assert out.cycle == _anchored(0.0, 4105.0, cost=_bill(0.0), recorder_since=_NOW_TS)
 
 
 def test_a_rolled_over_cycle_defers_when_the_recorder_cannot_be_read() -> None:
@@ -814,7 +823,7 @@ def test_a_rolled_over_cycle_publishes_the_new_year_recorder_figure() -> None:
 
     assert out.m3 == 2.0
     assert out.cost == _bill(2.0)
-    assert out.cycle == _served(2.0, cost=_bill(2.0), recorder_hwm=2.0)
+    assert out.cycle == _served(2.0, cost=_bill(2.0), recorder_hwm=2.0, recorder_since=_JAN_1)
 
 
 def test_a_repointed_meter_does_not_inherit_the_old_frame() -> None:
@@ -931,7 +940,6 @@ def test_a_frame_built_on_a_recorder_answer_asks_it_once_more() -> None:
         reading=1000.3,
         recorder_m3=100.2,
         recorder_taken_back=5.0,
-        recorder_since=None,
         high_m3=framed.high_m3,
     )
     assert corrected.m3 == pytest.approx(100.2)
@@ -1525,7 +1533,8 @@ def test_a_recorder_that_still_has_the_year_settles_the_round() -> None:
 
 def test_a_recorder_that_lost_history_does_not_get_to_lower_the_year() -> None:
     """A purged database reports a fraction of the year and must not win."""
-    out = _round(_anchored(88.0, 1000.0), reading=1089.0, recorder_m3=20.0)
+    year = _anchored(88.0, 1000.0, recorder_since=_JAN_1)
+    out = _round(year, reading=1089.0, recorder_m3=20.0, recorder_since=_JAN_1 + 160 * _DAY_S)
 
     assert out.m3 == 89.0  # the frame still speaks for the year
 
@@ -1727,17 +1736,18 @@ def test_a_tick_with_no_reading_does_not_bring_the_year_down() -> None:
     assert out.cycle.offset_m3 == 1200.0
 
 
-def test_a_recorder_answering_for_the_first_time_may_not() -> None:
-    """Nothing behind it shows its history is whole.
+def test_statistics_that_stopped_do_not_bring_the_year_down() -> None:
+    """Home Assistant keeps none for a meter that lost its state class.
 
-    A database that lost the year before anyone asked reads exactly like
-    one that has it, so the first answer of a cycle is only ever evidence
-    for a higher figure, never against the one standing.
+    What it had until then still climbs on the answer before, and has none
+    of the water drawn since.
     """
-    out = _round(_anchored(130.0, 1000.0), reading=1041.0, recorder_m3=41.0)
+    year = _anchored(130.0, 1000.0, recorder_hwm=120.0, recorder_since=_JAN_1)
+    out = _round(year, reading=1130.0, recorder_m3=121.0, recorder_since=None)
 
     assert out.m3 == 130.0
-    assert out.cycle.recorder_hwm == 41.0  # but it is remembered from here
+    assert out.cycle.offset_m3 == 1000.0
+    assert out.cycle.recorder_since == _JAN_1  # where its days begin is remembered
 
 
 def test_a_recorder_below_its_own_previous_answer_is_a_database_that_lost_some() -> None:
@@ -1768,9 +1778,6 @@ def test_an_answer_lower_only_by_a_spike_taken_back_is_believed() -> None:
 
     assert out.m3 == pytest.approx(0.5)
     assert out.cycle.recorder_hwm == pytest.approx(earlier)
-
-
-_JAN_1 = 1_767_222_000.0
 
 
 @pytest.mark.parametrize("moved_h", [0, 1, -8, 23])
@@ -1907,6 +1914,64 @@ def test_a_step_stamped_ahead_of_the_clock_keeps_nobody_out() -> None:
     assert _round(cycle, reading=1045.2, recorder_m3=20.6).m3 == 20.6
 
 
+@pytest.mark.parametrize("day", [0, 2])
+def test_a_year_that_began_on_a_misread_comes_back_down(day: int) -> None:
+    """The first reading of the year was 0.0, from a meter at 24.
+
+    The way back up was taken on sight, and the recorder had never been
+    asked that year. Its days begin with the year, or with the meter coming
+    back on 3 January, so it knows.
+    """
+    began = _JAN_1 + day * _DAY_S
+    last_year = _YtdCycle(meter=_METER, year=_YEAR - 1, m3=24.0, offset_m3=0.0)
+    year = _round(last_year, reading=0.0, now_ts=began + 600.0)
+    back = _round(year.cycle, reading=24.1, now_ts=began + 7200.0)
+    assert back.m3 == pytest.approx(24.1)
+
+    out = _round(
+        back.cycle, reading=24.4, recorder_m3=0.4, recorder_since=began, now_ts=began + _DAY_S
+    )
+    assert out.m3 == 0.4
+    assert out.cycle.recorder_since == began
+
+
+def test_days_that_begin_in_june_do_not_lower_a_year_since_january() -> None:
+    """The meter was given a state class then, or the database lost its spring."""
+    out = _round(
+        _anchored(60.0, 1000.0, recorder_since=_JAN_1 + 600.0),
+        reading=1060.0,
+        recorder_m3=5.0,
+        recorder_since=_JAN_1 + 160 * _DAY_S,
+    )
+    assert out.m3 == 60.0
+    again = _round(out.cycle, reading=1060.2, recorder_m3=5.2, recorder_since=_JAN_1 + 160 * _DAY_S)
+    assert again.m3 == pytest.approx(60.2)
+
+
+def test_days_that_hold_all_the_year_has_are_its_days() -> None:
+    """A record of an older version counts as begun on 1 January.
+
+    The meter was bought in June, so there is no water from before its first
+    day, and a misread has to come out of that year as out of any other.
+    """
+    june = _JAN_1 + 160 * _DAY_S
+    year = _anchored(30.0, 0.0, recorder_since=_JAN_1)
+    agreed = _round(year, reading=30.2, recorder_m3=29.9, recorder_since=june)
+    assert agreed.m3 == pytest.approx(30.2)
+    assert agreed.cycle.recorder_since == june
+
+    misread = _round(agreed.cycle, reading=50.3)
+    assert misread.m3 == pytest.approx(50.3)
+    out = _round(
+        misread.cycle,
+        reading=30.4,
+        recorder_m3=30.3,
+        recorder_since=june,
+        now_ts=_NOW_TS + _DAY_S,
+    )
+    assert out.m3 == pytest.approx(30.4)
+
+
 def test_a_take_back_does_not_excuse_a_database_that_lost_more() -> None:
     purged = _anchored(130.0, 1000.0, recorder_hwm=120.0)
     out = _round(purged, reading=1041.0, recorder_m3=41.0, recorder_taken_back=5.0)
@@ -1958,7 +2023,8 @@ def test_a_missing_statistic_does_not_refuse_a_reading() -> None:
     [
         (_NOW_TS - 90 * _DAY_S, 0.6),
         (_NOW_TS - _DAY_S, 30.0),
-        (None, 0.6),
+        # They stopped again.
+        (None, 30.0),
         # The midnight after a year that started at 23:58.
         (_NOW_TS - 60 * _DAY_S + 120.0, 0.6),
     ],
@@ -2052,11 +2118,9 @@ def test_a_recorder_answering_alongside_the_step_still_settles_it() -> None:
 def test_a_record_from_before_the_correction_is_still_corrected() -> None:
     """The households stuck on a spike today are the ones upgrading into it.
 
-    Every record in the field was written before the flag existed, so
-    reading its absence as "the year may hold water the recorder never
-    saw" meant the correction reached nobody until January. It takes two
-    recorder answers, as it does for any other record: the first only
-    establishes that the recorder is there.
+    An older record does not say when the days behind its year began. That
+    may not keep a recorder that has them all from correcting it, nor let
+    one whose days begin in June take the spring off.
     """
     from custom_components.be_water_prices.coordinator_store import _cycle_from_record
 
@@ -2072,12 +2136,12 @@ def test_a_record_from_before_the_correction_is_still_corrected() -> None:
     )
     assert cycle is not None
 
-    first = _round(cycle, reading=140.2, recorder_m3=40.2)
-    assert first.m3 == 90.0  # one answer proves nothing about its own history
+    june = _JAN_1 + 160 * _DAY_S
+    assert _round(cycle, reading=140.2, recorder_m3=40.2, recorder_since=june).m3 == 90.0
 
-    second = _round(first.cycle, reading=140.2, recorder_m3=40.2)
-    assert second.m3 == 40.2
-    assert second.cost == _bill(40.2)
+    out = _round(cycle, reading=140.2, recorder_m3=40.2)
+    assert out.m3 == 40.2
+    assert out.cost == _bill(40.2)
 
 
 def test_a_swap_leaves_the_old_meter_s_history_behind() -> None:
@@ -2087,7 +2151,7 @@ def test_a_swap_leaves_the_old_meter_s_history_behind() -> None:
     new one. Carried over, the high-water mark would refuse every later
     answer as a database that had lost the year.
     """
-    cycle = _anchored(128.0, 4000.0, recorder_hwm=88.0)
+    cycle = _anchored(128.0, 4000.0, recorder_hwm=88.0, recorder_since=_JAN_1)
     hold_run = 0
     hold_span_s = 0.0
     run_m3: float | None = None

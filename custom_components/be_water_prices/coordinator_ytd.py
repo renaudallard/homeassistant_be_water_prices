@@ -235,8 +235,11 @@ class _YtdMixin:
         # the new register instead of coming back to the recorder's figure.
         # A meter the recorder holds no statistics for keeps the same shape
         # all year and is asked once per restart, and its zero answer never
-        # lowers the year.
-        self._ytd_arbitrate = cycle.started_at is not None and not cycle.recorder_hwm
+        # lowers the year. An older record does not say when its days began,
+        # so the first answer settles that too.
+        self._ytd_arbitrate = "recorder_since" not in data or (
+            cycle.started_at is not None and not cycle.recorder_hwm
+        )
 
     async def async_save_ytd_state(self) -> None:
         """Flush a pending cycle change to the Store on a clean unload / reload.

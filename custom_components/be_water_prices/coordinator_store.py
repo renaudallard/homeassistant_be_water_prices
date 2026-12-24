@@ -30,8 +30,8 @@ record is read back.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import date, datetime
+from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -265,6 +265,11 @@ def _cycle_from_record(data: object) -> _YtdCycle | None:
     try:
         # A number no date can be made of, a stamp in milliseconds say.
         _ = cycle.started
+        if "recorder_since" not in data and year is not None and cycle.started_at is None:
+            # An older record. Its year is the one since 1 January, and an
+            # answer whose days begin later may not take it down to them.
+            since = datetime(year, 1, 1, tzinfo=UTC).timestamp()
+            cycle = replace(cycle, recorder_since=since)
     except (OverflowError, OSError, ValueError):
         return None
     return cycle
