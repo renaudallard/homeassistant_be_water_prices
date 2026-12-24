@@ -120,6 +120,8 @@ async def _year_to_date(rows: list[dict[str, Any]], until: date) -> tuple[float,
 # A counter that starts again from 0 twice in a week, from 5.0 on, and draws
 # 2.4 in all.
 _TWICE_FROM_0 = [(5.3,), (5.6, 0.1), (0.4,), (0.7,), (1.0, 0.2), (0.5,), (0.8,)]
+# Ten days of 0.3 each on a register that started again.
+_CLIMB = [(round(0.3 * n, 1),) for n in range(1, 11)]
 
 
 async def test_a_day_whose_change_is_the_whole_register_is_not_water() -> None:
@@ -198,6 +200,14 @@ async def test_the_day_a_meter_returns_carries_the_whole_absence() -> None:
     with patch(_ROWS, new=AsyncMock(return_value=rows)):
         total, *_ = await co._recorder_ytd_m3(None, "sensor.m", date(2026, 1, 1), date(2026, 4, 21))  # type: ignore[arg-type]
     assert total == 110.0
+
+
+async def test_an_absence_over_new_year_is_measured_from_december() -> None:
+    """A pipe that leaked while the meter was away drew more than the days
+    of January alone could hold."""
+    rows = _compiled(date(2025, 12, 14), [(400.3,), *[()] * 22, (510.6,), (510.9,)], stood=400.0)
+    total, *_ = await _year_to_date(rows, date(2026, 1, 7))
+    assert total == pytest.approx(110.6)
 
 
 async def test_the_room_a_gap_buys_is_a_household_and_not_a_register() -> None:
@@ -808,6 +818,9 @@ async def test_a_register_read_too_low_for_days_is_taken_back(
         (300.0, [(300.3,), (300.5, 0.0), (324.8,), (325.1,)], 25.1),
         # On a young meter, a pool that holds more than it had measured.
         (14.0, [(14.3,), (14.5, 0.0), (32.4,), (33.0,)], 19.0),
+        # Too high for a week, and right again where it stood.
+        (400.0, [(430.0,), (430.5,), (400.0,)], 0.0),
+        (1594.0, [(1596.0,), (1594.0,)], 0.0),
     ],
 )
 async def test_a_register_is_not_water_beside_a_bad_reading(
@@ -816,6 +829,42 @@ async def test_a_register_is_not_water_beside_a_bad_reading(
     rows = _compiled(date(2026, 6, 1), days, stood=stood)
     total, *_ = await _year_to_date(rows, date(2026, 6, 30))
     assert total == pytest.approx(water)
+
+
+@pytest.mark.parametrize(
+    ("stood", "days", "water"),
+    [
+        # Replaced: at 0 for a night, or a pool filled in its first days.
+        (1613.0, [(1613.0,), (1.0,), (0.0,), (2.0,)], 2.0),
+        (1265.0, [(1265.0,), (1.0,), (23.0, 0.2), (25.0,)], 25.0),
+        (1200.0, [(1200.0,), (2.0,), (23.0,), (1.0,), (0.3,), (26.0,)], 26.0),
+        # A counter that lost its total, and the day after drew about as much
+        # as it had shown, or was given it back.
+        (6.0, [(6.0,), (0.3,), (7.0,), (0.4,)], 1.4),
+        (9.0, [(10.0,), (12.0, 0.024), (13.4,)], 4.4),
+        (20.0, [(21.0,), (2.0,), (24.0,)], 4.0),
+        (99.0, [(100.0,), (0.3,), (103.4,)], 4.4),
+        (99.0, [(100.0,), (0.0,), (103.4,)], 4.4),
+        (99.0, [(100.0,), (0.0,), (99.0,)], 1.0),
+        # Ten days after it lost its total, a pool takes it to where it stood.
+        (12.0, [(12.0, 0.0), *_CLIMB, (12.1,)], 12.1),
+        (14.4, [(14.7,), (14.8, 0.1), *_CLIMB, (15.9,)], 0.3 + 0.2 + 15.8),
+    ],
+)
+async def test_a_register_that_fell_and_climbed_on(
+    stood: float, days: list[tuple[float, ...]], water: float
+) -> None:
+    rows = _compiled(date(2026, 6, 1), days, stood=stood)
+    total, *_ = await _year_to_date(rows, date(2026, 6, 30))
+    assert total == pytest.approx(water)
+
+
+async def test_a_meter_too_high_for_a_week_is_right_again_across_a_clock_change() -> None:
+    """The clocks go back on 25 October 2026, and the week is an hour longer."""
+    days = [(400.3,), *[(430.6 + 0.3 * n,) for n in range(7)], (402.7,), (403.0,)]
+    rows = _compiled(date(2026, 10, 19), days, stood=400.0)
+    total, *_ = await _year_to_date(rows, date(2026, 10, 28))
+    assert total == pytest.approx(3.0)
 
 
 async def test_a_meter_that_reads_too_low_twice_is_no_counter() -> None:
