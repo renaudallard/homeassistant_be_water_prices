@@ -358,8 +358,9 @@ A counter can misread as well. A bucket that adds more than one step is no water
 of it. Nor is it a restart, of a register not known as a counter either, when
 one that climbed by more than that from one day to the next comes down by more
 than a tenth within `_MISREAD_DAYS`. A bucket it falls in is a misread
-(`_misread_that_day`) when it closes up to a day's water above where it began,
-where its water would have taken it without the climb and the fall.
+(`_misread_that_day`) when it began higher than a day's water and closes no more
+than that above where it began, and what it takes to get there from 0, or what
+it had climbed before it fell, is more than it draws on a day (`busy`).
 
 `_recorder_ytd_m3` sums what was admitted since 1 January and returns it
 with the amount taken back and the start of the year's first bucket, `None`

@@ -68,6 +68,9 @@ _DAYS_WATER_M3 = 2.0
 # counter that lost it; further back, a register that has been replaced starts
 # to pass for one that has come back.
 _MISREAD_DAYS = 7
+# How many days back the most a counter draws on one is looked for: a garden is
+# watered, or a pool topped up, a few times a month.
+_BUSY_DAYS = 31
 # Midnights are an hour further apart, or nearer, across a clock change.
 _DST_S = 3600.0
 
@@ -269,6 +272,9 @@ def _read_registers(
         exceeds = _change_exceeds_the_register(row)
         # What can have been drawn since the register last moved.
         room = day_m3 + _days_between(last_moved, bucket) * _AWAY_M3_PER_DAY
+        # More than a counter draws on a day after those of the month before.
+        busiest = max((day.m3 for day in days[-_BUSY_DAYS:]), default=0.0)
+        busy = min(busiest + 3.0 * _DAYS_WATER_M3, step)
         # A register that fell this far is a meter that started again to Home
         # Assistant. At near 0 it may be a counter that did.
         reset = before is not None and register is not None and register < _RESET_SHARE * before
@@ -287,7 +293,7 @@ def _read_registers(
             and (near_0 or before is None or before <= counter_up_to)
             and not right_again
             and delta <= step
-            and not (exceeds and _misread_that_day(before or 0.0, register, delta, day_m3))
+            and not (exceeds and _misread_that_day(before or 0.0, register, delta, day_m3, busy))
         )
         low: _Fall | None = None
         counted = False
@@ -404,15 +410,18 @@ def _read_registers(
     return ([(day.start, day.m3) for day in days], judged - len(days), taken_back), levels
 
 
-def _misread_that_day(before: float, register: float, change: float, day_m3: float) -> bool:
+def _misread_that_day(
+    before: float, register: float, change: float, day_m3: float, busy: float
+) -> bool:
     """Whether a counter that fell that day had misread, rather than started
     again from 0.
 
-    It closed the day where its water would have taken it without the climb
-    and the fall. One that starts again ends up there by chance alone.
+    It closed the day where a day's water would have taken it. From 0 that
+    takes more than such a counter draws on a ``busy`` day, or it had climbed
+    by more than that before it fell.
     """
-    top = before + change - register
-    return top > day_m3 and 0.0 <= register - before <= day_m3
+    back = before > day_m3 and 0.0 <= register - before <= day_m3
+    return back and max(before, change - register) > busy
 
 
 def _days_between(earlier: float, later: float | None) -> float:
