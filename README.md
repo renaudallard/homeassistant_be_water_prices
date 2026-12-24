@@ -750,9 +750,11 @@ meter looks like, or one that claims more than a day can hold. Replacing a
 `total_increasing` meter does not cost the year: Home Assistant reads the
 drop as a new cycle and its running sum climbs through the swap, so the day
 counts as long as it adds 2 m³ or less, or 1 m³ more for each day before it
-on which the meter showed nothing new. A day within a thousandth of a litre
-of zero is a day that stood still, not a register going backwards: after
-adjusted statistics such a day can come out one rounding step below zero.
+on which the meter showed nothing new. On a meter that draws more than a
+household does it is three times what most days draw rather than 2 m³. A day
+within a thousandth of a litre of zero is a day that stood still, not a
+register going backwards: after adjusted statistics such a day can come out
+one rounding step below zero.
 
 The year-to-date sensors are unaffected either way: they always read the
 meter, never this setting.
@@ -788,23 +790,25 @@ goes through the same checks as the year to date, so a bucket claiming more
 water than the days behind it could hold is dropped, and a register that went
 backwards is netted against the day after it, unless it comes back between
 where it stood before the last counted day and that day's own end: then that
-day was a misread and keeps only the climb to where the register came back.
-One that stood for up to a week is taken back the same way when it added at
-least 2 m³ more than was drawn while it stood. A register read too low, or put
-a little lower by hand, counts only what it climbed from where it stood
-before, once it is back there: the days in between keep what they climbed on
-it, and the day it comes back holds the rest. A counter that goes back to 0
-now and then without saying so keeps its water: once it has done so twice and
-climbed on from there, in the year or the month before it, what each day adds
-is counted whole, as long as that is no more than 30 m³ and it reads no more
-than twice what it did before those restarts and 2 m³. A total it lost that is
-put back within a week is not water, and neither is a misread on it that is
-right again the same day. Until then, and for a meter that was replaced, a day
-that ends lower counts when it adds 2 m³ or less, or 1 m³ more for each day
-before it on which the meter showed nothing new. Until the recorder holds
-about a year of the meter, all four report `unknown`. A read that fails keeps
-the last one for up to a week, across restarts too, so a database hiccup
-leaves the figures a day behind rather than `unknown`.
+day was a misread and keeps only the climb to where the register came back. One
+that stood for up to a week is taken back the same way when it added at least 2
+m³ more than was drawn while it stood. A register read too low, or put a little
+lower by hand, counts only what it climbed from where it stood before, once it
+is back there: the days in between keep what they climbed on it, and the day it
+comes back holds the rest. A counter that goes back to 0 now and then without
+saying so keeps its water: once it has done so twice and climbed on from there,
+in the year or the month before it, what each day adds is counted whole, as
+long as that is no more than 30 m³ and it reads no more than twice what it did
+before those restarts and 2 m³. A total it lost that is put back within a week
+is not water, and neither is a misread on it that is right again the same day.
+Until then, and for a meter that was replaced, a day that ends lower counts
+when it adds 2 m³ or less, or 1 m³ more for each day before it on which the
+meter showed nothing new. For a counter or a replaced meter that draws more
+than a household does, these 2 m³ are three times what most days draw, and the
+30 m³ at least as much. Until the recorder holds about a year of the meter, all
+four report `unknown`. A read that fails keeps the last one for up to a week,
+across restarts too, so a database hiccup leaves the figures a day behind
+rather than `unknown`.
 
 ### Failure mode
 

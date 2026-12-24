@@ -36,6 +36,7 @@ import math
 from bisect import bisect_right, insort
 from dataclasses import dataclass
 from datetime import date, timedelta
+from itertools import pairwise
 from typing import Any
 
 from homeassistant.util import dt as dt_util
@@ -59,7 +60,8 @@ _SUM_NOISE_M3 = 1e-6
 
 
 # Water that does not stand out from a day's. A household draws a quarter of
-# a cubic metre on most days, and watering a garden makes it one or two.
+# a cubic metre on most days, and watering a garden makes it one or two. See
+# _days_water for a meter that draws more.
 _DAYS_WATER_M3 = 2.0
 # How many days back a register that falls may show a misread began. A digit
 # misread or mistyped is put right within days, and so is the total of a
@@ -103,7 +105,7 @@ class _Fall:
     climbed_on: bool = False
 
 
-def _reach(levels: list[float]) -> float:
+def _reach(levels: list[float], day_m3: float) -> float:
     """How high a counter can climb that started again from 0 at ``levels``,
     the lowest first.
 
@@ -113,7 +115,7 @@ def _reach(levels: list[float]) -> float:
     """
     if len(levels) < 2:
         return -math.inf
-    return 2.0 * levels[-2] + _DAYS_WATER_M3
+    return 2.0 * levels[-2] + day_m3
 
 
 def _admitted_changes(
@@ -138,12 +140,38 @@ def _admitted_changes(
     water, whatever its register says, up to its :func:`_reach`; a register
     that stands higher is read as any other.
     """
-    answer, levels = _read_registers(rows, entity_id, start, end, level=level)
+    day_m3 = _days_water(rows)
+    answer, levels = _read_registers(rows, entity_id, start, end, day_m3=day_m3, level=level)
     if len(levels) > 1:
         answer, _ = _read_registers(
-            rows, entity_id, start, end, counter_up_to=_reach(levels), level=logging.DEBUG
+            rows,
+            entity_id,
+            start,
+            end,
+            day_m3=day_m3,
+            counter_up_to=_reach(levels, day_m3),
+            level=logging.DEBUG,
         )
     return answer
+
+
+def _days_water(rows: list[Any]) -> float:
+    """What does not stand out from a day's water on the meter of ``rows``.
+
+    Three times what it draws at least on two days of three, where that is
+    more than a household's, as on a farm. A day whose change is the whole
+    register tells nothing of that unless the register fell: a meter that read
+    0 for a while adds all it ever measured. Nor do a few days, which may be
+    misread: the rows are all read again once there are more.
+    """
+    drawn = sorted(
+        _row_change(row) or 0.0
+        for before, row in pairwise(rows)
+        if not _change_exceeds_the_register(row)
+        or float(row["state"]) < float(before.get("state") or 0.0)
+    )
+    usual = drawn[len(drawn) // 3] if len(drawn) > _MISREAD_DAYS else 0.0
+    return max(_DAYS_WATER_M3, 3.0 * usual)
 
 
 def _read_registers(
@@ -152,6 +180,7 @@ def _read_registers(
     start: date,
     end: date,
     *,
+    day_m3: float,
     counter_up_to: float = -math.inf,
     level: int,
 ) -> tuple[tuple[list[tuple[float | None, float]], int, float], list[float]]:
@@ -159,8 +188,11 @@ def _read_registers(
     started again from 0 at, the lowest first.
 
     Registers up to ``counter_up_to`` are those of a counter known to do
-    that, whose changes are taken as they come.
+    that, whose changes are taken as they come. ``day_m3`` is what
+    :func:`_days_water` makes of the rows.
     """
+    # One step, or a day's water where that is more.
+    step = max(_MAX_STEP_M3, day_m3)
     opens = dt_util.start_of_local_day(start).timestamp()
     # Asking for a day period makes Home Assistant re-align the end of the
     # window to the following local midnight, and the end handed over is
@@ -236,16 +268,16 @@ def _read_registers(
         judged += inside
         exceeds = _change_exceeds_the_register(row)
         # What can have been drawn since the register last moved.
-        room = _DAYS_WATER_M3 + _days_between(last_moved, bucket) * _AWAY_M3_PER_DAY
+        room = day_m3 + _days_between(last_moved, bucket) * _AWAY_M3_PER_DAY
         # A register that fell this far is a meter that started again to Home
         # Assistant. At near 0 it may be a counter that did.
         reset = before is not None and register is not None and register < _RESET_SHARE * before
-        near_0 = register is not None and register <= _DAYS_WATER_M3 and (exceeds or reset)
+        near_0 = register is not None and register <= day_m3 and (exceeds or reset)
         # Down from where it jumped up to days ago, it is right again.
         right_again = reset and _within_days(jumped, bucket)
         if reset:
             jumped = None
-        elif before is not None and register is not None and register - before > _MAX_STEP_M3:
+        elif before is not None and register is not None and register - before > step:
             jumped = bucket
         # A counter known to do that, on a day it stood within its reach and
         # drew no more than one step can hold.
@@ -254,14 +286,14 @@ def _read_registers(
             and register <= counter_up_to
             and (near_0 or before is None or before <= counter_up_to)
             and not right_again
-            and delta <= _MAX_STEP_M3
-            and not (exceeds and _misread_that_day(before or 0.0, register, delta))
+            and delta <= step
+            and not (exceeds and _misread_that_day(before or 0.0, register, delta, day_m3))
         )
         low: _Fall | None = None
         counted = False
         if before is not None and register is not None:
             low = _low_reading_ended(
-                falls, levels, days, before, register, bucket, room, counter_up_to
+                falls, levels, days, before, register, bucket, room, day_m3, counter_up_to
             )
         if low is not None:
             counted = low.climbed_on
@@ -269,8 +301,10 @@ def _read_registers(
                 fall.climbed_on = fall.admitted < low.admitted
             restarts = [fall for fall in restarts if fall.climbed_on]
             levels = sorted(fall.stood for fall in restarts)
-        elif not counter and (delta < 0 or exceeds or delta > _MAX_STEP_M3):
-            spike = _took_back_a_spike(days, register, bucket, near_0)
+        elif not counter and (delta < 0 or exceeds or delta > step):
+            # Only a counter comes back between the days of a heavy user.
+            a_day = day_m3 if near_0 else _DAYS_WATER_M3
+            spike = _took_back_a_spike(days, register, bucket, near_0, a_day)
             if spike is not None and register is not None:
                 # Its fall is settled against the misread it ends, and
                 # holding it as well would cost the next day.
@@ -289,7 +323,7 @@ def _read_registers(
                 # again to what it had climbed until then. More than one step
                 # can hold is a register that started again twice.
                 until = delta - register if exceeds else 0.0
-                top = before + (until if until <= _MAX_STEP_M3 else 0.0)
+                top = before + (until if until <= step else 0.0)
                 # One day of a counter closes lower than the one before it
                 # without either being misread.
                 if near_0 or before > counter_up_to:
@@ -370,7 +404,7 @@ def _read_registers(
     return ([(day.start, day.m3) for day in days], judged - len(days), taken_back), levels
 
 
-def _misread_that_day(before: float, register: float, change: float) -> bool:
+def _misread_that_day(before: float, register: float, change: float, day_m3: float) -> bool:
     """Whether a counter that fell that day had misread, rather than started
     again from 0.
 
@@ -378,7 +412,7 @@ def _misread_that_day(before: float, register: float, change: float) -> bool:
     and the fall. One that starts again ends up there by chance alone.
     """
     top = before + change - register
-    return top > _DAYS_WATER_M3 and 0.0 <= register - before <= _DAYS_WATER_M3
+    return top > day_m3 and 0.0 <= register - before <= day_m3
 
 
 def _days_between(earlier: float, later: float | None) -> float:
@@ -401,6 +435,7 @@ def _low_reading_ended(
     register: float,
     bucket: float | None,
     room: float,
+    day_m3: float,
     counter_up_to: float,
 ) -> _Fall | None:
     """The fall that led to a low reading ``register`` shows to be over, if any.
@@ -427,7 +462,8 @@ def _low_reading_ended(
             days,
             bucket,
             room,
-            counter=fall.stood <= max(counter_up_to, _reach(others), 2.0 * alike),
+            day_m3,
+            counter=fall.stood <= max(counter_up_to, _reach(others, day_m3), 2.0 * alike),
         ):
             low = fall
         elif register < fall.stood:
@@ -443,6 +479,7 @@ def _came_back(
     days: list[_Day],
     bucket: float | None,
     room: float,
+    day_m3: float,
     *,
     counter: bool,
 ) -> bool:
@@ -460,7 +497,7 @@ def _came_back(
     depth = fall.stood - fall.low
     # What it climbed on the wrong register may be more than was drawn. A fall
     # no deeper than a day's water is over once the register is past it.
-    if climbed < depth - _DAYS_WATER_M3:
+    if climbed < depth - day_m3:
         return False
     since = [day.m3 for day in days[fall.admitted :] if day.m3 > 0.0 and day.start != fall.bucket]
     unseen = max(0.0, _days_between(fall.moved, bucket) - len(since)) * _AWAY_M3_PER_DAY
@@ -469,7 +506,7 @@ def _came_back(
         # A counter's own water takes it that far.
         return False
     water = register - fall.top
-    most = _DAYS_WATER_M3 + unseen
+    most = day_m3 + unseen
     if can_be_water and fall.climbed_on:
         # A climb of more water than way back is explained by water alone.
         most = min(most, fall.top - fall.low)
@@ -481,7 +518,7 @@ def _came_back(
             (not fall.near_0 and climbed <= _IMPLAUSIBLE_JUMP_M3) or water <= sum(since) + most
         )
     put_back = climbed > 2.0 * room and _within_days(fall.bucket, bucket)
-    if put_back and -_DAYS_WATER_M3 <= water <= most:
+    if put_back and -day_m3 <= water <= most:
         return True
     return sum(since) - _SUM_NOISE_M3 <= water <= sum(since) + most
 
@@ -512,7 +549,7 @@ def _settle_the_days_since(low: _Fall, days: list[_Day], water: float, *, counte
 
 
 def _took_back_a_spike(
-    days: list[_Day], register: float | None, bucket: float | None, near_0: bool
+    days: list[_Day], register: float | None, bucket: float | None, near_0: bool, day_m3: float
 ) -> tuple[int, float] | None:
     """Cap the admitted day ``register`` shows was a misread, if it shows one,
     and say which, and where the register stood before it.
@@ -553,13 +590,13 @@ def _took_back_a_spike(
         between = register >= max(before, high - day.m3) - _SUM_NOISE_M3
         if between:
             climb = max(0.0, day.m3 - (high - register))
-        elif not near_0 and abs(register - before) <= _DAYS_WATER_M3:
+        elif not near_0 and abs(register - before) <= day_m3:
             climb = max(0.0, register - before)
         else:
             continue
         on_top = sum(other.m3 for other in later)
         if (later or near_0 or not between) and (
-            day.m3 - climb <= _DAYS_WATER_M3 or day.m3 <= _DAYS_WATER_M3 + on_top
+            day.m3 - climb <= day_m3 or day.m3 <= day_m3 + on_top
         ):
             return None
         for other in later:

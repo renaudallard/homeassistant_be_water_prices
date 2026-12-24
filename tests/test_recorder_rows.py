@@ -505,6 +505,46 @@ async def test_a_counter_that_restarts_within_a_week_loses_no_days() -> None:
                 *[(6.2, 0.0, 0.3), (3.6,), (7.0, 0.0, 3.1)],
             ],
         ),
+        # Every night on a farm, or every few days.
+        (
+            0.1,
+            [
+                (4.1,),
+                *[(0.0, 1.0, m3) for m3 in (6.1, 5.2, 7.4, 3.9, 6.6, 5.3, 7.9, 4.4) * 2],
+                *[(0.0, 1.0, m3) for m3 in (12.1, 11.3, 4.8)],
+            ],
+        ),
+        (
+            0.1,
+            [
+                *[(4.1,), (10.2,), (0.0, 5.2), (12.6,), (16.5,), (0.0, 7.9), (12.3,)],
+                *[(0.0, 6.1), (11.0,), (0.0, 7.0), (0.0, 5.5), (13.3,)],
+            ],
+        ),
+        # Where nothing is drawn at weekends.
+        (
+            0.1,
+            [
+                *[(4.1,), (9.2,), (0.0, 5.2), (10.1,), (14.6,), (14.6,), (14.6,)],
+                *[(18.5,), (0.0, 4.4), (8.7,), (13.5,), (0.0, 4.2), (4.2,), (4.2,), (8.6,)],
+            ],
+        ),
+        # Once, or every night or every few days, on one that draws tens of m³ a
+        # day.
+        (
+            0.0,
+            [
+                *[(26.0,), (46.0,), (56.0, 0.0, 10.0), (44.0,)],
+                *[(64.0,), (97.0,), (132.0,), (152.0,), (172.0,)],
+            ],
+        ),
+        (
+            0.1,
+            [
+                (24.1,),
+                *[(0.0, 9.0, m3) for m3 in (34.2, 21.6, 38.7, 25.3, 31.4, 19.8, 40.2, 27.5) * 2],
+            ],
+        ),
     ],
 )
 async def test_a_counter_that_starts_again_from_0_keeps_every_day(
@@ -578,6 +618,25 @@ async def test_a_young_meter_that_misread_does_not_pass_for_a_restart() -> None:
     with patch(_ROWS, new=AsyncMock(return_value=rows)):
         total, *_ = await co._recorder_ytd_m3(None, "sensor.m", date(2026, 1, 1), date(2026, 6, 3))  # type: ignore[arg-type]
     assert total == pytest.approx(0.7)  # 1.0 -> 1.7
+
+
+@pytest.mark.parametrize(
+    ("daily", "too_high"), [(3.0, 20.0), (5.0, 40.0), (9.0, 50.0), (9.0, 60.0)]
+)
+async def test_a_farms_meter_is_read_right_after_days_too_high(
+    daily: float, too_high: float
+) -> None:
+    """What it draws meanwhile takes it nearly to where the misread did."""
+    days = []
+    for day in range(24):
+        noon, evening = (300.0 + daily * (day + share) for share in (0.8, 1.0))
+        noon += too_high if 12 <= day <= 16 else 0.0
+        evening += too_high if 11 <= day < 16 else 0.0
+        days.append((noon, evening))
+    total, *_ = await _year_to_date(
+        _compiled(date(2026, 6, 1), days, stood=300.0), date(2026, 6, 30)
+    )
+    assert total == pytest.approx(24 * daily)
 
 
 async def test_a_year_a_counter_restarted_in_is_offered() -> None:
@@ -895,6 +954,35 @@ async def test_a_new_meter_that_reads_0_counts_only_its_climb() -> None:
     assert total == pytest.approx(1.3)  # 0.8 -> 2.1
 
 
+async def test_a_meter_replaced_on_a_farm_counts_what_one_draws() -> None:
+    """On that day it is no more than three times what it draws on most."""
+    drawn = (4.1, 5.2, 4.4, 7.4, 3.9, 6.6, 5.3, 4.2, 4.4)
+    days = [(round(800.0 + sum(drawn[: n + 1]), 1),) for n in range(len(drawn))]
+    days += [(round(800.0 + sum(drawn) + 0.2, 1), 0.0, 9.9), (14.2,)]
+    total, *_ = await _year_to_date(
+        _compiled(date(2026, 6, 1), days, stood=800.0), date(2026, 6, 11)
+    )
+    assert total == pytest.approx(sum(drawn) + 0.2 + 14.2)
+
+
+async def test_a_meter_misread_most_days_is_no_farm() -> None:
+    """What it reads too low that night is not what it draws in a day."""
+    days = [(40.3,), (5.0,), (40.9,), (5.0,), (41.5,), (41.8,), (42.1,), (42.4,), (42.7,), (5.0,)]
+    total, *_ = await _year_to_date(
+        _compiled(date(2026, 6, 1), days, stood=40.0), date(2026, 6, 10)
+    )
+    assert total == pytest.approx(2.7)  # 40.0 -> 42.7
+
+
+async def test_a_young_meter_at_0_for_a_moment_every_night_is_no_farm() -> None:
+    """All it ever measured is not what it draws in a day, or the first of
+    those nights would count it."""
+    nights = [(0.0, round(14.1 + 0.3 * n, 1)) for n in range(1, 10)]
+    rows = _compiled(date(2026, 6, 1), nights, stood=14.1)
+    total, *_ = await _year_to_date(rows, date(2026, 6, 9))
+    assert total == pytest.approx(8 * 0.3)
+
+
 @pytest.mark.parametrize(
     ("first", "old", "counted"),
     [
@@ -1112,14 +1200,19 @@ async def test_a_bucket_dated_after_the_window_is_not_billed_into_it() -> None:
     assert round(asked, 3) == 0.7
 
 
-async def test_a_year_whose_every_bucket_is_refused_is_unreadable_not_empty() -> None:
+@pytest.mark.parametrize("register", [400.3, 12.3])
+async def test_a_year_whose_every_bucket_is_refused_is_unreadable_not_empty(
+    register: float,
+) -> None:
     """A meter still at 0 when each day closes poisons every bucket; that is not zero.
 
     Its register at the end of the day before is the dip itself, so there
-    is no climb to read the day's water from.
+    is no climb to read the day's water from. Nor does a young one draw all
+    it ever measured every day.
     """
     rows = [
-        _row(date(2026, 1, 1 + n), change=400.3, state=0.0, total=400.3 * (n + 1)) for n in range(5)
+        _row(date(2026, 1, 1 + n), change=register, state=0.0, total=register * (n + 1))
+        for n in range(5)
     ]
     with (
         patch(_ROWS, new=AsyncMock(return_value=rows)),

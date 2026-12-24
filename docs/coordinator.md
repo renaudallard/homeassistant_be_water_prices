@@ -289,7 +289,11 @@ recorder failed to answer. `_row_change` reads a change within
 `_SUM_NOISE_M3` (1e-6 m³) of zero as zero, since after adjusted statistics
 a day that stood still can come out one float step off it.
 `_admitted_changes` then decides which buckets are water, by what the
-register did:
+register did. What can pass for a day's water (`_days_water`) is 2 m³, or
+on a meter that draws more, three times what it draws at least on two days
+of three. Days that added the whole register without ending below the one
+before tell nothing of that, and a week of others has to be known. One step
+is 30 m³, or a day's water where that is more.
 
 - A first bucket whose change is the meter's whole running total is
   dropped, unless that is less than its register and no more than 30 m³. The
@@ -302,12 +306,12 @@ register did:
   register below zero, as imported history leaves it, is not measured
   against). It counts the climb from the register before. When it ends
   below that one, or none is known, it counts its change if the days since
-  the register last moved can have drawn as much, 2 m³ and 1 m³ more for
-  each one in between, and is refused if they cannot. An entity keeps its
+  the register last moved can have drawn as much, a day's water and 1 m³ more
+  for each one in between, and is refused if they cannot. An entity keeps its
   old reading on some of those days, and on others has none and no bucket.
 - A register that came down is remembered (`_Fall`) until it is back where it
-  stood, however long after. Back by a jump no more than 2 m³ short of the
-  fall it was a low reading (`_low_reading_ended`), and the climb from where
+  stood, however long after. Back by a jump no more than a day's water short of
+  the fall it was a low reading (`_low_reading_ended`), and the climb from where
   it stood is the water since. A fall no deeper than that is over once the
   register is past it, however it got there. The days in between keep what
   they climbed on the wrong register and the bucket it came back in holds the
@@ -322,39 +326,40 @@ register did:
   - A register that had climbed on from near 0 may be a new meter or a counter
     that started again, so it has to land right where the water of the days
     since would have taken it, or within a week of the fall where it was when
-    it fell or up to 2 m³ lower, as a counter does that has the total it lost
-    put back.
+    it fell or up to a day's water lower, as a counter does that has the total
+    it lost put back.
   - Up to 30 m³ from near 0 can be water too. On a counter known by its other
     restarts it is, and so is a climb the days since can have drawn.
 - A bucket a later register shows was a misread keeps only its climb
   (`_took_back_a_spike`: the last admitted one, or one up to
   `_MISREAD_DAYS` (7) back). The register shows it by coming back between
-  where that day began and ended, or within 2 m³ of where it began, and one
-  that ends a little below that is remembered as a fall. When days came after
-  it, or the register is back near 0 where a counter that started again stands
-  too, only for a jump more than 2 m³ above all the water of those days, more
-  than 2 m³ of which goes.
+  where that day began and ended, or within a day's water of where it began,
+  and one that ends a little below that is remembered as a fall. When days came
+  after it, or the register is back near 0 where a counter that started again
+  stands too, only for a jump more than a day's water above all the water of
+  those days, more than a day's water of which goes. Unless it is back near 0
+  that is 2 m³ on any meter: no counter comes back between days that draw more.
 - A bucket claiming more than `_IMPLAUSIBLE_JUMP_M3` (100 m³) plus 1 m³ per
   day without a bucket is refused (`_exceeds_a_day`).
 
 A counter that starts again from 0 every so often without saying so looks
 like a meter replaced each time. `_read_registers` notes every fall to
-near 0, 2 m³ or less, that the register climbs on from, and drops those
+near 0, a day's water or less, that the register climbs on from, and drops those
 that turn out to be part of a misread. The fall being judged is no evidence
 of its own: the counter is known by its other restarts, one from no higher and
 at least half as high or its `_reach`, twice the second highest level it
-restarted from and 2 m³ more. With two or more left the rows are gone through
+restarted from and a day's water. With two or more left the rows are gone through
 again, and a bucket's change is taken as it comes while its register is
 within `_reach`, and the one before was too or it has just fallen to near 0.
 The sum of a `total` sensor follows such a counter down, so there a fall of
 more than a tenth counts the register it ends on.
 
-A counter can misread as well. A bucket that adds more than 30 m³ is no water
+A counter can misread as well. A bucket that adds more than one step is no water
 of it. Nor is it a restart, of a register not known as a counter either, when
 one that climbed by more than that from one day to the next comes down by more
 than a tenth within `_MISREAD_DAYS`. A bucket it falls in is a misread
-(`_misread_that_day`) when it closes up to 2 m³ above where it began, where its
-water would have taken it without the climb and the fall.
+(`_misread_that_day`) when it closes up to a day's water above where it began,
+where its water would have taken it without the climb and the fall.
 
 `_recorder_ytd_m3` sums what was admitted since 1 January and returns it
 with the amount taken back and the start of the year's first bucket, `None`
