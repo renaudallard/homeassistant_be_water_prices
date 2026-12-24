@@ -115,6 +115,7 @@ def _migrate_cycle_to_v2(old: dict[str, Any]) -> dict[str, Any]:
             "stepped_at",
             "seen_at",
             "started_at",
+            "arbitrate",
             "card",
         ):
             # Carried when it is there, and not invented when it is not.

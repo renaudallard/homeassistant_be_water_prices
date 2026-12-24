@@ -221,33 +221,36 @@ stored with the cycle (`card`) so a restart in December still knows it.
 `_priced_on` also keeps a round that crosses midnight on 31 December
 priced in the year it was folded for.
 
-`_compute_ytd` resolves the meter, moves the live subscription if the
-meter changed, and returns nothing without one. It asks the recorder
-(`_recorder_ytd_m3`, 1 January to today) only when the record cannot
-answer on its own: another meter or year, no frame, no reading, a frame
-that has fallen behind the published figure, a large step whose hour is
-compiled by now, or `_ytd_arbitrate`. That is left set for the next tick by a
-query that fails and by an answer there is nothing to weigh on: no reading
-above 0, or no bucket since yesterday. After that query it reads the meter
-again, folds, and saves the record when it changed. If a meter event moved
-the cycle during the save, it folds once more with no evidence and publishes
-the cycle as it stands.
+`_compute_ytd` resolves the meter, moves the live subscription if the meter
+changed, and returns nothing without one. It asks the recorder
+(`_recorder_ytd_m3`, 1 January to today) only when the record cannot answer on
+its own: another meter or year, no frame, no reading, a frame that has fallen
+behind the published figure, a large step whose hour is compiled by now, or
+`_ytd_arbitrate`. That is cleared once the recorder has answered, and stays set
+for the next tick when the query fails, when there is nothing to weigh the
+answer on (no reading above 0, or no bucket since yesterday) and when a meter
+event was folded meanwhile, which may have asked something else. After that
+query it reads the meter again, folds, and saves the record when it changed. If
+a meter event moved the cycle during the save, it folds once more with no
+evidence and publishes the cycle as it stands.
 
 The YTD Store is `_YtdStore`. Its shape moves on the minor version
-(`_YTD_STORE_MINOR_VERSION`), so an older release meets a newer record
-without a failed setup.
-`_migrate_cycle_to_v2` folds the eight-key record of minor 1 (separate live
-and recorder-served marks with their own year stamps) into one record,
-picking the newer year and the larger figure in it. A record that already
-has the new keys (`m3` or `offset_m3`) is passed through, whatever minor
-version a rolled-back release stamped on it. `async_load_ytd_state`
-drops a record `_cycle_from_record` cannot read rather than fail setup,
-and sets `_ytd_arbitrate` again for a swap no tick has dated yet, and for a
-record that does not say when its days began. It moves `stepped_at` up to
-now, since the hours Home Assistant was down for are compiled after it
-starts. The tick saves on change, a meter event schedules a save
-`_YTD_SAVE_DELAY_S` (30 s) later, and `async_unload_entry` flushes through
-`async_save_ytd_state`.
+(`_YTD_STORE_MINOR_VERSION`), so an older release meets a newer record without
+a failed setup. `_migrate_cycle_to_v2` folds the eight-key record of minor 1
+(separate live and recorder-served marks with their own year stamps) into one
+record, picking the newer year and the larger figure in it. A record that
+already has the new keys (`m3` or `offset_m3`) is passed through, whatever
+minor version a rolled-back release stamped on it. The record holds
+`_ytd_arbitrate` as well (`arbitrate`), or a question would be lost when Home
+Assistant restarts before the tick that asks it; an older record, which does
+not say, has the recorder asked once. `async_load_ytd_state` drops a record
+`_cycle_from_record` cannot read rather than fail setup, and moves `stepped_at`
+up to now, since the hours Home Assistant was down for are compiled after it
+starts. The tick saves on change, a question raised being one, a meter event
+that changed the record schedules a save `_YTD_SAVE_DELAY_S` (30 s) later
+whether or not the figure moved, and `async_unload_entry` flushes through
+`async_save_ytd_state`. A report that changes nothing schedules none: a meter
+can make one every few seconds.
 
 ### Live tracking
 

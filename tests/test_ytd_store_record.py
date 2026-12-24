@@ -199,6 +199,22 @@ async def test_an_older_record_has_the_recorder_asked_once(
         assert recorder.await_count == asked
 
 
+@pytest.mark.parametrize("arbitrate", [True, False, None])
+async def test_what_was_left_to_ask_the_recorder_is_asked_after_a_restart(
+    arbitrate: bool | None,
+) -> None:
+    """A step taken on sight, or a meter that was replaced. An older record
+    does not say, and has it asked once."""
+    record = {"meter": "sensor.water_meter", "year": 2026, "m3": 45.0, "offset_m3": 1000.0}
+    if arbitrate is not None:
+        record["arbitrate"] = arbitrate
+    coordinator = WaterCoordinator.__new__(WaterCoordinator)
+    coordinator._store = AsyncMock()
+    coordinator._store.async_load.return_value = record
+    await coordinator.async_load_ytd_state()
+    assert coordinator._ytd_arbitrate is (arbitrate is not False)
+
+
 @pytest.mark.parametrize("stepped", [True, False])
 async def test_a_step_waits_for_its_hour_again_after_a_restart(stepped: bool) -> None:
     """The hours Home Assistant was down for are compiled after it starts,
@@ -257,10 +273,12 @@ def test_a_saved_record_holds_everything_the_cycle_does() -> None:
         started_at=1_759_000_000.0,
     )
     coordinator = WaterCoordinator.__new__(WaterCoordinator)
-    coordinator._ytd, coordinator._ytd_card = cycle, None
+    coordinator._ytd, coordinator._ytd_card, coordinator._ytd_arbitrate = cycle, None, True
     record = coordinator._cycle_state()
     assert all(record[key] is not None for key in asdict(cycle))
-    assert _cycle_from_record(_migrate_cycle_to_v2(record)) == cycle
+    migrated = _migrate_cycle_to_v2(record)
+    assert _cycle_from_record(migrated) == cycle
+    assert migrated["arbitrate"] is True
 
 
 def test_when_the_meter_was_last_seen_survives_a_restart() -> None:

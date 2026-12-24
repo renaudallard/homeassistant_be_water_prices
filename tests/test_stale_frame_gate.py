@@ -167,6 +167,100 @@ async def test_a_large_step_has_the_recorder_asked_once_its_hour_is_compiled(
     assert published == pytest.approx([30.0, 10.1, 10.1, 10.1])
 
 
+async def test_a_question_raised_on_its_own_is_saved(hass: HomeAssistant) -> None:
+    """A counter that starts again from 0 moves no figure. A pool can bring it
+    back to where it stood while Home Assistant is off, and nothing would ask
+    for the water it drew before that."""
+    async with _metered_year(hass, reading=30.0, published=30.0, offset=0.0) as (
+        coordinator,
+        _recorder,
+    ):
+        coordinator._cycle_dirty = True
+        await coordinator.async_save_ytd_state()
+        asked = [(await coordinator._store.async_load())["arbitrate"]]
+        hass.states.async_set("sensor.water_meter", "0.2")
+        await hass.async_block_till_done()
+        assert coordinator.data.ytd_consumption_m3 == 30.0
+        # Without an unload: Home Assistant stops without one.
+        asked.append((await coordinator._store.async_load())["arbitrate"])
+    assert asked == [False, True]
+
+
+async def test_a_report_that_changes_nothing_writes_nothing(hass: HomeAssistant) -> None:
+    """A meter can say the same again every few seconds, with its signal
+    strength in an attribute. Until the next daily refresh each of those put
+    off the write the last draw had scheduled, or brought another one."""
+    async with _metered_year(hass, reading=1010.0, published=10.0, offset=1000.0) as (
+        coordinator,
+        _recorder,
+    ):
+        with patch.object(coordinator._store, "async_delay_save") as scheduled:
+            for signal, reading in enumerate(("1010.1", "1010.1", "1010.1", "1010.2")):
+                hass.states.async_set("sensor.water_meter", reading, {"signal": signal})
+                await hass.async_block_till_done()
+    assert scheduled.call_count == 2
+
+
+async def test_a_report_during_an_unload_writes_nothing_later(hass: HomeAssistant) -> None:
+    """The entry can be set up again before that write would land."""
+    async with _metered_year(hass, reading=1010.0, published=10.0, offset=1000.0) as (
+        coordinator,
+        _recorder,
+    ):
+        assert await hass.config_entries.async_unload(coordinator.entry.entry_id)
+        hass.states.async_set("sensor.water_meter", "1010.1")
+        with patch.object(coordinator._store, "async_delay_save") as scheduled:
+            coordinator._recompute_live_ytd(hass.states.get("sensor.water_meter"))
+    scheduled.assert_not_called()
+
+
+@pytest.mark.parametrize("reading", ["1030.0", "1055.0"])
+async def test_a_question_stands_while_the_recorder_looks(
+    hass: HomeAssistant, reading: str
+) -> None:
+    """Home Assistant can stop before the answer is in, or a reading come in
+    that raises the next one."""
+    async with _metered_year(hass, reading=1030.0, published=30.0, offset=1000.0) as (
+        coordinator,
+        recorder,
+    ):
+        coordinator._ytd_arbitrate = True
+
+        async def looking(*_args: Any, **_kwargs: Any) -> tuple[float, float, float]:
+            hass.states.async_set("sensor.water_meter", reading)
+            await hass.async_block_till_done()
+            assert coordinator._cycle_state()["arbitrate"] is True
+            return 30.0, 0.0, _jan_1()
+
+        recorder.side_effect = looking
+        await coordinator._compute_ytd(_fresh_tariff())
+        assert coordinator._ytd_arbitrate is (reading == "1055.0")
+
+
+async def test_a_frame_built_while_the_recorder_looks_has_it_asked_again(
+    hass: HomeAssistant,
+) -> None:
+    """The meter comes back meanwhile. The answer can hold a misread whose
+    correction the recorder has yet to compile, and the frame repeats it."""
+    async with _metered_year(hass, reading=1030.0, published=30.0, offset=1000.0) as (
+        coordinator,
+        recorder,
+    ):
+        hass.states.async_set("sensor.water_meter", "unavailable")
+        await hass.async_block_till_done()
+        coordinator._ytd = replace(coordinator._ytd, offset_m3=None, recorder_hwm=30.0)
+
+        async def looking(*_args: Any, **_kwargs: Any) -> tuple[float, float, float]:
+            hass.states.async_set("sensor.water_meter", "1030.0")
+            await hass.async_block_till_done()
+            return 30.0, 0.0, _jan_1()
+
+        recorder.side_effect = looking
+        await coordinator._compute_ytd(_fresh_tariff())
+        assert coordinator._ytd.offset_m3 == 1000.0
+        assert coordinator._ytd_arbitrate is True
+
+
 async def test_a_query_that_fails_leaves_the_question_to_the_next_tick(
     hass: HomeAssistant,
 ) -> None:

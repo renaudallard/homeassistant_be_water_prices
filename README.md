@@ -554,8 +554,9 @@ you paid is worth more than a tidy chart.
   the year alone: rebuilding the frame on that value would hold the meter
   against the lowered figure once it came back, and the year would stay
   short until January. What there was to ask the recorder is then asked at
-  the next one. The 0 is refused on its own because a confirmed
-  swap leaves the frame below zero, where every reading sits inside it.
+  the next one, after a restart too. The 0 is refused on its own because
+  a confirmed swap leaves the frame below zero, where every reading sits
+  inside it.
   There used to be another condition, about water the recorder could not
   account for, and it turned out to be answering a
   question that never arises: Home Assistant carries a meter's running

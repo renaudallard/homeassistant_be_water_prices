@@ -570,8 +570,7 @@ def _fold(
     if swapped:
         # The year restarts on the new meter, so a recorder total spanning
         # the old one says nothing about it. Nor is it kept as one: the next
-        # tick has to ask, and after a restart it asks where the record holds
-        # no answer.
+        # tick has to ask.
         recorder_m3 = None
 
     # Days that begin after the year did say nothing of the water before
