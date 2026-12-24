@@ -284,6 +284,71 @@ def test_an_open_issue_without_a_marker_gets_a_comment(gh: dict[str, Path], tmp_
     assert "<!-- ci-fingerprint: " in gh["posted"].read_text()
 
 
+_CUT = "\n_The rest does not fit in an issue: see the run._\n"
+
+
+@pytest.mark.parametrize("is_open", [False, True])
+@pytest.mark.parametrize(
+    "rows",
+    [
+        "".join(f"    | {n} | {'x' * 90} |\n" for n in range(1800)),
+        "".join(f"    | {n} | {'é' * 90} |\n" for n in range(1800)),
+        "".join(f"    | {n} | {chr(0x1F600) * 90} |\n" for n in range(1800)),
+        f"    | aiem | {'9' * 90000} |\n",
+        f"    | aiem | {'9' * 65470} |\n",
+        f"```js\n{'x' * 70000}\n",
+    ],
+    ids=["one byte", "two bytes", "four bytes", "one row", "short of the marker", "no fence"],
+)
+def test_a_report_too_long_for_github_is_cut_and_filed(
+    gh: dict[str, Path], tmp_path: Path, rows: str, is_open: bool
+) -> None:
+    """GitHub refuses a text over 65,536 characters, and a failure with a
+    report that long was filed nowhere. A row quotes the value a reader
+    failed on, whatever its length: 90,000 digits in one of AIEM's cells
+    were a row of 90 kB."""
+    body = tmp_path / "body.md"
+    whole = f"## Run\n\n```\n{rows}\n```\n"
+    body.write_text(whole)
+    # Of the whole report: two that differ past the cut are two failures.
+    marker = _marker(body)
+    assert len(f"{whole}\n{marker}\n") > 65536
+    if is_open:
+        gh["open"].write_text("7\n")
+        gh["issue"].write_text(_issue_with("old body", []))
+    result = _run(gh, "--label", "l", "--title", "t", "--body", str(body))
+    assert result.returncode == 0, result.stderr
+    assert _calls(gh)[-1] == ("comment" if is_open else "create")
+    # The cut can split a character.
+    posted = gh["posted"].read_text(errors="replace")
+    assert len(posted) <= 65536
+    kept, closed, rest = posted.rpartition("\n```\n")
+    assert closed
+    assert rest == f"{_CUT}\n{marker}\n"
+    assert len(kept.encode()) > 61000
+    assert whole.startswith(kept.rstrip("\N{REPLACEMENT CHARACTER}"))
+
+
+def test_a_long_text_with_no_code_block_gets_none(gh: dict[str, Path], tmp_path: Path) -> None:
+    body = tmp_path / "body.md"
+    body.write_text("x" * 70000)
+    marker = _marker(body)
+    result = _run(gh, "--label", "l", "--title", "t", "--body", str(body))
+    assert result.returncode == 0, result.stderr
+    assert gh["posted"].read_text() == f"{'x' * 62000}\n{_CUT}\n{marker}\n"
+
+
+def test_a_report_that_fits_is_posted_whole(gh: dict[str, Path], tmp_path: Path) -> None:
+    body = tmp_path / "body.md"
+    whole = "## Run\n\n```\n" + "x" * 61983 + "\n```\n"
+    assert len(whole) == 62000
+    body.write_text(whole)
+    marker = _marker(body)
+    result = _run(gh, "--label", "l", "--title", "t", "--body", str(body))
+    assert result.returncode == 0, result.stderr
+    assert gh["posted"].read_text() == f"{whole}\n{marker}\n"
+
+
 def test_missing_arguments_fail_loudly(gh: dict[str, Path]) -> None:
     result = _run(gh, "--label", "l")
     assert result.returncode == 2

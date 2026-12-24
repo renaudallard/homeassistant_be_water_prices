@@ -321,6 +321,11 @@ comment and a comment repeating the last marker kept the same failure
 quiet for another week; and only the last marker of a post, the one the
 script writes, since a report can quote one.
 
+GitHub refuses a text over 65,536 characters, so the script cuts one at
+62,000 bytes, closes the code block the cut left open and says that the
+rest is in the run. The fingerprint, when no file is named for it, is that
+of the whole text.
+
 ### Runner limits
 
 Water-link's CDN answers HTTP 403 to GitHub's runner addresses. The live

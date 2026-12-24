@@ -38,6 +38,19 @@ done
 fingerprint=$(sha256sum "${fingerprint_file:-$body}" | cut -c1-16)
 marker="<!-- ci-fingerprint: $fingerprint -->"
 
+# GitHub refuses a text over 65,536 characters, and nothing is filed then. A
+# report quotes what a utility serves, and a value on a broken page can be
+# longer than that alone. A longer text is cut, and the code block the
+# workflows post a report in is closed again when the cut took its end.
+if [ "$(wc -c < "$body")" -gt 62000 ]; then
+  kept=$(head -c 62000 "$body")
+  {
+    printf '%s\n' "$kept"
+    [ $(($(grep -c '^```$' <<< "$kept") % 2)) -eq 0 ] || echo '```'
+    printf '\n%s\n' '_The rest does not fit in an issue: see the run._'
+  } > "$body"
+fi
+
 gh label create "$label" \
   --color FBCA04 \
   --description "Auto-filed by ${workflow:-CI}" \
