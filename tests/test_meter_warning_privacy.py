@@ -84,6 +84,7 @@ def _warned(caplog: pytest.LogCaptureFixture, words: str) -> list[str]:
 
 
 def _fold_round(cycle: _YtdCycle, reading: float | None) -> None:
+    jan_1 = dt_util.start_of_local_day(date(2026, 1, 1)).timestamp()
     _fold(
         cycle,
         now_year=2026,
@@ -91,7 +92,7 @@ def _fold_round(cycle: _YtdCycle, reading: float | None) -> None:
         reading=reading,
         recorder_m3=10.0,
         recorder_taken_back=0.0,
-        recorder_since=dt_util.start_of_local_day(date(2026, 1, 1)).timestamp(),
+        recorder_since=jan_1,
         recorder_has_statistic=True,
         recorder_ok=True,
         hold_m3=None,
@@ -99,7 +100,7 @@ def _fold_round(cycle: _YtdCycle, reading: float | None) -> None:
         hold_span_s=0.0,
         run_m3=None,
         elapsed_s=0.0,
-        now_ts=0.0,
+        now_ts=jan_1,
         high_m3=None,
         basis="b",
         cost_of=lambda m3: m3,

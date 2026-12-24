@@ -137,20 +137,7 @@ def test_a_record_written_before_the_new_keys_can_still_be_corrected() -> None:
         }
     )
     assert restarted is not None
-    assert restarted.recorder_since is None
-
-    # A newer one says when, or that no answer has yet.
-    unanswered = _cycle_from_record(
-        {
-            "meter": "sensor.water_meter",
-            "year": 2026,
-            "m3": 40.0,
-            "offset_m3": 1000.0,
-            "recorder_since": None,
-        }
-    )
-    assert unanswered is not None
-    assert unanswered.recorder_since is None
+    assert restarted.recorder_since == 1_759_000_000.0
 
 
 async def test_an_older_record_has_the_recorder_asked_once(

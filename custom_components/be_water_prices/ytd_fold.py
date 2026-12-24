@@ -145,7 +145,7 @@ class _YtdCycle:
     # lost some of the year, and recorder_since tells which.
     recorder_hwm: float | None = None
     # Start of the first bucket behind that answer, as epoch seconds, or
-    # until there is one the moment a first reading started the year. A
+    # until there is one the moment the year's first frame was built. A
     # database that lost some of the year begins later than it did, so a
     # lower answer that begins as early is one a misread was corrected in.
     recorder_since: float | None = None
@@ -472,7 +472,6 @@ def _fold(
             # simply could not read, and anchoring would discard it.
             offset = reading
             candidate = 0.0
-            since = now_ts
     else:
         hold_run = 0
         hold_span_s = 0.0
@@ -546,24 +545,26 @@ def _fold(
             # has the tick ask which.
             arbitrate = True
 
+    if since is None and offset is not None:
+        # Days that begin after the year did say nothing of the water before
+        # them: a meter given a state class in June has statistics from June.
+        # So a year with a frame is dated, by this round until an answer does.
+        since = now_ts
     if swapped:
         # The year restarts on the new meter, so a recorder total spanning
         # the old one says nothing about it. Nor is it kept as one: the next
         # tick has to ask.
         recorder_m3 = None
 
-    # Days that begin after the year did say nothing of the water before
-    # them: a meter given a state class in June has statistics from June.
-    # A year that restarted dates itself until an answer does. Within a day
-    # they are the same days: a bucket is dated by its midnight, the next one
-    # for a year that started late in the evening, and a change of time zone
-    # moves them all. And where they hold all the year has there was no water
-    # before them, as with a meter bought in June.
-    began = started_at if since is None else since
+    # Whether the answer's days begin later than the year. Within a day they
+    # are the same days: a bucket is dated by its midnight, the next one for a
+    # year that started late in the evening, and a change of time zone moves
+    # them all. And where they hold all the year has there was no water before
+    # them, as with a meter bought in June.
     begins_late = (
-        began is not None
+        since is not None
         and recorder_since is not None
-        and recorder_since - began >= _SECONDS_PER_DAY
+        and recorder_since - since >= _SECONDS_PER_DAY
         and mark is not None
         and recorder_m3 is not None
         and mark - recorder_m3 > _RECORDER_LAG_M3
@@ -576,7 +577,7 @@ def _fold(
         and (
             recorder_hwm is None
             or recorder_m3 + recorder_taken_back >= recorder_hwm - 1e-6
-            or (since is not None and whole)
+            or whole
         )
     ):
         # A recorder answer only climbs while its history is intact, since
@@ -609,12 +610,9 @@ def _fold(
         # Year, or one with no state class whose reading stepped back a
         # little, had its year taken down to nothing and saved that way.
         recorder_hwm = recorder_m3 + recorder_taken_back
-        since = began if begins_late or recorder_since is None else recorder_since
-        if (
-            candidate is not None
-            and candidate - recorder_m3 > _RECORDER_LAG_M3
-            and (whole or mark is None or recorder_m3 >= mark)
-        ):
+        if whole:
+            since = recorder_since
+        if whole and candidate is not None and candidate - recorder_m3 > _RECORDER_LAG_M3:
             # Published figures are the maximum of what a round holds, so
             # without this the recorder loses to the reading rather than
             # settling it: a meter 90 m3 above where it stands pinned the

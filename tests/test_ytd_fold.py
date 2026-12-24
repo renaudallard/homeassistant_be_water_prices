@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import random
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -123,7 +124,8 @@ def _anchored(
 
     ``away_s`` is how long ago the meter was last seen, which is what the
     step bound is scaled by. ``started_at`` is when a restart of the year
-    began the figure, None for 1 January.
+    began the figure, None for 1 January, which is also when its days begin
+    unless ``recorder_since`` says otherwise.
     """
     return _YtdCycle(
         meter=_METER,
@@ -133,7 +135,7 @@ def _anchored(
         offset_m3=offset_m3,
         basis=_BASIS,
         recorder_hwm=recorder_hwm,
-        recorder_since=recorder_since,
+        recorder_since=recorder_since or started_at or _JAN_1,
         seen_at=_NOW_TS - away_s,
         started_at=started_at,
     )
@@ -1757,7 +1759,7 @@ def test_statistics_that_stopped_do_not_bring_the_year_down() -> None:
 def test_a_recorder_below_its_own_previous_answer_is_a_database_that_lost_some() -> None:
     """Consumption accumulates, so a healthy answer never goes backwards."""
     purged = _anchored(130.0, 1000.0, recorder_hwm=120.0)
-    out = _round(purged, reading=1041.0, recorder_m3=41.0)
+    out = _round(purged, reading=1041.0, recorder_m3=41.0, recorder_since=_JAN_1 + 90 * _DAY_S)
 
     assert out.m3 == 130.0
     assert out.cycle.recorder_hwm == 120.0  # and the high-water mark stands
@@ -1877,12 +1879,29 @@ def test_an_answer_that_has_not_seen_the_step_leaves_it_standing(
     assert out.m3 == pytest.approx(year)
 
 
+def test_a_step_on_a_tick_whose_answer_has_not_seen_it_is_asked_about_again() -> None:
+    out = _round(_anchored(20.0, 1000.0), reading=1045.0, recorder_m3=20.2, recorder_since=None)
+    assert out.m3 == 45.0
+    assert out.arbitrate is True
+
+
 @pytest.mark.parametrize("reading", [None, 0.0, 5.0])
 def test_a_tick_without_the_meter_lowers_no_year(reading: float | None) -> None:
     """Out of sight, or on a reading below the year's frame."""
     cycle = _anchored(45.0, 1000.0, recorder_hwm=19.0, recorder_since=_JAN_1)
     out = _round(cycle, reading=reading, recorder_m3=20.6)
     assert (out.m3, out.cycle.offset_m3) == (45.0, 1000.0)
+
+
+def test_a_year_is_dated_once_a_reading_frames_it() -> None:
+    """Statistics that stopped say what the year has, and not since when."""
+    served = _round(_YtdCycle(), recorder_m3=12.0, recorder_since=None)
+    assert (served.m3, served.cycle.recorder_since) == (12.0, None)
+    # The next answer has its days, and is believed though it is lower.
+    later = _round(served.cycle, recorder_m3=11.5)
+    assert (later.cycle.recorder_hwm, later.cycle.recorder_since) == (11.5, _JAN_1)
+    framed = _round(served.cycle, reading=1012.0, now_ts=_NOW_TS + _DAY_S)
+    assert framed.cycle.recorder_since == _NOW_TS + _DAY_S
 
 
 @pytest.mark.parametrize("statistic", [True, False])
@@ -1917,6 +1936,30 @@ def test_a_year_that_began_on_a_misread_comes_back_down(day: int) -> None:
     )
     assert out.m3 == 0.4
     assert out.cycle.recorder_since == began
+
+
+@pytest.mark.parametrize("answer", [None, 0.0])
+def test_a_year_begun_before_the_recorder_had_days_is_none_of_june_s(answer: float | None) -> None:
+    """The first tick of the year frames the meter, on a figure of the live
+    path or on the 0.0 of a meter without statistics.
+
+    A state class added in June, and a heavy day after it that has the
+    recorder asked, took the year down to the water since June.
+    """
+    last_year = _YtdCycle(meter=_METER, year=_YEAR - 1, m3=24.0, offset_m3=900.0)
+    year = _round(
+        last_year,
+        reading=1000.0,
+        recorder_m3=answer,
+        recorder_since=None,
+        recorder_has_statistic=False,
+        now_ts=_JAN_1 + 600.0,
+    )
+    assert year.cycle.recorder_since == _JAN_1 + 600.0
+
+    june = replace(year.cycle, m3=54.0)
+    out = _round(june, reading=1054.3, recorder_m3=9.0, recorder_since=_JAN_1 + 160 * _DAY_S)
+    assert out.m3 == pytest.approx(54.3)
 
 
 def test_days_that_begin_in_june_do_not_lower_a_year_since_january() -> None:
@@ -1958,7 +2001,13 @@ def test_days_that_hold_all_the_year_has_are_its_days() -> None:
 
 def test_a_take_back_does_not_excuse_a_database_that_lost_more() -> None:
     purged = _anchored(130.0, 1000.0, recorder_hwm=120.0)
-    out = _round(purged, reading=1041.0, recorder_m3=41.0, recorder_taken_back=5.0)
+    out = _round(
+        purged,
+        reading=1041.0,
+        recorder_m3=41.0,
+        recorder_taken_back=5.0,
+        recorder_since=_JAN_1 + 90 * _DAY_S,
+    )
 
     assert out.m3 == 130.0
     assert out.cycle.recorder_hwm == 120.0
@@ -2164,4 +2213,4 @@ def test_a_swap_leaves_the_old_meter_s_history_behind() -> None:
     assert out.swapped is True
     assert out.m3 == 0.0
     assert out.cycle.recorder_hwm is None
-    assert out.cycle.recorder_since is None
+    assert out.cycle.recorder_since == out.cycle.started_at == _NOW_TS

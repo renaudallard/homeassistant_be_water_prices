@@ -139,12 +139,12 @@ belongs to, the `year` that dates the whole record, the published figure `m3`
 (a high-water mark), the cost floor `cost`, the frame `offset_m3` (a live
 reading `r` counts as `r - offset_m3` for the year), `basis` (what the floor
 was priced for), `recorder_hwm` (the last answer the recorder gave this year
-that was believed), `recorder_since` (the start of its first bucket, or until
-there is one the moment a first reading started the year; 1 January for a
-record from before the field), `seen_at` (when a reading was last placed) and
-`started_at` (when a swap restarted the year, or when a meter the recorder
-holds no statistics for started it empty; `None` means 1 January). A record
-stamped with an earlier year keeps its fields but none of them count.
+that was believed), `recorder_since` (the start of the first bucket of the
+answer the year goes by, or until there is one the moment its first frame was
+built), `seen_at` (when a reading was last placed) and `started_at` (when a
+swap restarted the year, or when a meter the recorder holds no statistics for
+started it empty; `None` means 1 January). A record stamped with an earlier
+year keeps its fields but none of them count.
 
 `_fold` is the whole rule, a pure function with no clock and no I/O. Both
 callers hand it the evidence they have: the daily tick a reading and maybe
@@ -186,14 +186,12 @@ a recorder answer, a meter event a reading only. In outline:
   database that lost some of the year begins later. It then beats a reading
   more than 2 m³ above it.
 - An answer whose days are the year's also lowers a mark more than 2 m³ above
-  it to its figure, when the same round has a reading above 0 inside the
-  frame, rebuilding the frame and dropping the floor. They are the year's
-  when the first is less than a day later than the one the year is known by
-  (`recorder_since`, or `started_at` after a restart of the year), or when
-  they hold all the year has to within 2 m³, as with a meter bought in June.
-  Hours do not count: the first bucket of a year that started late in the
-  evening is dated the next midnight, and a change of time zone moves every
-  midnight.
+  it to its figure, when the same round has a reading above 0 inside the frame,
+  rebuilding the frame and dropping the floor. They are the year's when the
+  first is less than a day later than `recorder_since`, or when they hold all
+  the year has to within 2 m³, as with a meter bought in June. Hours do not
+  count: the first bucket of a year that started late in the evening is dated
+  the next midnight, and a change of time zone moves every midnight.
 - An answer that does not know its days (`recorder_since` is `None`) lowers
   nothing. It has no bucket since yesterday, or the register its last bucket
   ends on is more than 2 m³ from where the meter stands (`_trails`): Home
@@ -238,16 +236,16 @@ a failed setup. `_migrate_cycle_to_v2` folds the eight-key record of minor 1
 (separate live and recorder-served marks with their own year stamps) into one
 record, picking the newer year and the larger figure in it. A record that
 already has the new keys (`m3` or `offset_m3`) is passed through, whatever
-minor version a rolled-back release stamped on it. The record holds
+minor version a rolled-back release stamped on it. A year stored without
+`recorder_since` is dated by its `started_at`, or 1 January. The record holds
 `_ytd_arbitrate` as well (`arbitrate`), or a question would be lost when Home
 Assistant restarts before the tick that asks it; an older record, which does
 not say, has the recorder asked once. `async_load_ytd_state` drops a record
 `_cycle_from_record` cannot read rather than fail setup. The tick saves on
 change, a question raised being one, a meter event that changed the record
 schedules a save `_YTD_SAVE_DELAY_S` (30 s) later whether or not the figure
-moved, and `async_unload_entry` flushes through `async_save_ytd_state`. A
-report that changes nothing schedules none: a meter can make one every few
-seconds.
+moved, and `async_unload_entry` flushes through `async_save_ytd_state`. A report
+that changes nothing schedules none: a meter can make one every few seconds.
 
 ### Live tracking
 
