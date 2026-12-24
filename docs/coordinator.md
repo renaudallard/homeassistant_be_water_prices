@@ -292,7 +292,9 @@ a day that stood still can come out one float step off it.
 register did:
 
 - A first bucket whose change is the meter's whole running total is
-  dropped.
+  dropped, unless that is less than its register and no more than 30 m³. The
+  sum of a new sensor starts at 0 with its first reading, so it is the water
+  of its first day.
 - A bucket counts its change. The one after a negative day is netted
   against that day, and refused when nothing is left.
 - A bucket whose change is at least its own register, to within

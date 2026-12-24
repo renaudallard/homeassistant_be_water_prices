@@ -80,7 +80,12 @@ def _year_rows(
 
 
 def _compiled(
-    first: date, days: Iterable[Sequence[float]], *, stood: float, increasing: bool = True
+    first: date,
+    days: Iterable[Sequence[float]],
+    *,
+    stood: float,
+    increasing: bool = True,
+    total: float = 5000.0,
 ) -> list[dict[str, Any]]:
     """The rows Home Assistant compiles for a total_increasing meter that
     reads ``days`` from ``first`` on, one day's readings in each.
@@ -88,9 +93,10 @@ def _compiled(
     Less than nine tenths of the reading before, ``stood`` ahead of the
     first, is a meter that started again, and all it then reads is added to
     the sum. That of a total sensor, not ``increasing``, follows it down. A
-    day without a reading has no row.
+    day without a reading has no row. ``total`` is the sum until then, 0 for a
+    sensor that is new.
     """
-    rows, total = [], 5000.0
+    rows = []
     for offset, readings in enumerate(days):
         was = total
         for reading in readings:
@@ -1091,11 +1097,11 @@ async def test_a_meter_whose_history_starts_inside_the_window_loses_its_first_da
 
     Home Assistant builds `change` by subtracting the sum found strictly
     before the window and falls back to zero when there is none, so a
-    meter whose statistics begin inside the window has change == sum on
-    its first bucket. That reads exactly like a purge, and the two cannot
-    be told apart from the row, so the day is dropped either way. It
-    costs that day for the rest of the year, which is why it is pinned
-    here rather than left to be re-decided by accident.
+    counter that starts at 0 inside the window has its whole register for
+    the change of its first bucket. That reads exactly like a purge, and
+    the two cannot be told apart from the row, so the day is dropped either
+    way. It costs that day for the rest of the year, which is why it is
+    pinned here rather than left to be re-decided by accident.
     """
     rows = [
         _row(date(2026, 1, 5), change=0.3, state=0.3, total=0.3),
@@ -1106,6 +1112,33 @@ async def test_a_meter_whose_history_starts_inside_the_window_loses_its_first_da
         total, *_ = await co._recorder_ytd_m3(None, "sensor.m", date(2026, 1, 1), date(2026, 1, 7))  # type: ignore[arg-type]
     # 0.3 of genuinely consumed water is missing, and stays missing.
     assert round(total, 3) == 0.9
+
+
+@pytest.mark.parametrize(
+    ("days", "water"),
+    [
+        # It drew 3.1 on the day it got its sensor, and 0.3 the day after.
+        ([(812.0, 815.1), (815.4,)], 3.4),
+        # The sensor came up on 0, or on a reading 40 too low.
+        ([(0.0, 812.0), (812.3,)], 0.3),
+        ([(772.0, 812.0), (812.3,)], 0.3),
+    ],
+)
+async def test_the_first_day_of_a_meters_sensor_is_water(
+    days: list[tuple[float, ...]], water: float
+) -> None:
+    """Its sum starts at 0 with its first reading, so what it adds that day
+    was drawn, where the register says it was not the whole of it."""
+    rows = _compiled(date(2026, 6, 10), days, stood=days[0][0], total=0.0)
+    total, *_ = await _year_to_date(rows, date(2026, 6, 11))
+    assert total == pytest.approx(water)
+
+
+async def test_the_first_day_of_an_external_statistic_is_not() -> None:
+    """It shows no register to tell a day's water from all there was before."""
+    rows = _compiled(date(2026, 6, 10), [(812.0, 815.1), (815.4,)], stood=812.0, total=0.0)
+    total, *_ = await _year_to_date([row | {"state": None} for row in rows], date(2026, 6, 11))
+    assert total == pytest.approx(0.3)
 
 
 @pytest.mark.parametrize(("until", "known"), [(4, True), (5, False)])

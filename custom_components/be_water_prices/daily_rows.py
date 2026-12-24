@@ -220,15 +220,10 @@ def _read_registers(
         if index == 0 and _change_is_the_whole_register(row):
             # The recorder builds ``change`` by subtracting the sum it
             # finds immediately before the window, and falls back to zero
-            # when it finds none. The first bucket's change is then the
+            # when it finds none. The first bucket's change can then be the
             # meter's entire running total rather than that day's
             # consumption, and billing it into the window inflates the
             # year by every cubic metre the meter has ever measured.
-            #
-            # It reads the same whether the earlier rows were purged or
-            # the meter is genuinely new, so the bucket is dropped either
-            # way: one missing day beats an unbounded over-count that
-            # persists until the year turns.
             _LOGGER.debug(
                 "%s: nothing recorded before the first day read; dropping it rather than"
                 " billing the meter's running total",
@@ -655,13 +650,17 @@ def _change_exceeds_the_register(row: Any) -> bool:
 
 
 def _change_is_the_whole_register(row: Any) -> bool:
-    """Whether ``row``'s change is really the meter's cumulative total.
+    """Whether ``row``'s change can be the meter's cumulative total.
 
-    True when the recorder had no earlier sum to subtract, which it
-    reports by leaving ``change`` equal to ``sum``.
+    The recorder had no earlier sum to subtract, which it reports by leaving
+    ``change`` equal to ``sum``. A new sensor is counted from its first
+    reading, so a change below its register is the water of its first day,
+    unless it is more than one step can hold: the rows before it were purged,
+    or it came up on a reading that was wrong.
     """
     change = row.get("change")
     total = row.get("sum")
-    if change is None or total is None:
+    if not change or total is None or abs(float(change) - float(total)) >= 1e-9:
         return False
-    return bool(total) and abs(float(change) - float(total)) < 1e-9
+    first_day = row.get("state") is not None and 0.0 < float(change) <= _MAX_STEP_M3
+    return not first_day or _change_exceeds_the_register(row)
