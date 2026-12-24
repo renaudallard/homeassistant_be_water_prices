@@ -150,8 +150,10 @@ async def test_full_year_sums_only_the_year_itself(hass: HomeAssistant) -> None:
             (date(2026, 1, 1), 7.0),
         ]
     )
-    with patch(_ROWS, new=AsyncMock(return_value=rows)):
+    with patch(_ROWS, new=AsyncMock(return_value=rows)) as read:
         assert await _recorder_full_year_m3(hass, "sensor.water_meter", 2025) == 35.0
+    assert read.await_args is not None
+    assert read.await_args.args[2:] == (date(2024, 12, 1), date(2025, 12, 31))
 
 
 @pytest.mark.asyncio

@@ -80,6 +80,16 @@ def test_a_page_still_on_last_years_card_is_dated_last_year(
     assert t.valid_until == date(2027, 3, 31)
 
 
+def test_the_list_above_the_table_may_be_gone_but_not_a_cent_off() -> None:
+    page = fixture_html("inbw_2026.html")
+    listed = "Coût-Vérité Distribution (CVD) = 2,60 €"
+    start, end = page.index(listed), page.index('<table class="table">')
+    t = parse_tariff(page[:start] + "</p>" + page[end:], year=2026)
+    assert (t.cvd_eur_per_m3, t.cva_eur_per_m3) == (2.6, SPGE_CVA_2026)
+    with pytest.raises(ExtractorError, match=r"lists a CVD of 2\.61 and bills one of 2\.6 "):
+        parse_tariff(page.replace(listed, listed.replace("2,60", "2,61")), year=2026)
+
+
 def test_the_cva_is_read_off_the_30_x_cva_row() -> None:
     """The 30 x CVA row is the page's own statement of the CVA, rounded to
     the decimals it is published to."""

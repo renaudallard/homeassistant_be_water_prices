@@ -1103,6 +1103,8 @@ async def test_a_register_read_too_low_for_days_is_taken_back(
         (30.3, [(30.6,), *_CLIMB, (36.9,), (37.2,)], 6.9),
         # Too high for a week, and right again where it stood.
         (400.0, [(430.0,), (430.5,), (400.0,)], 0.0),
+        # Too high on the day before nine without a reading.
+        (100.0, [(100.3,), (120.6,), *[()] * 9, (101.0,), (101.3,)], 1.3),
         (1594.0, [(1596.0,), (1594.0,)], 0.0),
     ],
 )
