@@ -284,18 +284,17 @@ FR_MONTHS = {
     "décembre": 12,
 }
 
+# Between the first and the last day of a run: "au", "jusqu'au", "inclus au".
+_UNTIL = r"(?:\sinclus)?\s{1,3}(?:jusqu.\s?)?au\s{1,3}"
 # A day as these pages write it: "1er janvier 2026", "1 er janvier 2026",
 # "27 avril 2026", "01/02/2025". Of "1er janvier au 31 décembre 2026" it is
 # the first.
 DAY = (
     r"(\d{1,2})\s?(?:er)?[\s/]{1,3}(\d{1,2}|[^\W\d]{3,9})"
-    r"(?:\s{1,3}(?:jusqu.)?au\s{1,3}\d{1,2}\s?(?:er)?\s{1,3}[^\W\d]{3,9})?[\s/]{1,3}(20\d\d)\b"
+    rf"(?:{_UNTIL}\d{{1,2}}\s?(?:er)?\s{{1,3}}[^\W\d]{{3,9}})?[\s/]{{1,3}}(20\d\d)\b"
 )
 # "du" such a day when another one ends the run right behind it.
-_FROM_TO = (
-    r"du(?=\s+\d{1,2}\s?(?:er)?[\s/]{1,3}\w{1,9}(?:[\s/]{1,3}20\d\d)?"
-    r"\s{1,3}(?:jusqu.)?au\s{1,3}\d)"
-)
+_FROM_TO = rf"du(?=\s+\d{{1,2}}\s?(?:er)?[\s/]{{1,3}}\w{{1,9}}(?:[\s/]{{1,3}}20\d\d)?{_UNTIL}\d)"
 
 
 class _Figure(NamedTuple):

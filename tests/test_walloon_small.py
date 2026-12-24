@@ -1035,6 +1035,20 @@ def test_inbw_showing_two_tables_that_disagree_is_refused(
             date(2027, 3, 1),
             {"CVD": 2.5},
         ),
+        (
+            "ieg",
+            "2,3800€/m³",
+            " (2,5000€/m³ du 1er mars 2027 inclus au 31 décembre 2027)",
+            date(2027, 3, 1),
+            {"CVD": 2.5},
+        ),
+        (
+            "ieg",
+            "2,3800€/m³",
+            " (2,5000€/m³ du 1er mars inclus jusqu' au 31 décembre 2027)",
+            date(2027, 3, 1),
+            {"CVD": 2.5},
+        ),
     ],
 )
 def test_a_figure_announced_beside_the_one_in_force_waits_for_its_day(
