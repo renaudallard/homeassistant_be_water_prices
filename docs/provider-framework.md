@@ -347,22 +347,25 @@ pieces:
 
 - `read_card(page, heading=None, year=None)`: the figures a prose page's
   `page_text(html)` bills today and the days that date them, a `Card(cvd, cva,
-  fse, year, since)`. Each figure is read by itself, under the labels the
-  pages print it under, "actuelle du CVD" (AIEM), "distribution (CVD)"
-  (Callmepower, INASEP, inBW) and "CVD : Coût Vérité de Distribution" (IEG)
-  for the CVD. A page can show the next one beside it: on its line ("2,87 €
-  depuis le ..., 3,05 € à partir du ..."), on a line of its own or in a card
-  of its own. Each amount runs from the day beside it, or from the day its
-  card is headed with when that is later, and the one whose day came last is
-  taken, or the first to come when none has. Of two that run from one day it
-  is the one whose own day came last. When that does not settle it either, or
-  a dearer one on the card has no day of its own ("en 2027", "dès l'année
-  prochaine"), nothing tells the next one from the current one and the page is
-  refused. A sentence on a figure to come has no such label and changes
-  nothing. `heading` is the operator's own way to head a card (`TARIFS_RE`,
-  "Tarifs YYYY" with its capital, for INASEP and inBW, which stands for
-  1 January; `ieg._HEADING_RE`; none for AIEM), and heads what stands within
-  1000 characters under it, down to the next heading.
+  fse, year, since)`. Each figure is read by itself, under the labels the pages
+  print it under, "actuelle du CVD" (AIEM), "distribution (CVD)" (Callmepower,
+  INASEP, inBW) and "CVD : Coût Vérité de Distribution" (IEG) for the CVD. A
+  page can show the next one beside it: on its line ("2,87 € depuis le ...,
+  3,05 € à partir du ..."), on a line of its own or in a card of its own. An
+  amount behind the name of another figure ("(assainissement 2,90 € à partir du
+  ...)") is that one's. Each amount runs from the day beside it, or from the
+  day its card is headed with when that is later; a day it ends ("jusqu'au
+  ...", "au 31 décembre 2026") is none it runs from, nor is one with a mere "du"
+  and no "au ..." or "jusqu'au ..." right behind it ("arrêté du 5 décembre
+  2026"). Of them the one whose day came last is taken, or the first to come when
+  none has. Of two that run from one day it is the one whose own day came last.
+  When that does not settle it either, or a dearer one on the card has no day of
+  its own ("en 2027", "dès l'année prochaine"), nothing tells the next one from
+  the current one and the page is refused. A sentence on a figure to come has no
+  such label and changes nothing. `heading` is the operator's own way to head a
+  card (`TARIFS_RE`, "Tarifs YYYY" with its capital, for INASEP and inBW, which
+  stands for 1 January; `ieg._HEADING_RE`; none for AIEM), and heads what
+  stands within 1000 characters under it, down to the next heading.
   The newer of the CVD's day and the CVA's is `since`, the day the card runs
   from. `year` is its year, or without such a day the one of the heading or of
   a 1 January beside a figure, then what `detect_published_year` finds, then

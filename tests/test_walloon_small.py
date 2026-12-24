@@ -991,6 +991,50 @@ def test_inbw_showing_two_tables_that_disagree_is_refused(
             date(2027, 3, 1),
             {"CVD": 2.5},
         ),
+        # Behind the figure's own name, or the day it was decided.
+        (
+            "ieg",
+            "2,3800€/m³",
+            " (distribution 2,5000€/m³ à dater du 1er mars 2027)",
+            date(2027, 3, 1),
+            {"CVD": 2.5},
+        ),
+        (
+            "ieg",
+            "(hors exonération/exemption)",
+            ", assainissement 2,9000€/m³ a partir du 1er janvier 2027",
+            date(2027, 1, 1),
+            {"CVA": 2.9},
+        ),
+        (
+            "inasep",
+            "27 avril 2026",
+            " (3,9000 €/m³ selon arrêté du 5 décembre 2026 à partir du 1er mars 2027)",
+            date(2027, 3, 1),
+            {"CVD": 3.9},
+        ),
+        (
+            "inasep",
+            "27 avril 2026",
+            " (3,9000 €/m³ arrêté du 5 décembre 2026 fixé au 1er mars 2027)",
+            date(2027, 3, 1),
+            {"CVD": 3.9},
+        ),
+        # With the day it ends behind it.
+        (
+            "ieg",
+            "2,3800€/m³",
+            " (2,5000€/m³ du 1er mars 2027 jusqu'au 31 décembre 2027)",
+            date(2027, 3, 1),
+            {"CVD": 2.5},
+        ),
+        (
+            "ieg",
+            "2,3800€/m³",
+            " (2,5000€/m³ du 1er mars jusqu’au 31 décembre 2027)",
+            date(2027, 3, 1),
+            {"CVD": 2.5},
+        ),
     ],
 )
 def test_a_figure_announced_beside_the_one_in_force_waits_for_its_day(
@@ -1042,7 +1086,16 @@ def test_a_second_figure_no_day_tells_from_the_first_is_refused(
         _PARSERS[name](html)
 
 
-@pytest.mark.parametrize("ends", ["jusqu'au 31/12/2026", "du 1er janvier au 31 décembre 2026"])
+@pytest.mark.parametrize(
+    "ends",
+    [
+        "jusqu'au 31/12/2026",
+        "jusqu'au 1er janvier 2027",
+        "du 1er janvier au 31 décembre 2026",
+        "du premier janvier au 31 décembre 2026",
+        "tarif valable au 31 décembre 2026",
+    ],
+)
 def test_the_day_a_figure_ends_is_not_the_one_it_runs_from(ends: str) -> None:
     line = f"{ends}), 2,900&euro; HTVA 6% (&agrave; partir du 01/01/2027)."
     html = _changed("aiem_2026.html", ("&agrave; partir du 01/01/2026).", line))
@@ -1052,11 +1105,48 @@ def test_the_day_a_figure_ends_is_not_the_one_it_runs_from(ends: str) -> None:
         assert (card.valid_from, card.cva_eur_per_m3) == (date(today.year, 1, 1), cva)
 
 
-def test_a_day_behind_another_label_is_not_the_figures_own() -> None:
-    line = ", celui de l’assainissement : 2,9000€/m³ à partir du 1er janvier 2027"
-    html = _changed("ieg_2026.html", ("2,3800€/m³", "2,3800€/m³" + line))
+@pytest.mark.parametrize("ends", ["du 01/01/2026 au 31/12/2026", "à partir du 01/01/2026"])
+def test_a_cva_that_comes_down_is_billed_from_its_day(ends: str) -> None:
+    line = f"{ends}), 2,600&euro; HTVA 6% (&agrave; partir du 01/01/2027)."
+    html = _changed("aiem_2026.html", ("&agrave; partir du 01/01/2026).", line))
+    for today, cva in ((date(2026, 12, 23), 2.748), (date(2027, 1, 2), 2.6)):
+        with _on(today):
+            assert parse_aiem(html).cva_eur_per_m3 == cva
+
+
+@pytest.mark.parametrize(
+    ("figure", "words"),
+    [
+        ("2,3800€/m³", ", celui de l’assainissement : 2,9000€/m³ à partir du 1er janvier 2027"),
+        ("2,3800€/m³", " (assainissement 2,9000€/m³ à partir du 1er janvier 2027)"),
+        ("2,3800€/m³", " (assainissement dès le 1er janvier 2027 à 2,9000€/m³)"),
+        ("exonération/exemption)", " et distribution 2,5000€/m³ au 1er janvier 2027"),
+        ("exonération/exemption)", ", fonds social 0,0350€/m³ au 1er janvier 2027"),
+        ("exonération/exemption)", ", redevance de 110,00€ par an au 1er janvier 2027"),
+    ],
+)
+def test_a_day_behind_another_label_is_not_the_figures_own(figure: str, words: str) -> None:
+    html = _changed("ieg_2026.html", (figure, figure + words))
     with _on(date(2027, 1, 2)):
-        assert parse_ieg(html).cvd_eur_per_m3 == 2.38
+        assert parse_ieg(html) == parse_ieg(fixture_html("ieg_2026.html"))
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "arrêté ministériel du 5 décembre 2026",
+        "arrêté du 5 décembre 2026 publié au Moniteur belge",
+        "arrêté du 5 décembre 2026 au Moniteur belge",
+        "hors indexation du 1er janvier 2027",
+        # Nor is one no calendar has.
+        "à partir du 31 février 2027",
+    ],
+)
+def test_the_day_of_a_decree_is_not_the_figures_own(words: str) -> None:
+    html = _changed("ieg_2026.html", ("2,3800€/m³", f"2,3800€/m³ ({words})"))
+    for today in (date(2026, 12, 23), date(2027, 1, 2)):
+        with _on(today):
+            assert parse_ieg(html) == parse_ieg(fixture_html("ieg_2026.html"))
 
 
 def test_a_dearer_figure_from_an_earlier_day_is_not_billed() -> None:

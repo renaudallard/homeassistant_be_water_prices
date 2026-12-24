@@ -289,22 +289,52 @@ FR_MONTHS = {
 # the first.
 DAY = (
     r"(\d{1,2})\s?(?:er)?[\s/]{1,3}(\d{1,2}|[^\W\d]{3,9})"
-    r"(?:\s{1,3}au\s{1,3}\d{1,2}\s?(?:er)?\s{1,3}[^\W\d]{3,9})?[\s/]{1,3}(20\d\d)\b"
+    r"(?:\s{1,3}(?:jusqu.)?au\s{1,3}\d{1,2}\s?(?:er)?\s{1,3}[^\W\d]{3,9})?[\s/]{1,3}(20\d\d)\b"
 )
-# What can stand behind an amount on its line. A capital but a tax mark's, or
-# a colon, begins the next sentence or label. Of the other amounts only its
-# own with the VAT in it is passed over.
-_BEHIND = r"(?:H?TVA\b|\d{1,3},\d{1,5}\s?€\s?TVAC|(?!\d{1,4}(?:,\d{1,5})?\s?€)[^:A-ZÀ-Þ])"
-# An amount and the day beside it: "2,87€ HTVA 6% (à partir du 01/02/2025)",
-# "3,6734 €/m³ depuis le 27 avril 2026", "2,38 €/m³ au 1er mars 2027", but not
-# the day it ends: "jusqu'au 31/12/2026", "du 1er janvier au 31 décembre".
-_SINCE = (
-    rf"(?<![\d,])(\d{{1,3}},\d{{1,5}})\s?€(?!\s?TVAC)(?:(?!jusqu|du\s+\d){_BEHIND}){{0,40}}?"
-    rf"\b(?:à\s+(?:partir|compter)\s+du|depuis\s+le|dès\s+le|au)\s+{DAY}"
+# "du" such a day when another one ends the run right behind it.
+_FROM_TO = (
+    r"du(?=\s+\d{1,2}\s?(?:er)?[\s/]{1,3}\w{1,9}(?:[\s/]{1,3}20\d\d)?"
+    r"\s{1,3}(?:jusqu.)?au\s{1,3}\d)"
 )
-_SINCE_RE = re.compile(_SINCE)
-# The one to come behind it: ", 3,9000 €/m³ à partir du 1er mai 2027".
-_NEXT_RE = re.compile(rf"{_BEHIND}{{0,60}}?{_SINCE}")
+
+
+class _Figure(NamedTuple):
+    """How the pages print one figure: under its ``labels``, ``since`` a day
+    beside it, and with the ``next`` one behind it."""
+
+    labels: tuple[re.Pattern[str], ...]
+    since: re.Pattern[str]
+    next: re.Pattern[str]
+
+
+def _figure(name: str, labels: tuple[re.Pattern[str], ...]) -> _Figure:
+    """The figure that goes by ``name`` in a sentence.
+
+    A capital but a tax mark's, or a colon, begins the next sentence or label,
+    and the name of another figure that one's words. Of the other amounts only
+    its own with the VAT in it is passed over.
+    """
+    others = {"assainissement", "distribution", "fonds", "redevance"} - {name}
+    behind = (
+        r"(?:H?TVA\b|\d{1,3},\d{1,5}\s?€\s?TVAC"
+        rf"|(?!\d{{1,4}}(?:,\d{{1,5}})?\s?€|{'|'.join(sorted(others))})[^:A-ZÀ-Þ])"
+    )
+    # "2,87€ HTVA 6% (à partir du 01/02/2025)", "3,6734 €/m³ depuis le 27 avril
+    # 2026", "2,38 €/m³ au 1er mars 2027", "du 1er janvier au 31 décembre 2026",
+    # but not the day it ends, "jusqu'au 31/12/2026" or "valable au 31 décembre
+    # 2026", nor that of a decree, "selon l'arrêté du 5 décembre 2026".
+    since = (
+        rf"(?<![\d,])(\d{{1,3}},\d{{1,5}})\s?€(?!\s?TVAC)(?:(?!jusqu){behind}){{0,40}}?"
+        rf"\b(?:[aà]\s+(?:partir|compter|dater)\s+du|{_FROM_TO}|depuis\s+le|dès\s+le"
+        rf"|au(?!\s+3[01]))\s+{DAY}"
+    )
+    # ", 3,9000 €/m³ à partir du 1er mai 2027"
+    return _Figure(labels, re.compile(since), re.compile(rf"{behind}{{0,60}}?{since}"))
+
+
+_CVD = _figure("distribution", _CVD_RES)
+_CVA = _figure("assainissement", _CVA_RES)
+_FSE = _figure("fonds", _FSE_RES)
 # How many of them are followed, so that a page of nothing else stays quick.
 _MOST_ON_A_LINE = 4
 # How INASEP and inBW head their card, by its capital: a sentence speaks of
@@ -408,28 +438,26 @@ class Card(NamedTuple):
     since: date | None
 
 
-def _printed(
-    text: str, label: re.Pattern[str], heads: list[tuple[int, date]]
-) -> Iterator[_Printed]:
-    """Every amount ``text`` prints under ``label``, those to come beside it too.
+def _printed(text: str, figure: _Figure, heads: list[tuple[int, date]]) -> Iterator[_Printed]:
+    """Every amount ``text`` prints of ``figure``, those to come beside it too.
 
     A card for 2027 says of a rate that did not move since when it has stood,
     so the day of its heading counts when it is the later one.
     """
-    for match in label.finditer(text):
+    for match in (match for label in figure.labels for match in label.finditer(text)):
         above = bisect_left(heads, (match.start(),)) - 1
         near = above >= 0 and match.start() - heads[above][0] <= _HEADING_REACH
         headed = heads[above][1] if near else date.min
-        dated = _SINCE_RE.match(text, match.start(1))
+        dated = figure.since.match(text, match.start(1))
         if dated is None:
             yield _Printed(headed, to_float(match.group(1)), headed)
-            dated = _NEXT_RE.match(text, match.end())
+            dated = figure.next.match(text, match.end())
         for _ in range(_MOST_ON_A_LINE):
             if dated is None:
                 break
             day = named_day(dated)
             yield _Printed(max(day or headed, headed), to_float(dated.group(1)), headed, day)
-            dated = _NEXT_RE.match(text, dated.end())
+            dated = figure.next.match(text, dated.end())
 
 
 def _own_day(figure: _Printed) -> date:
@@ -438,12 +466,12 @@ def _own_day(figure: _Printed) -> date:
 
 def _billed(
     text: str,
-    labels: tuple[re.Pattern[str], ...],
+    figure: _Figure,
     heads: list[tuple[int, date]],
     year: int | None,
     window: tuple[float, float] = (0.0, math.inf),
 ) -> _Printed | None:
-    """The figure in force of those the page prints under one of ``labels``.
+    """The amount in force of those the page prints of ``figure``.
 
     Of two on one card the later of the days beside them tells which. When no
     day does, or a dearer one has none, the page is refused: that is the next
@@ -451,15 +479,10 @@ def _billed(
     and the wrong one of the two would be billed for months.
     """
     low, high = window
-    figures = [
-        figure
-        for label in labels
-        for figure in _printed(text, label, heads)
-        if low <= figure.amount <= high
-    ]
-    figures.sort(key=_own_day, reverse=True)
-    billed = in_force(figures, year)
-    for other in figures:
+    printed = [found for found in _printed(text, figure, heads) if low <= found.amount <= high]
+    printed.sort(key=_own_day, reverse=True)
+    billed = in_force(printed, year)
+    for other in printed:
         if billed is None or other.amount == billed.amount:
             continue
         untold = other.day is None and other.headed in (date.min, billed.headed)
@@ -498,8 +521,8 @@ def read_card(page: str, heading: re.Pattern[str] | None = None, year: int | Non
     ]
     # A labelled CVD out of its window falls through to the scan in parse_cvd
     # rather than riding straight out.
-    cvd = _billed(page, _CVD_RES, heads, year, (_MIN_PLAUSIBLE_CVD, _MAX_PLAUSIBLE_CVD))
-    cva, fse = (_billed(page, labels, heads, year) for labels in (_CVA_RES, _FSE_RES))
+    cvd = _billed(page, _CVD, heads, year, (_MIN_PLAUSIBLE_CVD, _MAX_PLAUSIBLE_CVD))
+    cva, fse = (_billed(page, figure, heads, year) for figure in (_CVA, _FSE))
     days = [figure.since for figure in (cvd, cva) if figure is not None]
     naming = [figure.headed for figure in (cvd, cva) if figure is not None]
     naming += [day for day in days if (day.month, day.day) == (1, 1)]
