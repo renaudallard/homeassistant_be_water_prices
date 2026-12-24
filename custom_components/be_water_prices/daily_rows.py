@@ -77,7 +77,7 @@ _DST_S = 3600.0
 
 @dataclass
 class _Day:
-    """A bucket admitted as water."""
+    """A bucket admitted as water, or refused for more than a day can hold."""
 
     start: float | None
     # What it holds, and what it held before a later register showed some
@@ -87,6 +87,8 @@ class _Day:
     # The register at the end of the bucket before, and where it climbed to
     # in this one. None for a counter, whose register measures no water.
     span: tuple[float, float] | None
+    # If it was refused, the falls the register had not come back from before it.
+    refused: list[_Fall] | None = None
 
 
 @dataclass(eq=False)
@@ -266,6 +268,14 @@ def _read_registers(
             continue
         inside = bucket is None or bucket >= opens
         judged += inside
+        if before is not None and register is not None:
+            stood_before = _refused_misread(days, before, register, bucket, day_m3)
+            if stood_before is not None:
+                # Read on from there, as Home Assistant would have.
+                before, falls = stood_before
+                delta = register if register < _RESET_SHARE * before else register - before
+                row = {**row, "change": delta}
+                pending_drop, jumped = 0.0, None
         exceeds = _change_exceeds_the_register(row)
         # What can have been drawn since the register last moved.
         room = day_m3 + _days_between(last_moved, bucket) * _AWAY_M3_PER_DAY
@@ -294,6 +304,7 @@ def _read_registers(
         )
         low: _Fall | None = None
         counted = False
+        pending = falls.copy()
         if before is not None and register is not None:
             low = _low_reading_ended(
                 falls, levels, days, before, register, bucket, room, day_m3, busy, highest
@@ -390,6 +401,7 @@ def _read_registers(
                     delta,
                     state,
                 )
+                days.append(_Day(bucket, 0.0, 0.0, span, refused=pending))
                 continue
         elif owed < 0.0:
             m3, kind = delta + owed, "netted"
@@ -399,11 +411,14 @@ def _read_registers(
         else:
             m3, kind = delta, "single"
         if _exceeds_a_day(m3, entity_id, kind, gap_days, level=level if inside else logging.DEBUG):
+            days.append(_Day(bucket, 0.0, 0.0, span, refused=pending))
             continue
         if low is not None:
             m3 = _settle_the_days_since(low, days, m3, counted=counted)
         days.append(_Day(bucket, m3, m3, span))
-    days = [day for day in days if day.start is None or day.start >= opens]
+    days = [
+        day for day in days if day.refused is None and (day.start is None or day.start >= opens)
+    ]
     taken_back = sum(day.booked - day.m3 for day in days)
     return ([(day.start, day.m3) for day in days], judged - len(days), taken_back), levels
 
@@ -564,6 +579,53 @@ def _settle_the_days_since(low: _Fall, days: list[_Day], water: float, *, counte
     return water
 
 
+def _refused_misread(
+    days: list[_Day], last: float, register: float, bucket: float | None, day_m3: float
+) -> tuple[float, list[_Fall]] | None:
+    """Where the register would have stood by now, and the falls it had not
+    come back from, had it not jumped up by more than a day can hold, if
+    ``register``, after ``last``, shows that was a misread.
+
+    It is back within days, no further above that than one step can hold, or a
+    tenth of the jump. One that stays up was given another reading. What it
+    climbed meanwhile is water, unless it is back and that is more than there
+    was.
+    """
+    found: tuple[int, float, float, float, list[_Fall]] | None = None
+    since = 0.0
+    for index in range(len(days) - 1, -1, -1):
+        day = days[index]
+        if day.span is None or not _within_days(day.start, bucket):
+            break
+        before, high = day.span
+        if day.refused is not None and high - before > _MAX_STEP_M3:
+            # Where it stood, or before a low reading it jumped up from.
+            stood = max([before, *(fall.stood for fall in day.refused if fall.stood <= register)])
+            most = max(_MAX_STEP_M3, day_m3, (1.0 - _RESET_SHARE) * (high - stood))
+            if register - stood > since + most:
+                break
+            # Its total was put back after it had counted on from a low reading,
+            # and there it stays.
+            if register >= high >= stood > before > _SUM_NOISE_M3:
+                break
+            # A counter is at 0 each time it starts again, and climbs on.
+            if before <= _SUM_NOISE_M3 and (stood == before or register >= last):
+                break
+            found = index, before, high - before, since, day.refused
+        since += day.m3
+    if found is None:
+        return None
+    index, before, jump, since, falls = found
+    more_than_there_was = -day_m3 <= register - before < since
+    for day in days[index:]:
+        day.refused = None
+        if more_than_there_was:
+            day.m3, day.span = 0.0, (before, before)
+        elif day.span is not None:
+            day.span = (max(before, day.span[0] - jump), max(before, day.span[1] - jump))
+    return before if more_than_there_was else before + since, falls
+
+
 def _took_back_a_spike(
     days: list[_Day], register: float | None, bucket: float | None, near_0: bool, day_m3: float
 ) -> tuple[int, float] | None:
@@ -595,7 +657,10 @@ def _took_back_a_spike(
     if register is None:
         return None
     for index in range(len(days) - 1, -1, -1):
-        day, later = days[index], days[index + 1 :]
+        day = days[index]
+        if day.refused is not None:
+            continue
+        later = [other for other in days[index + 1 :] if other.refused is None]
         if day.span is None or (later and not _within_days(day.start, bucket)):
             return None
         before, high = day.span

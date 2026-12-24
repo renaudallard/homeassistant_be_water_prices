@@ -349,7 +349,19 @@ is 30 m³, or a day's water where that is more.
   those days, more than a day's water of which goes. Unless it is back near 0
   that is 2 m³ on any meter: no counter comes back between days that draw more.
 - A bucket claiming more than `_IMPLAUSIBLE_JUMP_M3` (100 m³) plus 1 m³ per
-  day without a bucket is refused (`_exceeds_a_day`).
+  day without a bucket is refused (`_exceeds_a_day`). A refused bucket is kept
+  beside the admitted ones with the falls the register had not come back from
+  before it. When the register is right again within `_MISREAD_DAYS`, it was a
+  misread (`_refused_misread`): where it stood before that bucket, or before a
+  low reading it jumped up from, and the water of the days since, no more than
+  one step or a tenth of the jump on top. From exactly 0, where a counter that
+  started again is too, it has to come down to where the meter stood before
+  that. A jump up to where the meter had stood or higher, from a low reading it
+  had counted on from, is its total put back as long as the register does not
+  come down from there. A bucket that was a misread is then read as if the
+  register had never gone up: on from where the days since would have taken it,
+  or from where it stood when those claim more than there was, and count
+  nothing.
 
 A counter that starts again from 0 every so often without saying so looks
 like a meter replaced each time. `_read_registers` notes every fall to

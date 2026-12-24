@@ -380,6 +380,14 @@ async def test_the_reader_says_how_much_it_took_back() -> None:
     assert earlier == (pytest.approx(5.7), 0.0, start)
     assert later == (pytest.approx(0.7), pytest.approx(5.0), start)
 
+    # What was refused was in no answer, and nothing is taken back out of one.
+    rows = _compiled(date(2026, 3, 1), [(4000.3,), (5000.6,), (4000.9,)], stood=4000.0)
+    assert await _year_to_date(rows, date(2026, 3, 3)) == (
+        pytest.approx(0.9),
+        0.0,
+        rows[0]["start"],
+    )
+
 
 async def test_a_refused_bucket_does_not_hide_the_spike_before_it() -> None:
     """The spike is the last admitted bucket, not the last bucket."""
@@ -615,6 +623,8 @@ async def test_a_counter_that_starts_again_from_0_keeps_every_day(
         [(2.3,), (2.6,), (2.9,), (13.2,), (13.5,)],
         # Its total lost, and put back two days later.
         [(12.3, 0.0), (0.3,), (12.9,), (13.2,)],
+        # A thousand too high for two nights.
+        [(1012.3,), (1012.6,), (12.9,), (13.2,)],
         # One moment at 0 after another.
         [(12.1, 0.0, 12.3), (12.6,), (12.8, 0.0, 12.9), (13.2,), (13.4, 0.0, 13.5)],
     ],
@@ -673,9 +683,10 @@ async def test_a_counter_given_the_meters_reading_is_a_meter_from_then_on() -> N
     assert total == pytest.approx(1.2 + 45.0 + 0.6)
 
     # Nor is a night that reads as low as the counter once did its water.
-    rows = _compiled(date(2026, 6, 1), [*set_up, (845.3,), (845.5,), (2.6,)], stood=0.1)
-    total, *_ = await _year_to_date(rows, date(2026, 6, 10))
-    assert total == pytest.approx(1.2 + 0.2)
+    given = [(round(845.3 + 0.2 * day, 1),) for day in range(9)]
+    rows = _compiled(date(2026, 6, 1), [*set_up, *given, (2.6,)], stood=0.1)
+    total, *_ = await _year_to_date(rows, date(2026, 6, 17))
+    assert total == pytest.approx(1.2 + 1.6)
 
 
 async def test_a_young_meter_that_misread_does_not_pass_for_a_restart() -> None:
@@ -692,7 +703,7 @@ async def test_a_young_meter_that_misread_does_not_pass_for_a_restart() -> None:
 
 
 @pytest.mark.parametrize(
-    ("daily", "too_high"), [(3.0, 20.0), (5.0, 40.0), (9.0, 50.0), (9.0, 60.0)]
+    ("daily", "too_high"), [(3.0, 20.0), (5.0, 40.0), (9.0, 50.0), (9.0, 60.0), (9.0, 95.0)]
 )
 async def test_a_farms_meter_is_read_right_after_days_too_high(
     daily: float, too_high: float
@@ -921,7 +932,7 @@ async def test_a_register_read_too_low_for_days_is_taken_back(
         # day that draws 2.8. Near 0, the reading that is right again counts.
         (5.0, [*_TWICE_FROM_0, (51.1,), (1.4,), (3.5, 0.0, 0.7), (1.0,)], 6.1),
         # The same when no day could have held that night's reading.
-        (5.0, [*_TWICE_FROM_0, (251.1,), (1.4,), (3.5, 0.0, 0.7), (1.0,)], 6.9),
+        (5.0, [*_TWICE_FROM_0, (251.1,), (1.4,), (3.5, 0.0, 0.7), (1.0,)], 6.1),
         # Still ninety too high after it started again meanwhile.
         (5.0, [*_TWICE_FROM_0, (91.1,), (90.0,), (90.3,), (0.8,), (1.1,)], 2.7),
         # One that starts again from 12 or so and draws 3 a day is at 0 for a
@@ -936,6 +947,16 @@ async def test_a_register_read_too_low_for_days_is_taken_back(
                 *[(17.0,), (26.0,), (35.0,), (45.0,), (45.5, 0.0), (54.0,), (63.0,)],
             ],
             109.5,
+        ),
+        # A hundred too low for a night on one that draws 30 a day, further up
+        # than that.
+        (
+            0.0,
+            [
+                *[(30.0,), (45.0, 0.0, 15.0), (45.0,), (75.0,), (125.0,), (185.0,)],
+                *[(215.0,), (145.0,), (275.0,), (305.0,), (320.0, 0.0, 15.0), (45.0,)],
+            ],
+            410.0,
         ),
         # At 0 for two nights, days after a pool of nearly 30.
         (
@@ -973,7 +994,7 @@ async def test_a_register_read_too_low_for_days_is_taken_back(
                 *[(1500.3,), (0.3,), (0.6,), (250.9,), (1.2,), (1.5,), (1.8,), (2.1,)],
                 *[(2.4,), (2.7,), (3.0,), (23.3,), (3.6,), (3.9,)],
             ],
-            0.3 + 0.6 + 1.2 + 2.7,
+            0.3 + 3.9,
         ),
         # A pool filled the day after one that closes at 0.
         (300.0, [(300.3,), (300.5, 0.0), (324.8,), (325.1,)], 25.1),
@@ -981,6 +1002,101 @@ async def test_a_register_read_too_low_for_days_is_taken_back(
         (14.0, [(14.3,), (14.5, 0.0), (32.4,), (33.0,)], 19.0),
         # Too low for three nights, and back on a day that draws a lot.
         (45.0, [(45.3,), (0.2,), (0.5,), (0.8,), (58.5,), (58.8,)], 13.8),
+        # A thousand too high for one night, or for three. No day can hold
+        # that, and what was drawn shows once it is right again.
+        (1984.0, [(1984.3,), (2984.6,), (1984.9,), (1985.2,)], 1.2),
+        (1984.0, [(1984.3,), (2984.6,), (2984.9,), (2985.2,), (1985.5,), (1985.8,)], 1.8),
+        # A hundred and fifty, which Home Assistant takes for no restart, and
+        # five hundred on a new meter.
+        (1984.0, [(1984.3,), (2134.6,), (1984.9,), (1985.2,)], 1.2),
+        (0.0, [(0.3,), (500.6,), (0.9,), (1.2,)], 1.2),
+        # A hundred and fifty on a farm that draws tens of m³ a day.
+        (
+            1000.0,
+            [
+                *[(1034.0,), (1056.0,), (1095.0,), (1120.0,), (1151.0,), (1171.0,)],
+                *[(1211.0,), (1239.0,), (1419.0,), (1305.0,), (1332.0,)],
+            ],
+            332.0,
+        ),
+        # Fifty on one whose counter started again from 0 the day before.
+        (
+            0.0,
+            [
+                *[(33.0,), (44.5, 0.0, 11.5), (81.5,), (51.5,), (83.5,)],
+                *[(108.5,), (147.5,), (167.5,), (190.5,)],
+            ],
+            235.0,
+        ),
+        # A hundred for five days, after which it draws 30 a day past where it
+        # had jumped to, and at 0 for a night after a day of 40.
+        (
+            1000.0,
+            [
+                *[(1030.0 + 30.0 * day,) for day in range(8)],
+                *[(1370.0 + 30.0 * day,) for day in range(5)],
+                *[(1420.0,), (1450.0,)],
+            ],
+            450.0,
+        ),
+        (
+            1000.0,
+            [*[(1015.0 + 15.0 * day,) for day in range(8)], (1160.0, 0.0), (1175.0,), (1190.0,)],
+            190.0,
+        ),
+        # The night after another digit was wrong: the way back up from that
+        # is no water either.
+        (300.0, [(300.3,), (240.6,), (1300.9,), (301.2,), (301.5,)], 1.5),
+        (1984.0, [(1984.3,), (1964.6,), (2984.9,), (1985.2,), (1985.5,)], 1.5),
+        (145.0, [(145.3,), (125.6,), (125.9,), (1146.2,), (1146.5,), (146.8,)], 1.8),
+        (145.0, [(145.3,), (125.6,), (125.8, 1145.9), (146.2,), (146.5,)], 1.5),
+        # The night before another one is, or on it as well.
+        (145.0, [(145.3,), (1145.6,), (165.9,), (166.2,), (146.5,), (146.8,)], 1.8),
+        (120.0, [(120.3,), (1120.6,), (1140.9,), (141.2,), (121.5,), (121.8,)], 1.8),
+        (4000.0, [(4000.3,), (4150.6,), (4501.0,), (4001.3,), (4001.6,)], 1.6),
+        # Or read 60 too low, on the night after or at once.
+        (300.0, [(300.3,), (1300.6,), (240.9,), (301.2,), (301.5,)], 1.5),
+        (3.6, [(3.9,), (504.2,), (504.5,), (0.0,), (0.0,), (5.4,), (5.7,)], 2.1),
+        # Or one too high for a night, and ninety too low the one after.
+        (300.0, [(300.3,), (301.6,), (210.9,), (301.2,), (301.5,)], 1.5),
+        # A total lost for more than a week, and put back short of what was
+        # drawn since. Only that day is lost.
+        (800.0, [(800.3,), (800.5, 0.0), *_CLIMB, (800.8,), (801.1,), (801.4,)], 4.1),
+        # Counted wrong by more than was drawn meanwhile.
+        (400.0, [(400.3,), (1400.6,), (1410.6,), (401.2,), (401.5,)], 1.5),
+        # A pool filled meanwhile, on the day it reads wrong or is right again.
+        (400.0, [(400.3,), (1451.3,), (451.6,), (451.9,)], 51.9),
+        (45.0, [(45.3,), (215.6,), (66.9,), (67.2,)], 22.2),
+        (300.0, [(300.3,), (803.3,), (809.3,), (353.1,), (353.4,)], 53.4),
+        # At 0 for a night, and too high the one after, by a hundred for days
+        # that filled a pool, or by a thousand.
+        (4000.0, [(4000.3,), (0.0,), (4103.6,), (4160.4,), (4160.7,), (4061.0,)], 61.0),
+        (4000.0, [(4000.3,), (0.0,), (5000.9,), (4001.2,), (4001.5,)], 1.5),
+        (20.0, [(20.3,), (0.0,), (220.9,), (21.2,), (21.5,)], 1.5),
+        # At 0 for a night on a farm, and sixty too high two nights later.
+        (
+            45.0,
+            [
+                *[(72.0,), (92.0,), (112.0,), (0.0,), (153.0,)],
+                *[(245.0,), (205.0,), (236.0,), (256.0,)],
+            ],
+            211.0,
+        ),
+        # A hundred too low for a night, and sixty too high the one after.
+        (800.0, [(806.0,), (706.3,), (866.6,), (807.6,), (807.9,)], 7.9),
+        (800.0, [(800.3,), (306.3,), (469.5,), (469.8,), (475.8,), (831.8,)], 31.8),
+        # A thousand too low while a pool is filled, no jump to go back on.
+        (1984.0, [(1984.3,), (984.6,), (1024.9,), (2025.2,)], 41.2),
+        # A counter that closed at 0 before a pool of more than a day can hold,
+        # and starts again. The other days count.
+        (1.0, [(1.6,), (0.0,), (38.2,), (38.9,), (39.8,), (0.0,), (0.3,)], 2.5),
+        # A replaced meter that starts with one, and climbs past the old one.
+        (38.5, [(43.2,), (43.3, 0.0), (30.9,), (35.4,), (44.1,), (48.0,)], 21.9),
+        # Right again in two steps: the first one is no water.
+        (800.0, [(800.3,), (950.6,), (860.9,), (861.2,), (801.5,), (801.8,)], 1.8),
+        (800.0, [(800.3,), (850.6,), (951.6,), (901.9,), (802.9,)], 2.9),
+        (45.0, [(145.3,), (345.6,), (246.9,), (247.2,), (48.5,), (48.8,)], 3.8),
+        (0.0, [(0.3,), (1000.6,), (1020.9,), (22.2,), (3.5,)], 3.5),
         # A leading digit lost for longer than a week, and right again on a
         # day that draws ten times as much.
         (80.0, [(80.3,), *_CLIMB, (86.6,), (86.9,)], 6.9),
@@ -996,6 +1112,23 @@ async def test_a_register_is_not_water_beside_a_bad_reading(
     rows = _compiled(date(2026, 6, 1), days, stood=stood)
     total, *_ = await _year_to_date(rows, date(2026, 6, 30))
     assert total == pytest.approx(water)
+
+
+@pytest.mark.parametrize(
+    "days",
+    [
+        [(1984.3,), (2984.6,), (1984.9,), (1985.2,)],
+        [(1984.3,), (0.0,), (2984.9,), (2985.2,), (1985.5,)],
+    ],
+)
+def test_a_misread_that_is_right_again_leaves_no_refused_day(days: list[tuple[float, ...]]) -> None:
+    """A year with a refused day is offered to nobody as the household's own."""
+    rows = _compiled(date(2026, 6, 1), days, stood=1984.0)
+    admitted, refused, _ = _admitted_changes(
+        rows, "sensor.m", date(2026, 6, 1), date(2026, 6, 30), level=0
+    )
+    assert sum(m3 for _, m3 in admitted) == pytest.approx(0.3 * len(days))
+    assert (len(admitted), refused) == (len(days), 0)
 
 
 @pytest.mark.parametrize(
@@ -1152,11 +1285,11 @@ async def test_a_replaced_meter_counts_what_its_days_could_have_drawn(
             10.1,
         ),
         # A new meter that reads too high for a night does not come back to
-        # where the old one stood. That night and the day after are refused.
-        (742.0, [(742.3,), (742.4, 0.0, 0.2), (1.4,), (2.6,), (3.8, 805.6), (4.1,), (4.3,)], 3.2),
-        # Nor does one that had run before, refused on the day it came as well.
-        (742.0, [(742.3,), (3.5,), (4.7,), (5.9,), (805.6,), (7.1,), (7.3,)], 2.9),
-        # As much as a day could hold, it is taken back once it is over.
+        # where the old one stood.
+        (742.0, [(742.3,), (742.4, 0.0, 0.2), (1.4,), (2.6,), (3.8, 805.6), (4.1,), (4.3,)], 4.7),
+        # Nor does one that had run before, refused on the day it came.
+        (742.0, [(742.3,), (3.5,), (4.7,), (5.9,), (805.6,), (7.1,), (7.3,)], 4.1),
+        # The same when it is as much as a day could hold.
         (46.8, [(47.1,), (47.2, 0.0, 0.2), (1.4,), (2.6,), (3.8, 92.9), (4.1,), (4.3,)], 4.7),
         # At 0 for days, with no water on record for any of them.
         (800.0, [(800.3,), (0.0,), (0.0,), (0.0,), (0.0,), (804.0,), (804.3,)], 4.3),
