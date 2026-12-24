@@ -98,11 +98,17 @@ _AWAY_M3_PER_DAY = 1.0
 _RESET_SHARE = 0.9
 
 
-# How far a recorder answer may trail the meter and still be current.
-# Home Assistant compiles statistics every five minutes, so a query that
-# has not lost history is at most a few minutes of flow behind the reading
-# it is being compared with.
+# How far a recorder answer may trail the meter and still be current. The
+# year is read from hourly statistics, so one that has not lost history is at
+# most an hour and some minutes of flow behind the reading it is compared
+# with.
 _RECORDER_LAG_M3 = 2.0
+
+
+# How long after a reading Home Assistant has compiled the hour it came in,
+# with five minutes to spare. The year is read from hourly statistics, so an
+# answer from before that lacks the reading.
+_COMPILED_AFTER_S = 3900.0
 
 
 @dataclass(frozen=True)
@@ -148,6 +154,11 @@ class _YtdCycle:
     # database that lost some of the year begins later than it did, so a
     # lower answer that begins as early is one a misread was corrected in.
     recorder_since: float | None = None
+    # When a reading was last taken on sight that added more than an answer
+    # of the recorder may trail the meter by, as epoch seconds, until the
+    # recorder has answered for it. It can be water, or the way back up from
+    # a reading too low that the frame was built on.
+    stepped_at: float | None = None
     # When a reading was last folded into this cycle, as epoch seconds.
     # Persisted, because the gap that matters most is the one across a
     # restart and no in-process clock survives that. It is what the step
@@ -178,6 +189,14 @@ class _YtdCycle:
         if self.started_at is None:
             return None
         return datetime.fromtimestamp(self.started_at, UTC)
+
+    def step_uncompiled(self, now_ts: float) -> bool:
+        """Whether an answer of the recorder still lacks the last large step.
+
+        A stamp ahead of the clock, set back since, does not count, or it
+        would keep the recorder out until the clock had caught up with it.
+        """
+        return self.stepped_at is not None and 0.0 <= now_ts - self.stepped_at < _COMPILED_AFTER_S
 
 
 @dataclass(frozen=True)
@@ -281,6 +300,11 @@ def _fold(
     recorder_hwm = cycle.recorder_hwm if current else None
     since = cycle.recorder_since if current else None
     started_at = cycle.started_at if current else None
+    # The recorder answers for a large step once it has compiled the hour it
+    # came in. Until then an answer without it says nothing against it, and
+    # would take a pool filled just before the tick back out of the year.
+    stepped_at = cycle.stepped_at if current else None
+    lacks_step = current and cycle.step_uncompiled(now_ts)
     # Whether this meter's year restarted after 1 January. After a swap the
     # recorder's total for the meter still holds the old register's water
     # and stands above anything the new one can show, which the frame
@@ -348,6 +372,15 @@ def _fold(
     # frame yet, so its own consumption stands in: a meter that has been
     # running since January cannot read below what the year has used.
     bar = offset if offset is not None else (max(seen) if seen else None)
+    # Whether the reading sits in the frame, which it takes to weigh an answer
+    # of the recorder. The bar alone does not catch a reading of 0 once a
+    # meter swap has put it below zero, since every reading clears a negative
+    # bar, so the 0 is refused on its own. The highest reading on the register
+    # would not do as a bar, because a spike raises it.
+    placed = reading is not None and reading > 0 and (bar is None or reading >= bar)
+    answers = recorder_since is not None or not recorder_has_statistic
+    if placed and recorder_m3 is not None and answers and not lacks_step:
+        stepped_at = None
     if reading is None:
         # No reading to confirm or refute a held jump, and the hold only
         # means anything against the reading that follows it directly.
@@ -530,6 +563,10 @@ def _fold(
         else:
             candidate = framed
             hold_m3 = None
+        if candidate is not None and mark is not None and framed - mark > _RECORDER_LAG_M3:
+            # The frame agrees with what it took on sight, so nothing else
+            # has the tick ask whether that was water.
+            stepped_at = now_ts
 
     # Days that begin after the year did say nothing of the water before
     # them: a meter given a state class in June has statistics from June.
@@ -587,6 +624,7 @@ def _fold(
             since = recorder_since
         if (
             candidate is not None
+            and not lacks_step
             and candidate - recorder_m3 > _RECORDER_LAG_M3
             and (spoken_before or mark is None or recorder_m3 >= mark)
         ):
@@ -605,9 +643,9 @@ def _fold(
             candidate = None
         if (
             spoken_before
+            and not lacks_step
+            and placed
             and reading is not None
-            and reading > 0
-            and (bar is None or reading >= bar)
             and mark is not None
             and mark - recorder_m3 > _RECORDER_LAG_M3
         ):
@@ -629,12 +667,6 @@ def _fold(
             # meter coming back would then be held and arbitrated against
             # the lowered figure. A tick with no reading has no frame to
             # rebuild and only dipped the year until the next one.
-            #
-            # The frame alone does not catch a reading of 0 once a meter
-            # swap has put it below zero, since every reading clears a
-            # negative bar. The 0 is refused on its own for that reason.
-            # The highest reading on the register would not do as a bar,
-            # because the spike this takes back is what raised it.
             _LOGGER.warning(
                 "the water meter's year stood at %.1f m3 against the recorder's %.1f; "
                 "taking the recorder, which has the year's own statistics behind it",
@@ -755,6 +787,7 @@ def _fold(
             basis=basis,
             recorder_hwm=recorder_hwm,
             recorder_since=since,
+            stepped_at=stepped_at,
             seen_at=seen_at,
             started_at=started_at,
         ),

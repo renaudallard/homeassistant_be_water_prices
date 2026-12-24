@@ -221,6 +221,10 @@ class _YtdMixin:
         if cycle is None:
             _LOGGER.warning("the persisted YTD cycle is not readable; starting a fresh one")
             return
+        if cycle.stepped_at is not None:
+            # The hours Home Assistant was down for are compiled after it
+            # starts, so what it is to be asked can be missing until then.
+            cycle = replace(cycle, stepped_at=dt_util.utcnow().timestamp())
         self._ytd = cycle
         self._ytd_card = _card_from_record(data.get("card"))
         # A swap stamps the start of the year and clears what the recorder
@@ -257,6 +261,7 @@ class _YtdMixin:
             "basis": self._ytd.basis,
             "recorder_hwm": self._ytd.recorder_hwm,
             "recorder_since": self._ytd.recorder_since,
+            "stepped_at": self._ytd.stepped_at,
             "seen_at": self._ytd.seen_at,
             "started_at": self._ytd.started_at,
             "card": (
@@ -434,6 +439,10 @@ class _YtdMixin:
             and self._ytd.m3 > live - self._ytd.offset_m3
             and not math.isclose(self._ytd.m3, live - self._ytd.offset_m3, abs_tol=1e-6)
         )
+        # A step the frame took on sight, whose hour is compiled by now.
+        step_to_check = self._ytd.stepped_at is not None and not self._ytd.step_uncompiled(
+            dt_util.utcnow().timestamp()
+        )
         asked = self._ytd_arbitrate
         # Decide before folding, not after: the fold clears the record itself
         # when the meter has been repointed, and a gate reading the cleared
@@ -444,6 +453,7 @@ class _YtdMixin:
             or self._ytd.offset_m3 is None
             or live is None
             or stale_frame
+            or step_to_check
             or asked
         ):
             self._ytd_arbitrate = False

@@ -29,7 +29,7 @@ compiler together.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
@@ -64,6 +64,17 @@ async def _hour_read(hass: HomeAssistant, freezer: Any, at: datetime, m3: float)
     freezer.move_to(end.replace(second=1))
     do_adhoc_statistics(hass, start=end.astimezone(dt_util.UTC))
     await async_wait_recording_done(hass)
+
+
+async def _low_for_a_while(
+    hass: HomeAssistant, freezer: Any, coordinator: WaterCoordinator, at: datetime, m3: float
+) -> None:
+    """The meter showing ``m3`` for long enough that the frame follows it."""
+    for index in range(3):
+        await _read(hass, freezer, at + timedelta(minutes=6 * index), m3 + index / 100)
+        # The frozen clock holds the monotonic one still as well.
+        assert coordinator._ytd_last_fold_at is not None
+        coordinator._ytd_last_fold_at -= 360
 
 
 async def _started(
@@ -128,14 +139,45 @@ async def test_a_low_misread_in_a_year_the_meter_drove_comes_back_out(
     await _tick(hass, coordinator)
 
     await _read(hass, freezer, datetime(2026, 1, 2, 7, 0), 1520.0)
-    for index in range(3):
-        await _read(hass, freezer, datetime(2026, 1, 2, 7, 10 + 6 * index), low + index / 100)
-        # The frozen clock holds the monotonic one still as well.
-        assert coordinator._ytd_last_fold_at is not None
-        coordinator._ytd_last_fold_at -= 360
+    await _low_for_a_while(hass, freezer, coordinator, datetime(2026, 1, 2, 7, 10), low)
     await _hour_read(hass, freezer, datetime(2026, 1, 2, 7, 30), 1520.1)
     for day in (2, 3, 4, 5):
         await _hour_read(hass, freezer, datetime(2026, 1, day, 9, 50), 1520.1 + day / 10)
         await _tick(hass, coordinator)
 
     assert coordinator.data.ytd_consumption_m3 == pytest.approx(1.0, abs=0.05)
+
+
+@pytest.mark.usefixtures("_vivaqua")
+@pytest.mark.asyncio
+async def test_the_way_back_up_from_a_low_night_is_not_water(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """20 m3 too low from one evening to the next.
+
+    The frame followed the low reading, and coming back up is less than one
+    report may add, so the year took it on sight and had 31.4 for 11.4 until
+    January.
+    """
+    coordinator = await _started(
+        hass,
+        freezer,
+        [
+            (datetime(2025, 12, 30, 23, 50), 1199.8),
+            (datetime(2025, 12, 31, 23, 50), 1200.0),
+            (datetime(2026, 2, 9, 22, 50), 1210.0),
+            (datetime(2026, 2, 10, 8, 50), 1210.3),
+        ],
+    )
+    await _tick(hass, coordinator)
+    await _low_for_a_while(hass, freezer, coordinator, datetime(2026, 2, 10, 20, 10), 1190.3)
+    await _hour_read(hass, freezer, datetime(2026, 2, 10, 20, 50), 1190.4)
+    await _hour_read(hass, freezer, datetime(2026, 2, 11, 8, 50), 1190.6)
+    await _tick(hass, coordinator)
+    await _hour_read(hass, freezer, datetime(2026, 2, 11, 20, 50), 1210.9)
+
+    for day, m3 in ((12, 1211.1), (13, 1211.4)):
+        await _hour_read(hass, freezer, datetime(2026, 2, day, 9, 50), m3)
+        await _tick(hass, coordinator)
+
+    assert coordinator.data.ytd_consumption_m3 == pytest.approx(11.4)

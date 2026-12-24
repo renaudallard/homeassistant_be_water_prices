@@ -140,7 +140,9 @@ belongs to, the `year` that dates the whole record, the published figure
 live reading `r` counts as `r - offset_m3` for the year), `basis` (what
 the floor was priced for), `recorder_hwm` (the last answer the
 recorder gave this year that was believed), `recorder_since` (the start
-of its first bucket), `seen_at` (when a reading was last placed) and
+of its first bucket), `stepped_at` (when a reading last added more than an
+answer may trail the meter by, until the recorder has answered for it),
+`seen_at` (when a reading was last placed) and
 `started_at` (when a swap restarted the year, or when a meter the recorder
 holds no statistics for started it empty; `None` means 1 January). A
 record stamped with an earlier year keeps its fields but none of them
@@ -175,6 +177,12 @@ a recorder answer, a meter event a reading only. In outline:
   and the frame does not follow. The ticks ask the recorder while the frame
   trails the year, and the round asks for one more answer (`arbitrate`) for
   when a large draw takes the register back past that point within the day.
+- A step of more than `_RECORDER_LAG_M3` (2 m³) that is taken on sight agrees
+  with the frame it moved, so nothing else would have a tick ask whether it
+  was water. It can also be the way back up from a low reading the frame was
+  built on. `stepped_at` has the first tick ask that comes once the hour of
+  the step is compiled (`_COMPILED_AFTER_S`, 65 minutes). An answer from
+  before that lacks the step and lowers nothing.
 - A recorder answer counts only for a meter it holds a statistic for and
   only while it is not below `recorder_hwm` (the water the reader took
   back out of misread days added back for that comparison), or its first
@@ -184,11 +192,10 @@ a recorder answer, a meter event a reading only. In outline:
   the year itself did, after a restart of the year (`started_at`), lowers
   nothing. Hours do not count: the first bucket of a year that started late
   in the evening is dated the next midnight, and a change of time zone moves
-  every midnight. It then beats a reading more than `_RECORDER_LAG_M3`
-  (2 m³) above it. Once the recorder has spoken for the year before, and the
-  same round has a reading above 0 inside the frame, it also lowers a mark
-  more than 2 m³ above it to its figure, rebuilding the frame and dropping
-  the floor.
+  every midnight. It then beats a reading more than 2 m³ above it. Once the
+  recorder has spoken for the year before, and the same round has a reading
+  above 0 inside the frame, it also lowers a mark more than 2 m³ above it to
+  its figure, rebuilding the frame and dropping the floor.
 - The published figure is the highest of the mark, the reading's figure
   and the recorder's. Its cost (`_ytd_cost_from_m3`, the fixed fee
   pro-rated to the day) is clamped to the floor while `basis` holds.
@@ -214,12 +221,13 @@ priced in the year it was folded for.
 meter changed, and returns nothing without one. It asks the recorder
 (`_recorder_ytd_m3`, 1 January to today) only when the record cannot
 answer on its own: another meter or year, no frame, no reading, a frame
-that has fallen behind the published figure, or `_ytd_arbitrate`. That is
-left set for the next tick by a query that fails and by an answer there is
-nothing to weigh on: no reading above 0, or no bucket this year. After that
-query it reads the meter again, folds, and saves the record when it changed.
-If a meter event moved the cycle during the save, it folds once more with no
-evidence and publishes the cycle as it stands.
+that has fallen behind the published figure, a large step whose hour is
+compiled by now, or `_ytd_arbitrate`. That is left set for the next tick by a
+query that fails and by an answer there is nothing to weigh on: no reading
+above 0, or no bucket this year. After that query it reads the meter again,
+folds, and saves the record when it changed. If a meter event moved the cycle
+during the save, it folds once more with no evidence and publishes the cycle
+as it stands.
 
 The YTD Store is `_YtdStore`. Its shape moves on the minor version
 (`_YTD_STORE_MINOR_VERSION`), so an older release meets a newer record
@@ -230,9 +238,11 @@ picking the newer year and the larger figure in it. A record that already
 has the new keys (`m3` or `offset_m3`) is passed through, whatever minor
 version a rolled-back release stamped on it. `async_load_ytd_state`
 drops a record `_cycle_from_record` cannot read rather than fail setup,
-and sets `_ytd_arbitrate` again for a swap no tick has dated yet. The tick
-saves on change, a meter event schedules a save `_YTD_SAVE_DELAY_S` (30 s)
-later, and `async_unload_entry` flushes through `async_save_ytd_state`.
+and sets `_ytd_arbitrate` again for a swap no tick has dated yet. It moves
+`stepped_at` up to now, since the hours Home Assistant was down for are
+compiled after it starts. The tick saves on change, a meter event schedules a
+save `_YTD_SAVE_DELAY_S` (30 s) later, and `async_unload_entry` flushes
+through `async_save_ytd_state`.
 
 ### Live tracking
 

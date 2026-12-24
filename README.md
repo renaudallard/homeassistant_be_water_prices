@@ -573,6 +573,10 @@ you paid is worth more than a tidy chart.
   right, when it added at least 2 m³ more than was drawn while it stood. A
   register read too low, for a night or for weeks, adds its whole way back
   up, and once it is back only the climb from where it stood before counts.
+  A reading that adds more than 2 m³ at once can be such a way back up as
+  well, when the baseline was built on the low reading, so the first daily
+  refresh once Home Assistant has compiled its hour asks the recorder whether
+  that was water.
   The refresh the correction brings usually asks before
   Home Assistant has compiled the hour holding it, so that answer still
   carries the spike, and the corrected one an hour later is lower. That
