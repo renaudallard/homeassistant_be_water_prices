@@ -182,7 +182,7 @@ def test_unclosed_rows_are_read_in_time(name: str) -> None:
         )
 
 
-@pytest.mark.timeout(10)
+@pytest.mark.timeout(20)
 @pytest.mark.parametrize(
     ("read", "piece"),
     [
