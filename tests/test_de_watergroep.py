@@ -131,7 +131,7 @@ class _FakeBodyResp:
         self.history = ()
         self.content = _Body(text)
         self.content_length = None
-        self.charset = "utf-8"
+        self.headers = {"Content-Type": "text/html; charset=utf-8"}
 
 
 class _YearSession:

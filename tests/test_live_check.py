@@ -482,7 +482,6 @@ async def test_a_pdf_the_archive_holds_is_not_rendered_again(
     class _Response:
         status = 200
         content_length = None
-        content_type = "application/pdf"
         history: tuple[object, ...] = ()
         content = _Chunks()
 

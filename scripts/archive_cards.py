@@ -350,12 +350,11 @@ class _KeptResponse:
     """The response shape the readers use, over a kept card, or a 404."""
 
     content_length = None
-    content_type = "application/pdf"
-    charset = None
     history: tuple[object, ...] = ()
 
     def __init__(self, payload: bytes | None) -> None:
         self.status = 404 if payload is None else 200
+        self.headers = {"Content-Type": "application/pdf"}
         self.content = _Chunks(payload or b"")
 
     async def __aenter__(self) -> _KeptResponse:

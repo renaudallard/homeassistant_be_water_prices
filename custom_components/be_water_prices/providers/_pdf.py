@@ -301,14 +301,37 @@ async def _get(
 # Assistant for seconds.
 _TEXT_CODECS = frozenset({"utf-8", "iso8859-1", "cp1252", "ascii"})
 
+# A Content-Type's two halves, read off the start of the header. aiohttp's
+# own reading of it, behind content_type and charset, raises on some headers
+# ("text/html; x*") and is slow on others, on the event loop: 8,000
+# semicolons, which one header line can hold, took 14 seconds on a Raspberry
+# Pi. That lost the page, or the card, that came with the header.
+_CONTENT_TYPE_CHARS = 256
+_MEDIA_TYPE_RE = re.compile(r"\s*([\w.+-]+/[\w.+-]+)")
+_CHARSET_RE = re.compile(r";\s*charset\s*=\s*[\"']?([\w.:-]+)", re.IGNORECASE)
 
-def _text_codec(charset: str | None) -> str:
-    """The codec for a body declared as ``charset``, UTF-8 for any other."""
+
+def _content_type(resp: aiohttp.ClientResponse) -> str:
+    """The start of the Content-Type ``resp`` was sent with, "" for none."""
+    return resp.headers.get("Content-Type", "")[:_CONTENT_TYPE_CHARS]
+
+
+def _media_type(resp: aiohttp.ClientResponse) -> str:
+    """What ``resp`` says its body is, in words an error can quote."""
+    match = _MEDIA_TYPE_RE.match(_content_type(resp))
+    return match.group(1) if match is not None else "of no declared type"
+
+
+def _text_codec(resp: aiohttp.ClientResponse) -> str:
+    """The codec for the body of ``resp``: the one it declares when that is
+    in :data:`_TEXT_CODECS`, UTF-8 for any other."""
+    declared = _CHARSET_RE.search(_content_type(resp))
+    if declared is None:
+        return "utf-8"
     try:
-        name = codecs.lookup(charset or "utf-8").name
-    except (LookupError, ValueError):
-        # An unknown label (a typo, or a vendor token like "utf8mb4"), or
-        # one with a NUL in it.
+        name = codecs.lookup(declared.group(1)).name
+    except LookupError:
+        # An unknown label: a typo, or a vendor token like "utf8mb4".
         return "utf-8"
     return name if name in _TEXT_CODECS else "utf-8"
 
@@ -324,7 +347,7 @@ async def _read_text_capped(resp: aiohttp.ClientResponse, url: str) -> str:
     raising an uncaught ``UnicodeDecodeError``.
     """
     payload = await _read_capped(resp, url, MAX_TEXT_BYTES)
-    return payload.decode(_text_codec(resp.charset), errors="replace")
+    return payload.decode(_text_codec(resp), errors="replace")
 
 
 _UTF8_BOM = b"\xef\xbb\xbf"
@@ -583,15 +606,16 @@ async def fetch_pdf_text_layout(session: aiohttp.ClientSession, url: str) -> str
     async def read() -> str:
         try:
             async with _get(session, url, headers={"User-Agent": USER_AGENT}, timeout=30) as resp:
-                content_type = resp.content_type
                 payload = await _read_capped(resp, url)
         except (aiohttp.ClientError, TimeoutError) as err:
             raise TransientFetchError(f"network error fetching {url}: {error_text(err)}") from err
         if not _is_pdf_payload(payload):
-            # The content type, not the first bytes: whatever answered is not
+            # The media type, not the first bytes: whatever answered is not
             # the tariff card, and quoting it put a stranger's page into a
             # sensor attribute and the diagnostics dump.
-            raise ExtractorError(f"the answer from {url} ({content_type}) has no PDF signature")
+            raise ExtractorError(
+                f"the answer from {url} ({_media_type(resp)}) has no PDF signature"
+            )
         return await render_pdf("layout", url, payload, extract_pdf_text_layout)
 
     return await memoised_text(f"layout\0{url}", read)
@@ -666,12 +690,13 @@ async def fetch_picture_text(
     async def read() -> str:
         try:
             async with _get(session, url, headers={"User-Agent": USER_AGENT}, timeout=30) as resp:
-                content_type = resp.content_type
                 payload = await _read_capped(resp, url)
         except (aiohttp.ClientError, TimeoutError) as err:
             raise TransientFetchError(f"network error fetching {url}: {error_text(err)}") from err
         if not payload.startswith(_PICTURE_SIGNATURES):
-            raise ExtractorError(f"the answer from {url} ({content_type}) is not a JPEG or a PNG")
+            raise ExtractorError(
+                f"the answer from {url} ({_media_type(resp)}) is not a JPEG or a PNG"
+            )
         try:
             return await installed(url, payload)
         except ExtractorError:

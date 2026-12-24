@@ -208,9 +208,7 @@ class _Answer:
     def __init__(self, status: int, location: str | None = None, body: bytes = b"hello") -> None:
         self.status = status
         self.headers = {} if location is None else {"Location": location}
-        self.content_type = "text/plain"
         self.content_length = len(body)
-        self.charset = None
         self.content = _Chunks(body)
 
     async def __aenter__(self) -> _Answer:

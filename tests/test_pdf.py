@@ -27,6 +27,8 @@
 
 from __future__ import annotations
 
+import re
+import time
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -55,7 +57,7 @@ class _FakeResp:
     ) -> None:
         self.content = _FakeContent(chunks)
         self.content_length = content_length
-        self.charset = charset
+        self.headers = {"Content-Type": "text/html" + (f"; charset={charset}" if charset else "")}
 
 
 def test_to_float_handles_belgian_comma() -> None:
@@ -159,6 +161,64 @@ async def test_read_text_capped_honours_a_listed_charset_however_spelled(
     assert await _pdf._read_text_capped(resp, "u") == text  # type: ignore[arg-type]
 
 
+@pytest.mark.parametrize(
+    ("header", "text"),
+    [
+        ('text/html;charset="ISO-8859-1"', "café"),
+        ("text/html; charset=latin-1; x*", "café"),
+        ("text/html; charset=latin-1" + ";" * 8000, "café"),
+        ("text/html" + ";" * 8000, "caf\N{REPLACEMENT CHARACTER}"),
+        ("text/html((((", "caf\N{REPLACEMENT CHARACTER}"),
+        ("", "caf\N{REPLACEMENT CHARACTER}"),
+    ],
+)
+async def test_a_page_is_read_whatever_its_content_type_holds(header: str, text: str) -> None:
+    """aiohttp reads the whole header, on the event loop: it raised on the
+    one that ends in a star, and the 8,000 semicolons took it 14 seconds on a
+    Raspberry Pi and 2 on a PC."""
+    resp = _BodyResp("café".encode("latin-1"))
+    resp.headers = {"Content-Type": header}
+    # The time this test runs, not the time a busy machine keeps it waiting.
+    started = time.thread_time()
+    assert await _pdf.fetch_text(_FakeSession(resp), "https://water-link.be/x") == text  # type: ignore[arg-type]
+    assert time.thread_time() - started < 0.5
+
+
+async def test_a_card_is_read_whatever_its_content_type_holds() -> None:
+    """The type is only for the message of an answer that is no card."""
+
+    async def hook(_variant: str, _url: str, payload: bytes, _render: Any) -> str:
+        return payload.decode()
+
+    resp = _BodyResp(b"%PDF-1.4 card")
+    resp.headers = {"Content-Type": "application/pdf; x*"}
+    with _pdf.render_through(hook):
+        text = await _pdf.fetch_pdf_text_layout(_FakeSession(resp), "https://water-link.be/x.pdf")  # type: ignore[arg-type]
+    assert text == "%PDF-1.4 card"
+
+
+@pytest.mark.parametrize(
+    ("headers", "named"),
+    [
+        ({"Content-Type": "text/html; charset=utf-8"}, "(text/html)"),
+        # A byte that is not UTF-8, as aiohttp hands it over: in the
+        # attribute that quotes it, it is no JSON.
+        ({"Content-Type": "text/html\udce9"}, "(text/html)"),
+        ({"Content-Type": "<img src=x>"}, "(of no declared type)"),
+        # Quoted, a header is as long as the server cares to make it.
+        ({"Content-Type": "a" * 300 + "/b"}, "(of no declared type)"),
+        ({}, "(of no declared type)"),
+    ],
+)
+async def test_an_answer_that_is_no_card_is_named_by_its_media_type(
+    headers: dict[str, str], named: str
+) -> None:
+    resp = _BodyResp(b"<html>")
+    resp.headers = headers
+    with pytest.raises(ExtractorError, match=re.escape(named)):
+        await _pdf.fetch_pdf_text_layout(_FakeSession(resp), "https://water-link.be/x.pdf")  # type: ignore[arg-type]
+
+
 def test_a_bom_prefixed_pdf_is_read_rather_than_silently_empty() -> None:
     """The BOM was accepted and then handed to a reader that cannot skip it.
 
@@ -224,7 +284,7 @@ class _BodyResp(_FakeResp):
     def __init__(self, body: bytes = b"hello") -> None:
         super().__init__([body], content_length=len(body))
         self.status = 200
-        self.content_type = "text/plain"
+        self.headers = {"Content-Type": "text/plain"}
 
 
 class _StatusResp(_FakeResp):
@@ -233,7 +293,6 @@ class _StatusResp(_FakeResp):
     def __init__(self, status: int, body: bytes = b"<html>") -> None:
         super().__init__([body], content_length=len(body))
         self.status = status
-        self.content_type = "text/html"
 
 
 class _FakeSession:
@@ -931,7 +990,7 @@ class _CountingSession(_FakeSession):
 
 def _direct(body: bytes, content_type: str) -> _BodyResp:
     resp = _BodyResp(body)
-    resp.content_type = content_type
+    resp.headers = {"Content-Type": content_type}
     return resp
 
 

@@ -55,12 +55,11 @@ class _Chunks:
 class _Response:
     status = 200
     content_length = None
-    charset = None
     history: tuple[object, ...] = ()
 
     def __init__(self, payload: bytes, content_type: str) -> None:
         self.content = _Chunks(payload)
-        self.content_type = content_type
+        self.headers = {"Content-Type": content_type}
 
     async def __aenter__(self) -> _Response:
         return self

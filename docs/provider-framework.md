@@ -156,7 +156,11 @@ The module is a vendored subset of the electricity integration's reader.
   (`_TEXT_CODECS`, matched through `codecs.lookup`, so any spelling of
   them), and as UTF-8 otherwise, with replacement for bytes that do not
   decode: decoded as declared, punycode took time quadratic in the body,
-  on the event loop.
+  on the event loop. The charset and the media type an error names are
+  read off the first 256 characters of the `Content-Type` here
+  (`_text_codec`, `_media_type`), not through aiohttp's `charset` and
+  `content_type`, which raise on some headers and hold the loop for
+  seconds on others.
 - Redirects: `fetch_text`, `fetch_pdf_text_layout` and
   `fetch_picture_text` ask with `allow_redirects=False` and follow up to
   `MAX_REDIRECTS` (5) hops by hand (`_get`), all within the one timeout,
@@ -182,7 +186,7 @@ The module is a vendored subset of the electricity integration's reader.
 - `fetch_pdf_text_layout(session, url)` downloads a card (30 s), checks
   the `%PDF` signature after stripping a BOM or leading blank lines, and
   renders it with `extract_pdf_text_layout`. An answer that is no PDF is
-  refused naming its content type, never quoting its bytes.
+  refused naming its media type, never quoting its bytes.
 - Inflate guard: `guard_pdf_streams(payload)` in `_pdf_guard.py`, a
   module of the standard library alone, inflates every stream with a
   bounded decompressor and refuses a card whose streams would inflate past

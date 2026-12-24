@@ -80,10 +80,10 @@ class _Chunks:
 class _Response:
     status = 200
     content_length = None
-    content_type = "image/jpeg"
     history: tuple[object, ...] = ()
 
     def __init__(self, payload: bytes) -> None:
+        self.headers = {"Content-Type": "image/jpeg"}
         self.content = _Chunks(payload)
 
     async def __aenter__(self) -> _Response:
