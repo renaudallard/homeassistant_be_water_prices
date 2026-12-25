@@ -94,9 +94,9 @@ current heading has been reworded and no longer reads as a year.
 
 ## Failures
 
-- Network errors, timeouts, HTTP 5xx and 429 raise `TransientFetchError`;
-  other HTTP errors and a redirect off the site or off https raise
-  `ExtractorError`.
+- Network errors, timeouts, HTTP 5xx, 429 and bot checks raise
+  `TransientFetchError`; other HTTP errors and a redirect off the site or
+  off https raise `ExtractorError`.
 - `ExtractorError`: no tables, no table with an Integrale row, the chosen
   table missing a drinkwater, afvoer or zuivering row, no comfort cell, a
   comfort rate that is not twice the basis, legs that do not add up to the

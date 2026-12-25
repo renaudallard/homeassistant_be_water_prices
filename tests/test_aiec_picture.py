@@ -261,7 +261,7 @@ def test_an_answer_that_is_not_a_picture_is_not_read() -> None:
     async def reader(_url: str, _payload: bytes) -> str:
         raise AssertionError("handed a page")
 
-    session = _Session(b"<html>moved</html>")
+    session = _Session(b"<html><a href='/'>moved</a></html>")
     archived = AsyncMock(side_effect=AssertionError("asked the archive"))
     unread = _refused(_page("Tarif-2026-01-1-"), archived, reader=reader, session=session)
     assert len(unread) == 1 and "not a JPEG or a PNG" in unread[0]

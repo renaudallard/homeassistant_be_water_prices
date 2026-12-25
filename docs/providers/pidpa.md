@@ -119,8 +119,9 @@ Two paths; only the first one serves a card:
 ## Failures
 
 - The no-commune fetch has nothing under it. `TransientFetchError`
-  (network error, timeout, HTTP 5xx or 429) and every `ExtractorError`
-  reach the coordinator as they are, and the PDF is not fetched.
+  (network error, timeout, HTTP 5xx, 429 or bot check) and every
+  `ExtractorError` reach the coordinator as they are, and the PDF is not
+  fetched.
 - `ExtractorError`: no household table for the year, a table short of rows
   or columns, an unreadable ex-VAT cell, a comfort rate that is not twice
   the basis, legs that do not make the printed total, a sitemap with no

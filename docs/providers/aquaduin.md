@@ -91,8 +91,9 @@ published.
 
 ## Failures
 
-- `TransientFetchError` (network error, timeout, HTTP 5xx or 429) on this
-  year's page or PDF is raised as it is, not masked by last year's card.
+- `TransientFetchError` (network error, timeout, HTTP 5xx, 429 or bot
+  check) on this year's page or PDF is raised as it is, not masked by
+  last year's card.
 - `ExtractorError` when the page is up and its card cannot be read, or when
   last year's page no longer links its card.
 - PDF reading is bounded: a response over 16 MiB, streams inflating past

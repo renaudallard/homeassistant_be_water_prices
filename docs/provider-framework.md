@@ -39,8 +39,8 @@ Errors:
   stale-snapshot Repair once that card goes stale; see
   [coordinator.md](coordinator.md).
 - `TransientFetchError`, a subclass: a network error, a timeout, HTTP 5xx
-  or 429. The live check reports these as `TRANSIENT` rather than opening
-  an issue, except one raised from aiohttp's
+  or 429, or a firewall's bot check. The live check reports these as
+  `TRANSIENT` rather than opening an issue, except one raised from aiohttp's
   `ClientConnectorCertificateError`: a host whose chain does not verify
   stays so until a release ships what verifies it, so that is a `FAIL`.
 - `PageNotFound`, a subclass: HTTP 404 or 410.
@@ -147,6 +147,18 @@ The module is a vendored subset of the electricity integration's reader.
 - Status mapping (`_http_error`): 5xx and 429 are `TransientFetchError`,
   any other non-2xx (a 3xx that reaches the caller included) is
   `ExtractorError`. A network error or timeout is `TransientFetchError`.
+- Bot checks: a firewall can send a page of its own in place of the page or
+  the card asked for, under a success status, which reloads itself to let
+  the visitor through ("One moment, please..."). Parsed, it read as a
+  layout that changed. A web page that calls `location.reload` and names
+  not a single address (`_refuse_bot_check`: no `href`, `src` or refresh
+  `url` but fragments and inline data) is therefore a
+  `TransientFetchError`, from the two AJAX fetchers and in place of a PDF
+  or a picture too. The thinnest page of any utility held 19 addresses on
+  24 December 2026. A page that turns the integration away for good
+  reloads nothing. It stays the parser's to refuse and the live check
+  files it, as it does a bot check that names an address, a script's for
+  one, or that does not open as an HTML page.
 - Size cap: `MAX_RESPONSE_BYTES` (16 MiB) for a PDF or a picture,
   `MAX_TEXT_BYTES` (2 MiB) for a page and for the text a PDF reads as,
   which Home Assistant parses itself. A declared length over the cap is

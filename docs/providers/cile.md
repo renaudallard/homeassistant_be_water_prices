@@ -79,9 +79,9 @@ its window (1 to 10 EUR/m³ for the CVA, 0,01 to 0,2 for the FSE).
 
 ## Failures
 
-- Network errors, timeouts, HTTP 5xx and 429 raise `TransientFetchError`;
-  other HTTP errors and a redirect off the site or off https raise
-  `ExtractorError`.
+- Network errors, timeouts, HTTP 5xx, 429 and bot checks raise
+  `TransientFetchError`; other HTTP errors and a redirect off the site or
+  off https raise `ExtractorError`.
 - `ExtractorError`: no table, no C.V.D row, two different tables for one
   day, more than one column or table and none of them dated, a CVD outside
   the window, a C.V.A or Fonds social row gone or outside its window.

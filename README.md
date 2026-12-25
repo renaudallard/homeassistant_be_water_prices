@@ -820,7 +820,8 @@ a database hiccup leaves the figures a day behind rather than `unknown`.
 If a refresh fails, or does not finish within three minutes, the
 coordinator keeps serving the last known snapshot and surfaces
 `snapshot_age_hours`, `snapshot_stale` and `last_error` as attributes
-on every sensor. Snapshots older than
+on every sensor. A check for bots that a utility's firewall sends in place
+of the page fails the refresh the way a timeout does. Snapshots older than
 **35 days**, or where the parsed `valid_until` has already passed,
 last year's card counting as valid until 31 March,
 flip `snapshot_stale` to `true` and raise a Repair issue under

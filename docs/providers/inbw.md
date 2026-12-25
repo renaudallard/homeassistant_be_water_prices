@@ -116,9 +116,9 @@ the fetch.
 
 ## Failures
 
-- `TransientFetchError` for a network error, timeout, HTTP 5xx or 429, and
-  for a chain the shipped intermediates do not verify, which the live check
-  files.
+- `TransientFetchError` for a network error, timeout, HTTP 5xx, 429 or bot
+  check, and for a chain the shipped intermediates do not verify, which the
+  live check files.
 - `ExtractorError`: no table, no full-CVD row, tables with different CVDs or
   CVAs, a list and a table that disagree on one of them, two amounts for one
   figure in the list that no day tells apart, a first block that is not half

@@ -180,13 +180,13 @@ class ExtractorError(Exception):
 class TransientFetchError(ExtractorError):
     """A fetch failed for an infrastructure reason rather than a content one.
 
-    Network timeouts, connection resets, and HTTP 5xx / 429 responses are
-    upstream hiccups that usually clear on a retry; they do not mean the
-    parser or the published page has changed. The live-check classifies
-    these separately so a brief outage does not open a false GitHub issue
-    (see ``scripts/live_check.py``). It subclasses :class:`ExtractorError`
-    so existing ``except ExtractorError`` callers keep treating it as a
-    fetch failure.
+    Network timeouts, connection resets, HTTP 5xx / 429 responses and a bot
+    check sent in place of a page are upstream hiccups that usually clear on
+    a retry; they do not mean the parser or the published page has changed.
+    The live-check classifies these separately so a brief outage does not
+    open a false GitHub issue (see ``scripts/live_check.py``). It subclasses
+    :class:`ExtractorError` so existing ``except ExtractorError`` callers
+    keep treating it as a fetch failure.
     """
 
 

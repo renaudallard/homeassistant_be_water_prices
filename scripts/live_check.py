@@ -50,8 +50,9 @@ but only open an issue for a real one):
         missed, HTTP 4xx, or a fetch past the integration's own time
         budget); worth retrying and opening an issue
     2 = at least one extractor hit a transient infrastructure failure
-        (timeout, connection reset, HTTP 5xx / 429); worth retrying but
-        not worth an issue. A brief upstream hiccup is not a regression
+        (timeout, connection reset, HTTP 5xx / 429, bot check); worth
+        retrying but not worth an issue. A brief upstream hiccup is not a
+        regression
 
 The two bits combine (3 = both). The workflow retries while either bit
 is set and opens the broken-extractor issue only when bit 1 is set.

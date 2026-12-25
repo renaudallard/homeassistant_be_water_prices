@@ -120,9 +120,9 @@ reports it.
 
 ## Failures
 
-- `TransientFetchError` (network error, timeout, HTTP 5xx or 429) on the
-  tariff page or on this year's PDF is raised as it is, never masked by
-  last year's card.
+- `TransientFetchError` (network error, timeout, HTTP 5xx, 429 or bot
+  check) on the tariff page or on this year's PDF is raised as it is,
+  never masked by last year's card.
 - `ExtractorError`: a commune with no basis or comfort row, legs that do
   not make the total, a comfort rate that is not twice the basis, a card
   stating another year, no BASISTARIEF block or no commune rows (for the

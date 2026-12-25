@@ -142,8 +142,8 @@ as there is no default to swap it for.
 
 ## Failures
 
-- `TransientFetchError`: network error, timeout, HTTP 5xx or 429. Never
-  answered with last year's card.
+- `TransientFetchError`: network error, timeout, HTTP 5xx, 429 or bot
+  check. Never answered with last year's card.
 - `ExtractorError`: a 3xx or 4xx answer, an empty one when last year's is
   empty too or after 31 March ("not published, or an invalid GUID", or for
   a commune gone from the dropdown a line asking to choose it again), one

@@ -80,9 +80,9 @@ Walloon pages of one year to each other on both figures.
 
 ## Failures
 
-- Network errors, timeouts, HTTP 5xx and 429 raise `TransientFetchError`;
-  other HTTP errors and a redirect off the site or off https raise
-  `ExtractorError`.
+- Network errors, timeouts, HTTP 5xx, 429 and bot checks raise
+  `TransientFetchError`; other HTTP errors and a redirect off the site or
+  off https raise `ExtractorError`.
 - `ExtractorError`: no CVD section with an amount, a CVD outside the
   window, a CVA or FSE section gone or outside its window.
 

@@ -106,9 +106,9 @@ whose card it completes.
 - A page that raises does not fail the fetch: `fetch` serves the tariff
   without the two figures and logs a warning, since only a household with
   BIM status is priced on them and pricing leaves its cost unknown
-  without them. A network failure, a timeout or a 5xx still fails it, as
-  on the tariff page, so the refresh serves the card it holds. The live
-  check fails a Brussels card without the figures.
+  without them. A network failure, a timeout, a 5xx or a bot check still
+  fails it, as on the tariff page, so the refresh serves the card it
+  holds. The live check fails a Brussels card without the figures.
 
 ### When this year's card is not up yet
 
@@ -120,9 +120,9 @@ last year's rates under the grace period would hide it.
 
 ## Failures
 
-- Network errors, timeouts, HTTP 5xx and 429 raise `TransientFetchError`;
-  other HTTP errors and a redirect off the site or off https raise
-  `ExtractorError`.
+- Network errors, timeouts, HTTP 5xx, 429 and bot checks raise
+  `TransientFetchError`; other HTTP errors and a redirect off the site or
+  off https raise `ExtractorError`.
 - `ExtractorError`: no table for this year or last, a table found whose
   rows cannot be parsed, a matched row wider than two cells, a supply plus
   sanitation sum more than a cent off its total. The last good snapshot

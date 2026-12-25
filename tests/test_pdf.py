@@ -31,15 +31,20 @@ import re
 import time
 from collections.abc import AsyncIterator
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
-from custom_components.be_water_prices.providers import _pdf, _pdf_guard
+from custom_components.be_water_prices.providers import _pdf, _pdf_guard, all_extractors
 from custom_components.be_water_prices.providers._pdf import (
     fold_accents,
     to_float,
 )
-from custom_components.be_water_prices.providers.base import ExtractorError, TransientFetchError
+from custom_components.be_water_prices.providers.base import (
+    ExtractorError,
+    TransientFetchError,
+    WaterExtractor,
+)
 
 
 class _FakeContent:
@@ -184,6 +189,137 @@ async def test_a_page_is_read_whatever_its_content_type_holds(header: str, text:
     assert time.thread_time() - started < 0.5
 
 
+# What the sites of two gas suppliers and the CWaPE sent some of GitHub's
+# machines in December 2026 under HTTP 200, cut to its outline.
+_BOT_CHECK = """<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script nonce="a">setTimeout(function(){ window.location.reload(); }, 5000);</script>
+  <link rel="icon" href="data:,">
+  <title>One moment, please...</title>
+</head>
+<body>
+  <svg xmlns:xlink="http://www.w3.org/1999/xlink"><use xlink:href="#path-1"></use></svg>
+  <div id="text">Please wait while your request is being verified...</div>
+</body>
+</html>
+"""
+
+
+async def test_a_bot_check_in_place_of_a_page_is_a_site_not_answering() -> None:
+    """The page is asked for again, and no memo keeps the check in its place."""
+    url = "https://www.ieg.be/prix"
+    with _pdf.memoise_text_fetches({}):
+        with pytest.raises(
+            TransientFetchError, match=r"ieg\.be/prix is a page .* such as a bot check$"
+        ):
+            await _pdf.fetch_text(_FakeSession(_BodyResp(_BOT_CHECK.encode())), url)  # type: ignore[arg-type]
+        page = b"<html><a href='/x'>2026</a></html>"
+        assert await _pdf.fetch_text(_FakeSession(_BodyResp(page)), url) == page.decode()  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("card", ["pdf", "picture"])
+async def test_a_bot_check_in_place_of_a_card_is_a_site_not_answering(card: str) -> None:
+    """The page that names the card can be let through and the card not."""
+
+    async def unused(*_args: Any) -> Any:
+        raise AssertionError("there is no card to read")
+
+    session: Any = _FakeSession(_BodyResp(_BOT_CHECK.encode()))
+    with (
+        _pdf.read_pictures_through(unused),
+        pytest.raises(TransientFetchError, match="such as a bot check"),
+    ):
+        if card == "pdf":
+            await _pdf.fetch_pdf_text_layout(session, "https://water-link.be/x.pdf")
+        else:
+            await _pdf.fetch_picture_text(session, "https://www.aiec.be/x.jpg", unused)
+
+
+_RELOAD = b"<script>window.location.reload();</script>"
+
+
+@pytest.mark.parametrize("extractor", all_extractors(), ids=lambda extractor: extractor.id)
+async def test_no_utility_s_layout_is_blamed_for_a_bot_check(extractor: WaterExtractor) -> None:
+    """Parsed as the utility's page it was a layout that changed, which the
+    live check files as an issue."""
+    session = MagicMock()
+    for verb in (session.get, session.post):
+        verb.return_value.__aenter__.side_effect = lambda: _BodyResp(_BOT_CHECK.encode())
+    calls = [extractor.fetch(session)]
+    if extractor.fetch_for_commune is not None:
+        calls.append(extractor.fetch_for_commune(session, "geel"))
+    for call in calls:
+        with pytest.raises(TransientFetchError, match="such as a bot check"):
+            await call
+    if extractor.list_communes is not None:
+        with pytest.raises(TransientFetchError, match="such as a bot check"):
+            await extractor.list_communes(session)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        '<!DOCTYPE html><a href="/tarieven.pdf">',
+        "\r\n<HTML><A HREF = tarieven.pdf>",
+        "<html><script src='https://cdn.test/app.js'></script>",
+        # A utility that moved is for its parser to refuse.
+        '<html><p>Nous avons déménagé : <a href="https://elsewhere.test/">ici</a></p>',
+        '<html><meta http-equiv="refresh" content="0; URL=\'https://elsewhere.test/\'">',
+        # No web page: the two AJAX answers, a sitemap, a row, a stored text.
+        '[{"command": "insert", "data": "<table></table>"}]',
+        '\n<div class="collapse" data-component="Dwg.PartialUpdate"></div>\n',
+        '<?xml version="1.0"?><urlset><url><loc>https://card.test/</loc></url></urlset>',
+        '{"_sources": []}',
+        "TARIF au 01/04/2026",
+        "",
+    ],
+)
+def test_a_page_with_an_address_or_no_web_page_is_read(body: str) -> None:
+    _pdf._refuse_bot_check(body.encode() + _RELOAD, "https://card.test/")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "\r\n<html><p>Maintenance planifiée</p>",
+        '<!doctype html><a href="">x</a><a href="#top">x</a><a name=src>',
+        '<HTML><IMG SRC = "DATA:image/png;base64,AA=="><div data-hrefs="/a">',
+        "<html><a href='javascript:history.back();'>x</a><script>var pageurl = '/x'</script>",
+    ],
+)
+def test_blanks_fragments_and_what_is_written_out_are_no_address(body: str) -> None:
+    page = body.encode()
+    with pytest.raises(TransientFetchError):
+        _pdf._refuse_bot_check(page + _RELOAD, "https://card.test/")
+    # One that reloads nothing turned the integration away for good, or is
+    # the utility's own: the parser fails on it and the live check files it.
+    _pdf._refuse_bot_check(page, "https://card.test/")
+
+
+@pytest.mark.parametrize(
+    ("head", "unit"),
+    [
+        ("", "href"),
+        ("href", " "),
+        ("href=", " "),
+        ("", "href=" + " " * 1000 + "#"),
+        ("", 'src="" '),
+        ("", 'src="data:'),
+        ("", "<p>x</p>"),
+    ],
+    ids=["href", "blanks", "= and blanks", "many of them", "empty", "data", "tags"],
+)
+def test_a_page_is_searched_for_an_address_in_time_linear_in_it(head: str, unit: str) -> None:
+    """A page of the largest size read, on the event loop."""
+    head = f"<html>{_RELOAD.decode()}{head}"
+    page = (head + unit * ((_pdf.MAX_TEXT_BYTES - len(head)) // len(unit))).encode()
+    started = time.monotonic()
+    with pytest.raises(TransientFetchError):
+        _pdf._refuse_bot_check(page, "https://card.test/")
+    assert time.monotonic() - started < 3.0
+
+
 async def test_a_card_is_read_whatever_its_content_type_holds() -> None:
     """The type is only for the message of an answer that is no card."""
 
@@ -213,7 +349,7 @@ async def test_a_card_is_read_whatever_its_content_type_holds() -> None:
 async def test_an_answer_that_is_no_card_is_named_by_its_media_type(
     headers: dict[str, str], named: str
 ) -> None:
-    resp = _BodyResp(b"<html>")
+    resp = _BodyResp(b"<html><a href='/'>")
     resp.headers = headers
     with pytest.raises(ExtractorError, match=re.escape(named)):
         await _pdf.fetch_pdf_text_layout(_FakeSession(resp), "https://water-link.be/x.pdf")  # type: ignore[arg-type]

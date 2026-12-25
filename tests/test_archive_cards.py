@@ -1797,7 +1797,7 @@ async def test_a_january_row_replays_although_this_years_page_was_not_up(
     page, card = {
         "aquaduin": (f'<a href="{href}">2026</a>'.encode(), "aquaduin_2026.pdf"),
         "de_watergroep": (fixture_bytes("dewatergroep_halle_2026.html"), None),
-        "water_link": (b"<html>tarieven</html>", "water_link_2026.pdf"),
+        "water_link": (b"<html><a href='/'>tarieven</a></html>", "water_link_2026.pdf"),
     }[utility]
     extractor = dataclasses.replace(get(utility), list_communes=None)
 

@@ -84,9 +84,9 @@ them as printed. A figure the page does not print, or one outside its window
 
 ## Failures
 
-- Network errors, timeouts, HTTP 5xx and 429 raise `TransientFetchError`
-  (`fetch_text` in `providers/_pdf.py`); other HTTP errors and a redirect
-  off the site or off https raise `ExtractorError`.
+- Network errors, timeouts, HTTP 5xx, 429 and bot checks raise
+  `TransientFetchError` (`fetch_text` in `providers/_pdf.py`); other HTTP
+  errors and a redirect off the site or off https raise `ExtractorError`.
 - `ExtractorError`: no CVD at all, no CVD inside the window, a CVA or FSE
   not printed or outside its window, two amounts for one figure that no day
   tells apart.

@@ -75,9 +75,9 @@ window (1 to 10 EUR/m³ for the CVA, 0,01 to 0,2 for the FSE).
 
 ## Failures
 
-- Network errors, timeouts, HTTP 5xx and 429 raise `TransientFetchError`;
-  other HTTP errors and a redirect off the site or off https raise
-  `ExtractorError` (`fetch_text` in `providers/_pdf.py`).
+- Network errors, timeouts, HTTP 5xx, 429 and bot checks raise
+  `TransientFetchError`; other HTTP errors and a redirect off the site or
+  off https raise `ExtractorError` (`fetch_text` in `providers/_pdf.py`).
 - `ExtractorError`: no CVD, no CVD inside the window, a CVA or FSE not
   printed or outside its window, two amounts for one figure that no day tells
   apart.

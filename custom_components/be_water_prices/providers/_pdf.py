@@ -336,6 +336,37 @@ def _text_codec(resp: aiohttp.ClientResponse) -> str:
     return name if name in _TEXT_CODECS else "utf-8"
 
 
+# A web page, told from a card, an AJAX answer or a sitemap, and an address
+# it refers to: a link, a script, a picture, the page a refresh goes on to.
+# A fragment of the page itself is none, nor is data or a script written out
+# in it. A run of blanks is gone through once, being possessive.
+_WEB_PAGE_RE = re.compile(rb"\s*+<(?:!doctype\s++)?+html\b", re.IGNORECASE)
+_ADDRESS_RE = re.compile(
+    rb"""\b(?:href|src|url)\s*+=\s*+["']?+\s*+(?!data:|javascript:|#)[^\s"'>]""", re.IGNORECASE
+)
+
+
+def _refuse_bot_check(payload: bytes, url: str) -> None:
+    """Raise for a web page that reloads itself and names no address.
+
+    That is a firewall's check for bots, which lets a visitor through on the
+    reload: the sibling integrations were sent one in place of what they
+    asked for, under a success status. A retry may get past it, while parsed
+    it read as a utility's changed layout. No page a utility has goes without
+    an address, the thinnest held 19 on 24 December 2026. A page that turns
+    the integration away for good reloads nothing, and stays the parser's to
+    fail on.
+    """
+    if (
+        _WEB_PAGE_RE.match(payload)
+        and b"location.reload(" in payload
+        and not _ADDRESS_RE.search(payload, 0, MAX_TEXT_BYTES)
+    ):
+        raise TransientFetchError(
+            f"the answer from {url} is a page that only reloads itself, such as a bot check"
+        )
+
+
 async def _read_text_capped(resp: aiohttp.ClientResponse, url: str) -> str:
     """Read a text body under the size cap, decoding leniently.
 
@@ -347,6 +378,7 @@ async def _read_text_capped(resp: aiohttp.ClientResponse, url: str) -> str:
     raising an uncaught ``UnicodeDecodeError``.
     """
     payload = await _read_capped(resp, url, MAX_TEXT_BYTES)
+    _refuse_bot_check(payload, url)
     return payload.decode(_text_codec(resp), errors="replace")
 
 
@@ -610,6 +642,7 @@ async def fetch_pdf_text_layout(session: aiohttp.ClientSession, url: str) -> str
         except (aiohttp.ClientError, TimeoutError) as err:
             raise TransientFetchError(f"network error fetching {url}: {error_text(err)}") from err
         if not _is_pdf_payload(payload):
+            _refuse_bot_check(payload, url)
             # The media type, not the first bytes: whatever answered is not
             # the tariff card, and quoting it put a stranger's page into a
             # sensor attribute and the diagnostics dump.
@@ -694,6 +727,7 @@ async def fetch_picture_text(
         except (aiohttp.ClientError, TimeoutError) as err:
             raise TransientFetchError(f"network error fetching {url}: {error_text(err)}") from err
         if not payload.startswith(_PICTURE_SIGNATURES):
+            _refuse_bot_check(payload, url)
             raise ExtractorError(
                 f"the answer from {url} ({_media_type(resp)}) is not a JPEG or a PNG"
             )

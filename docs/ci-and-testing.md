@@ -232,17 +232,18 @@ water carries one residential rate across the country, so a card billed
 at another has misread it.
 
 The exit code is a bitmask: 1 for a real failure (a parse or shape error,
-an HTTP 4xx, a redirect off the site or to a moved page, a fetch past `FETCH_BUDGET_S`), 2
-for a transient one (a timeout, a reset connection, HTTP 5xx or 429). A
-fetch that takes longer than the 180 second budget, parse included, is a
-real failure rather than a transient one, since that is exactly the
-failure users see: the integration gives up on the same budget and keeps
-its held card. The workflow tries up to five times (10, 30, 60 and 120
-seconds apart), latches the worst result across attempts, and is cleared
-only by one fully green attempt. Only a real failure opens or updates the
-issue labelled `live-check` (`[live-check] water extractor broken`); a
-report that never got written (the script crashed) becomes an issue that
-says so, with the traceback left in the run log.
+an HTTP 4xx, a redirect off the site or to a moved page, a fetch past
+`FETCH_BUDGET_S`), 2 for a transient one (a timeout, a reset connection,
+HTTP 5xx or 429, a bot check in place of the page). A fetch that
+takes longer than the 180 second budget, parse included, is a real failure
+rather than a transient one, since that is exactly the failure users see:
+the integration gives up on the same budget and keeps its held card. The
+workflow tries up to five times (10, 30, 60 and 120 seconds apart), latches
+the worst result across attempts, and is cleared only by one fully green
+attempt. Only a real failure opens or updates the issue labelled
+`live-check` (`[live-check] water extractor broken`); a report that never
+got written (the script crashed) becomes an issue that says so, with the
+traceback left in the run log.
 
 The report's table shows each line of a row's detail as a code span of its
 own, the lines apart on a `<br>` (`code_spans` in `scripts/issue_text.py`,

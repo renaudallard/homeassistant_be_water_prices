@@ -109,14 +109,14 @@ the best there is and is served.
 asks `_archived_row` for this month's row of the utility and commune
 (`default` without one), then walks back a month at a time, up to
 `_ARCHIVE_MONTHS_BACK` (12) months, stopping at the first row found. A
-`TransientFetchError` (network, 5xx, 429) ends the walk with nothing, since
-taking an older month in its place could mean last year's card. The row is
-read with `tariff_from_dict`, which refuses a row with a text that is no
-string or a rate or fee that is no finite number (the walk then ends with
-nothing), relabelled with the commune's label, and
-dated 06:00 UTC on its `_seen_on` day, never later than now, so a row
-written this morning is not a snapshot from the future. Where the rows
-come from is in [data-sources.md](data-sources.md).
+`TransientFetchError` (network, 5xx, 429, bot check) ends the walk with
+nothing, since taking an older month in its place could mean last year's
+card. The row is read with `tariff_from_dict`, which refuses a row with a
+text that is no string or a rate or fee that is no finite number (the walk
+then ends with nothing), relabelled with the commune's label, and dated
+06:00 UTC on its `_seen_on` day, never later than now, so a row written
+this morning is not a snapshot from the future. Where the rows come from is
+in [data-sources.md](data-sources.md).
 
 Every fetch runs inside `archive_reads` (`providers/_archive.py`) with the
 same option, so an extractor that reads the archive itself, AIEC for the

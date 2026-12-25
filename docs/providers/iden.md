@@ -75,9 +75,9 @@ to 10 EUR/m³ for the CVA, 0,01 to 0,2 for the FSE) fails the fetch.
 
 ## Failures
 
-- Network errors, timeouts, HTTP 5xx and 429 raise `TransientFetchError`;
-  other HTTP errors and a redirect off the site or off https raise
-  `ExtractorError`.
+- Network errors, timeouts, HTTP 5xx, 429 and bot checks raise
+  `TransientFetchError`; other HTTP errors and a redirect off the site or
+  off https raise `ExtractorError`.
 - `ExtractorError`: a missing CVD, CVA or FSE field, a heading with
   no date in it, a CVD outside the window, a CVA or FSE outside its window.
 

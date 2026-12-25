@@ -9,14 +9,15 @@ the regulated figures kept in `const.py`.
 
 Each utility has one extractor under `providers/`, which fetches the
 utility's own tariff page or PDF through Home Assistant's shared HTTP
-session and parses it into a `WaterTariff`. Every request carries the same
-User-Agent (`USER_AGENT` in `providers/_pdf.py`, the integration's name
-and version). A network failure, an HTTP 5xx or a 429 is a
-`TransientFetchError`; any other HTTP error, or a page that no longer
-parses, is an `ExtractorError`. What each utility publishes, where, and
-how its parser reads it is on that utility's page, `providers/<utility>.md`
-(for example [providers/swde.md](providers/swde.md)); the shared fetch,
-PDF and HTML machinery is in [provider-framework.md](provider-framework.md).
+session and parses it into a `WaterTariff`. Every request carries the
+same User-Agent (`USER_AGENT` in `providers/_pdf.py`, the integration's
+name and version). A network failure, an HTTP 5xx, a 429 or a bot check
+in place of the page is a `TransientFetchError`; any other HTTP error,
+or a page that no longer parses, is an `ExtractorError`. What each
+utility publishes, where, and how its parser reads it is on that
+utility's page, `providers/<utility>.md` (for example
+[providers/swde.md](providers/swde.md)); the shared fetch, PDF and HTML
+machinery is in [provider-framework.md](provider-framework.md).
 
 ## The card archive
 

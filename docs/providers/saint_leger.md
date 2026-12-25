@@ -61,10 +61,10 @@ postcode 6747, with Châtillon and Meix-le-Tige.
 
 ## Failures
 
-- Network errors, timeouts, HTTP 5xx and 429 raise `TransientFetchError`,
-  on the list or on SWDE's page; other HTTP errors and a redirect off the
-  site or off https raise `ExtractorError`. Any SWDE failure fails this
-  card too.
+- Network errors, timeouts, HTTP 5xx, 429 and bot checks raise
+  `TransientFetchError`, on the list or on SWDE's page; other HTTP errors
+  and a redirect off the site or off https raise `ExtractorError`. Any
+  SWDE failure fails this card too.
 - `ExtractorError`:
   - the list shows no decision;
   - it shows none for the card's year or the year before;
