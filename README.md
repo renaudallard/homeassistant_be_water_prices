@@ -485,9 +485,9 @@ and you can pick your commune later from the entry's options.
 Switching operators can also strand price history: a Flemish comfort
 rate has no counterpart in Wallonia, so its statistics would sit there
 as a line that never moves again. Rows written earlier in the current
-year are dropped, but anything from a previous year is kept -- the
-recorder can only delete a statistic whole, and a real record of what
-you paid is worth more than a tidy chart.
+year are dropped, but a line that goes back to a previous year is kept:
+a statistic is deleted whole, and a real record of what you paid is worth
+more than a tidy chart.
 
 ## Daily operation
 

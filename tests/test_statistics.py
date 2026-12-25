@@ -248,7 +248,7 @@ async def test_orphan_clear_only_touches_keys_the_tariff_lost(hass: HomeAssistan
 async def test_orphan_clear_keeps_a_key_that_has_older_history(hass: HomeAssistant) -> None:
     """A key with rows from an earlier year must not be wiped.
 
-    The recorder only deletes a statistic whole, so clearing a comfort
+    A statistic is deleted whole, so clearing a comfort
     rate that ran for three Flemish years would destroy the record of
     what the household actually paid. A stale line is the lesser harm.
     """
@@ -1009,7 +1009,7 @@ async def test_clear_wipes_each_written_sensor_before_its_rows_go_in(
 ) -> None:
     """clear=True must clear what it rewrites, and nothing it does not.
 
-    The recorder only deletes a statistic whole, so a clear that reached
+    A statistic is deleted whole, so a clear that reached
     the year-to-date sensors would erase the meter's entire history.
     """
     _rows, calls = await _backfill_a_metered_entry(hass, freezer, clear=True)

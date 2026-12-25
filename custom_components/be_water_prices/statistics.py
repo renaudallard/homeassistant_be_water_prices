@@ -418,8 +418,9 @@ async def _async_clear_orphan_backfill_keys(hass: HomeAssistant, entry: WaterCon
     """Clear LTS rows for backfill keys the *current* operator's tariff
     does not produce (orphan rows left over by the previous operator).
 
-    The recorder only offers a whole-statistic delete, so this refuses to
-    run for any key that carries rows from an earlier year: those are a
+    A statistic is deleted whole, as Home Assistant before 2026.11 cannot
+    delete a period of one, so this refuses to run for any key that
+    carries rows from an earlier year: those are a
     genuine record of what the household paid under the old operator and
     losing them is worse than leaving a stale line behind. Only a key
     whose entire history sits inside the current year -- the flat line the
