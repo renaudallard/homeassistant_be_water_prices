@@ -189,7 +189,7 @@
         },
         "clear": {
           "name": "Vor dem Import löschen",
-          "description": "Wenn aktiv, werden die bestehenden Long-Term-Statistics für die gewählten Sensoren vor dem Import gelöscht. Standardmäßig deaktiviert. Erfordert einen Konfigurationseintrag: alle geladenen Einträge auf einmal zu löschen ist unumkehrbar, daher wird diese Kombination abgelehnt."
+          "description": "Wenn aktiv, werden die bestehenden Long-Term-Statistics für die gewählten Sensoren vor dem Import gelöscht, auch die aus der Zeit vor dem Startdatum. Deckt der Tarif nicht jede Stunde vom Startdatum bis jetzt ab, wird nichts gelöscht, sondern nur überschrieben. Standardmäßig deaktiviert. Erfordert einen Konfigurationseintrag: alle geladenen Einträge auf einmal zu löschen ist unumkehrbar, daher wird diese Kombination abgelehnt."
         }
       }
     },

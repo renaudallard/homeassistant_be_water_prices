@@ -51,9 +51,10 @@ backfill_prices:
       description: >
         If on, delete the targeted sensors' long-term statistics
         entirely before importing -- every year of them, not just the
-        window being re-imported, because the recorder only deletes a
-        statistic whole. Anything older than the start date above is
-        gone and is not written back. Off by default, which overwrites
+        window being re-imported. Anything older than the start date above
+        is gone and is not written back. When the tariff does not cover
+        every hour from the start date to now, nothing is deleted and the
+        window is only overwritten. Off by default, which overwrites
         the window and leaves the rest alone; that is enough to correct
         a wrong tariff value. Requires a config entry above, since
         clearing every loaded entry at once is irreversible.

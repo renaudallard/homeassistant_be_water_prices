@@ -163,7 +163,7 @@
         },
         "clear": {
           "name": "Clear before importing",
-          "description": "If on, wipe the existing long-term statistics for the targeted sensors before importing. Off by default. Requires a config entry: clearing every loaded entry at once is irreversible, so the service refuses that combination."
+          "description": "If on, wipe the existing long-term statistics for the targeted sensors before importing, those from before the start date included. When the tariff does not cover every hour from the start date to now, nothing is wiped and they are only overwritten. Off by default. Requires a config entry: clearing every loaded entry at once is irreversible, so the service refuses that combination."
         }
       }
     },

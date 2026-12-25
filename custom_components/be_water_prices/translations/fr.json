@@ -189,7 +189,7 @@
         },
         "clear": {
           "name": "Effacer avant import",
-          "description": "Si actif, efface les long-term-statistics existantes pour les capteurs ciblés avant l'import. Désactivé par défaut. Nécessite une entrée de configuration : tout effacer d'un coup est irréversible, cette combinaison est donc refusée."
+          "description": "Si actif, efface les long-term-statistics existantes pour les capteurs ciblés avant l'import, y compris celles antérieures à la date de début. Si le tarif ne couvre pas toutes les heures depuis la date de début, rien n'est effacé : elles sont seulement remplacées. Désactivé par défaut. Nécessite une entrée de configuration : tout effacer d'un coup est irréversible, cette combinaison est donc refusée."
         }
       }
     },

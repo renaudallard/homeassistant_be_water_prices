@@ -31,6 +31,7 @@ matters most and none of them had a test.
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -896,8 +897,9 @@ async def _backfill_a_metered_entry(
     hour behind the clock, and every meter-driven figure carries a value,
     so only the key filter keeps those sensors out. The sensors named in
     ``disabled`` are disabled by the user, those in ``excluded`` kept out of
-    the recorder. Returns the row count and the recorder calls in the order
-    they were made.
+    the recorder. The recorder has died, and whoever waits for it waits for
+    good. Returns the row count and the recorder calls in the order they
+    were made.
     """
     from datetime import UTC, date, datetime
 
@@ -952,6 +954,7 @@ async def _backfill_a_metered_entry(
         return_value=datetime(2026, 10, 4, 18, 55, tzinfo=UTC)
     )
     recorder.async_clear_statistics = lambda ids: calls.append(("clear", ids))
+    recorder.async_block_till_done = AsyncMock(side_effect=asyncio.Event().wait)
     hass.data[DATA_INSTANCE] = recorder
     with (
         patch("homeassistant.components.recorder.get_instance", return_value=recorder),

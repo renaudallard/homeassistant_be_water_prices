@@ -927,13 +927,27 @@ data:
 ```
 
 `clear: true` calls the recorder's `async_clear_statistics` on the
-targeted entities before re-importing. That deletes those sensors'
-statistics **in full** — every year of them, not just the window being
-re-imported — because the recorder has no windowed delete. Whatever
-sat before `start_date` is gone and is not written back. A sensor that
-is disabled or kept out of the recorder is neither cleared nor written.
-It
-**requires** an explicit `entry_id`; the service rejects the blanket
+targeted entities right before re-importing. That deletes those sensors'
+statistics **in full**: every year of them, not just the window being
+re-imported. Whatever sat before `start_date` is gone and is not written
+back. A sensor that is disabled or kept out of the recorder is neither
+cleared nor written.
+
+Every hour recorded since `start_date` is written back; if Home Assistant
+stops before that is done, call the action again. When the card in
+use does not cover all that time, nothing is deleted: the hours it covers
+are overwritten, as without `clear`, and a warning in the log says so.
+That happens when:
+
+- `start_date` is before the card's `valid_from`. Left out, it is
+  1 January, while the 2026 cards of AIEC, CIESAC and INASEP start in
+  April. To clear all the same, give the card's first day, the
+  `valid_from` attribute of its sensors: what was recorded before that
+  day is then gone.
+- the card is over, for instance because your utility's site has not been
+  read since New Year.
+
+`clear` **requires** an explicit `entry_id`; the service rejects the blanket
 combination (`clear: true` without `entry_id`) to keep one careless
 call from wiping long-term statistics across every loaded entry. An
 `entry_id` that names no loaded entry is refused too, rather than
@@ -949,7 +963,7 @@ with no user, goes through.
 You rarely need it: the default gap-fill upserts on
 `(statistic_id, start)`, so re-running without `clear` overwrites the
 window in place and is safely idempotent. Reach for `clear` only when
-rows outside the window are themselves wrong. A `start_date` at or
+rows from before `start_date` are themselves wrong. A `start_date` at or
 past the end of the window (now, or the card's `valid_until`) writes
 and clears nothing, and says so in the log at info level.
 
