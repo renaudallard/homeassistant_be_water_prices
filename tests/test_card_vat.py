@@ -143,6 +143,16 @@ def test_swde_states_its_rate_in_english() -> None:
     assert swde.parse_tariff(page, year=2026).vat_rate == 0.09
 
 
+def test_swde_states_its_rate_in_french() -> None:
+    page = _swap(
+        fixture_html("swde_2027.html"),
+        "elle s’élève à <strong>6 %",
+        "elle s’élève à <strong>9 %",
+        1,
+    )
+    assert swde.parse_tariff(page, year=2027).vat_rate == 0.09
+
+
 def test_a_page_that_states_no_rate_gets_the_default() -> None:
     """IDEN prints its three figures ex-VAT and never says at what rate."""
     from custom_components.be_water_prices.providers import iden

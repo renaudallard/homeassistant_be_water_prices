@@ -406,7 +406,8 @@ pieces:
   and 0,01 to 0,2 for the FSE, which is what a decimal place out or one
   label's number read for the other looks like.
 - `stated_vat_rate(text, label=)`: the VAT rate a Walloon page states
-  ("TVA : 6 %", "TVA de 6%", "HTVA 6%", "6 % TVA", SWDE's "VAT ... 6 %"),
+  ("TVA : 6 %", "TVA de 6%", "HTVA 6%", "6 % TVA", SWDE's "VAT ... 6 %"
+  and "TVA ... s'élève à 6 %"),
   `DEFAULT_VAT_RATE` when it states none, and an `ExtractorError` when it
   states two.
 - `build_tariff(utility_id=, cvd=, source_url=, publication_label=, year=,
@@ -498,7 +499,7 @@ postcode resolver extended, and a fixture-based unit test. In full:
    name in `_DISTRIBUTEUR_TO_UTILITY` in `scripts/refresh_postcodes.py`,
    and the script is re-run to regenerate `_PER_POSTCODE`.
 4. Commit a real publication under `tests/fixtures/`, named after the
-   utility and the year (`swde_2026.html`, `aquaduin_2026.pdf`), with a
+   utility and the year (`swde_2027.html`, `aquaduin_2026.pdf`), with a
    qualifier before the year where one utility needs several
    (`farys_zaventem_2026.json`). `tests/test_fixture_hygiene.py` scans
    every fixture for personal data and credentials. Write

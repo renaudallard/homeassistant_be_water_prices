@@ -186,15 +186,17 @@ def spge_components(*, cva: float | None, fse: float | None, label: str) -> tupl
 
 # Where the Walloon pages state their VAT rate: "TVA : 6 %", "TVA de 6%",
 # "TVA (6 %", "TVA 6%" in CILE's table, AIEM's "HTVA 6%" after each figure,
-# Callmepower's "6 % TVA" and SWDE's English "VAT For water supply, it
-# amounts to 6 %", the first number after the word. The gaps are bounded,
-# as everywhere here.
+# Callmepower's "6 % TVA", SWDE's English "VAT For water supply, it
+# amounts to 6 %", the first number after the word, and its French "TVA
+# Pour la fourniture d'eau, elle s'élève à 6 %". The gaps are bounded, as
+# everywhere here.
 _VAT_RES = (
     re.compile(
         r"\bH?TVA\s{0,3}(?:de|:|\()?\s{0,3}(\d{1,2}(?:[.,]\d{1,2})?)\s{0,3}%", re.IGNORECASE
     ),
     re.compile(r"(\d{1,2}(?:[.,]\d{1,2})?)\s{0,3}%\s{0,3}TVA\b", re.IGNORECASE),
     re.compile(r"\bVAT\b[^%\d]{0,40}(\d{1,2}(?:[.,]\d{1,2})?)\s{0,3}%"),
+    re.compile(r"\bTVA\b[^%\d]{0,40}\bs.élève à\s{0,3}(\d{1,2}(?:[.,]\d{1,2})?)\s{0,3}%"),
 )
 
 
