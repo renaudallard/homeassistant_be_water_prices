@@ -23,22 +23,21 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
-"""SWDE extractor against the captured 2026 fixture."""
+"""SWDE extractor against the captured English 2026 and French 2027 pages."""
 
 from __future__ import annotations
 
+from datetime import date
+
+import aiohttp
 import pytest
 
-from custom_components.be_water_prices.providers import ExtractorError
+from custom_components.be_water_prices.providers import ExtractorError, _html, _walloon_simple, swde
 from custom_components.be_water_prices.providers.swde import parse_tariff
 from tests import SPGE_CVA_2026, SPGE_FSE_2026, fixture_html
 
 
 def test_parses_2026_components(monkeypatch: pytest.MonkeyPatch) -> None:
-    from datetime import date
-
-    from custom_components.be_water_prices.providers import _walloon_simple
-
     class _FakeDate(date):
         @classmethod
         def today(cls) -> date:
@@ -70,6 +69,44 @@ def test_parses_2026_components(monkeypatch: pytest.MonkeyPatch) -> None:
     assert t.comfort_eur_per_m3 is None
     assert t.vat_rate == 0.06
     assert t.source_url.startswith("https://www.swde.be/")
+
+
+def test_parses_the_french_page() -> None:
+    t = parse_tariff(fixture_html("swde_2027.html"), year=2027)
+    assert (t.cvd_eur_per_m3, t.cva_eur_per_m3, t.fse_eur_per_m3) == (3.33, 2.888, 0.0357)
+    assert t.yearly_fixed_fee == pytest.approx(20 * 3.33 + 30 * 2.888)
+    assert t.vat_rate == 0.06
+
+
+@pytest.mark.parametrize(
+    ("day", "page", "cvd"),
+    [
+        (date(2026, 12, 1), "en/water-prices-swde", 3.24),
+        (date(2026, 12, 31), "en/water-prices-swde", 3.24),
+        (date(2027, 1, 1), "fr/le-prix-de-leau-la-swde", 3.33),
+        (date(2027, 11, 30), "fr/le-prix-de-leau-la-swde", 3.33),
+    ],
+)
+async def test_december_is_not_priced_on_next_years_rates(
+    monkeypatch: pytest.MonkeyPatch, day: date, page: str, cvd: float
+) -> None:
+    """The French page was on the 2027 rates on 29 December 2026, the English
+    one still on those of 2026, and neither says which year it prints."""
+    pages = {
+        "https://www.swde.be/en/water-prices-swde": "swde_2026.html",
+        "https://www.swde.be/fr/le-prix-de-leau-la-swde": "swde_2027.html",
+    }
+
+    async def fake_html(_session: aiohttp.ClientSession, url: str) -> str:
+        return fixture_html(pages[url])
+
+    monkeypatch.setattr(_html, "fetch_html", fake_html)
+    monkeypatch.setattr(swde, "belgian_today", lambda: day)
+    monkeypatch.setattr(_walloon_simple, "belgian_today", lambda: day)
+    t = await swde.fetch(None)  # type: ignore[arg-type]
+    assert t.source_url == f"https://www.swde.be/{page}"
+    assert t.cvd_eur_per_m3 == cvd
+    assert t.valid_from == date(day.year, 1, 1)
 
 
 def test_raises_when_cvd_missing() -> None:

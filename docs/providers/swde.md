@@ -4,27 +4,29 @@ Module: `custom_components/be_water_prices/providers/swde.py`, using
 `build_tariff` and `spge_components` from
 `custom_components/be_water_prices/providers/_walloon_simple.py`.
 Tests: `tests/test_swde.py`, plus the SWDE case in
-`tests/test_walloon_small.py`. Fixture: `tests/fixtures/swde_2026.html`.
+`tests/test_walloon_small.py`. Fixtures: `tests/fixtures/swde_2027.html`
+(the French page) and `tests/fixtures/swde_2026.html` (the English one).
 
 Société wallonne des eaux, the dominant Walloon distributor: about 2.4 M
 inhabitants across about 200 communes.
 
 ## Where the tariff is
 
-- The English tariff page: https://www.swde.be/en/water-prices-swde
-  (`SOURCE_URL`). The French slug (`prix-de-l-eau-swde`) answers 404; the
-  English one works.
-- The page puts each bill component under its own `<h3>` heading, followed
-  by a `<p>` holding one `<strong>` amount:
+- January to November, the French tariff page:
+  https://www.swde.be/fr/le-prix-de-leau-la-swde (`SOURCE_URL`).
+- December, the English one: https://www.swde.be/en/water-prices-swde
+  (`DECEMBER_URL`). See "Year and dates" for why.
+- Both put each bill component under its own `<h3>` heading, followed by a
+  `<p>` holding one `<strong>` amount. The French page:
 
 | `<h3>` | `<p>` |
 | --- | --- |
-| 1. True-cost of supply (CVD) | The current CVD amounts to € 3.24/m³. |
-| 2. True cost of sanitation (CVA) | The current CVA is € 2.748/m³. |
-| 3. VAT | For water supply, it amounts to 6 %. |
-| 4. Social Water Fund | The current Social Water Fund amounts to € 0.0339/m³. |
+| 1. Coût-Vérité à la Distribution (CVD) | Le CVD actuel s’élève à 3,33€ / m³. |
+| 2. Coût-Vérité à l’Assainissement (CVA) | Le CVA actuel s’élève à 2,888€ / m³. |
+| 3. TVA | Pour la fourniture d’eau, elle s’élève à 6 %. |
+| 4. Fonds Social de l’Eau | Le Fonds Social de l’Eau actuel s’élève à 0,0357 €/m³. |
 
-- SWDE writes dot decimals ("€ 2.748"); `extract_amounts` in
+- The English page writes dot decimals ("€ 2.748"); `extract_amounts` in
   `providers/_html.py` leaves dot-grouped thousands alone for that reason.
 - There is no fallback source.
 
@@ -43,13 +45,14 @@ the first euro amount in the siblings after it, stopping at the next
 heading (`_amount_after`).
 
 - `cvd_eur_per_m3`: headings with "cvd", "true-cost of supply" or "true
-  cost of supply" (3,24 on the fixture).
+  cost of supply" (3,33 on the French fixture, 3,24 on the English one).
 - CVA: "cva" or "true cost of sanitation".
 - FSE: "social water fund", "fonds social de l'eau" or "fonds social".
 - `yearly_fixed_fee`: `20 x CVD + 30 x CVA`, computed by `build_tariff`,
   which also holds the CVD to the 1.5 to 6.0 EUR/m³ window.
-- VAT: ex-VAT figures; `vat_rate` is the rate the page states ("VAT For
-  water supply, it amounts to 6 %", read by `stated_vat_rate`).
+- VAT: ex-VAT figures; `vat_rate` is the rate the page states ("TVA Pour
+  la fourniture d’eau, elle s’élève à 6 %", "VAT For water supply, it
+  amounts to 6 %", read by `stated_vat_rate`).
 
 Two choices in the section walk are deliberate:
 
@@ -73,9 +76,14 @@ Walloon pages of one year to each other on both figures.
 
 ### Year and dates
 
-- The page states no year. The card is dated by the Belgian clock
+- Neither page states a year. The card is dated by the Belgian clock
   (`belgian_today`), and the publication label says so: "SWDE water
-  prices 2026 (page states no year)".
+  prices 2027 (page states no year)".
+- The two pages do not move together: on 29 December 2026 the French one
+  printed the 2027 rates and the English one still those of 2026. Read in
+  December, the French page would bill the whole closing year at the next
+  one's rates; read in January, the English one would serve last year's.
+  `fetch` picks the page by the month.
 - `valid_from` 1 January, `valid_until` 31 December of the clock's year.
 
 ## Failures
@@ -90,7 +98,7 @@ Walloon pages of one year to each other on both figures.
 
 - Live check: the default fetch, no CI skip, and part of the Walloon SPGE
   comparison.
-- Drift check (weekly): "SWDE" against `swde_2026.html`.
+- Drift check (weekly): "SWDE" against `swde_2027.html`.
 
 ## Quirks
 

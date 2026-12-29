@@ -27,24 +27,24 @@
 
 Largest Walloon distributor: ~2.4 M inhabitants across ~200 communes,
 roughly two-thirds of Wallonia's population. Publishes its own CVD
-(true-cost-of-supply) on https://www.swde.be/en/water-prices-swde
-(the FR slug ``prix-de-l-eau-swde`` returns 404).
+(true-cost-of-supply) on https://www.swde.be/fr/le-prix-de-leau-la-swde
+and, in English, on https://www.swde.be/en/water-prices-swde.
 
-The page exposes the four bill components under their own ``<h3>``
+Both pages expose the four bill components under their own ``<h3>``
 headings, each followed by a ``<p>`` containing one ``<strong>`` with
 the EUR value::
 
-    <h3>1. True-cost of supply (CVD)</h3>
-    <p>The current CVD amounts to <strong>€ 3.24/m³</strong>.</p>
+    <h3>1. Coût-Vérité à la Distribution (CVD)</h3>
+    <p>Le CVD actuel s’élève à <strong>3,33€ / m³</strong>.</p>
 
-    <h3>2. True cost of sanitation (CVA)</h3>
-    <p>The current CVA is <strong>€ 2.748/m³</strong>.</p>
+    <h3>2. Coût-Vérité à l’Assainissement (CVA)</h3>
+    <p>Le CVA actuel s’élève à <strong>2,888€ / m³</strong>.</p>
 
-    <h3>3. VAT</h3>
-    <p>For water supply, it amounts to <strong>6 %</strong>.</p>
+    <h3>3. TVA</h3>
+    <p>Pour la fourniture d’eau, elle s’élève à <strong>6 %</strong>.</p>
 
-    <h3>4. Social Water Fund</h3>
-    <p>The current Social Water Fund amounts to <strong>€ 0.0339/m³</strong>.</p>
+    <h3>4. Fonds Social de l’Eau</h3>
+    <p>Le Fonds Social de l’Eau actuel s’élève à <strong>0,0357 €/m³</strong>.</p>
 
 CVA and FSE are flat-Wallonia figures set by SPGE / CWaPE, priced on
 the values the page prints (see :func:`_walloon_simple.spge_components`).
@@ -54,9 +54,15 @@ The redevance (annual fixed fee) is the regulator-defined
 :attr:`WaterTariff.yearly_fixed_fee` here so the cost engine doesn't
 re-derive it.
 
-The page states no year. The card is dated by the clock, so a page
-left on last year's rates in January is served as this year's and is
-never stale by date. Nothing detects a CVD left on last year's value.
+Neither page states a year, so the card is dated by the clock, and they
+do not move together: on 29 December 2026 the French one was on the 2027
+rates and the English one still on those of 2026. The French page is read
+from January to November. In December it may be ahead, which would bill
+the whole closing year at the next one's rates, so the English page is
+read then.
+
+A page left on last year's rates in January is served as this year's and
+is never stale by date. Nothing detects a CVD left on last year's value.
 A CVA or FSE left behind shows in the daily live check, which compares
 the Walloon cards with one another.
 """
@@ -72,11 +78,13 @@ from ..const import (
 from ._html import extract_amounts, fetch_and_parse, own_text, parse_page
 from ._pdf import fold_accents
 from ._walloon_simple import build_tariff, card_label, spge_components, stated_vat_rate
-from .base import ExtractorError, WaterExtractor, WaterTariff
+from .base import ExtractorError, WaterExtractor, WaterTariff, belgian_today
 
 UTILITY_ID = "swde"
 LABEL = "SWDE"
-SOURCE_URL = "https://www.swde.be/en/water-prices-swde"
+SOURCE_URL = "https://www.swde.be/fr/le-prix-de-leau-la-swde"
+# Read in December, when the French page may already be on next year's rates.
+DECEMBER_URL = "https://www.swde.be/en/water-prices-swde"
 
 # Headings that introduce each component on the page. We accent-fold
 # everything before matching so a "à"/"é" re-render doesn't break us.
@@ -129,14 +137,16 @@ def _find_component(soup: BeautifulSoup, keywords: tuple[str, ...]) -> float | N
     return None
 
 
-def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
-    """Parse a captured ``swde.be/en/water-prices-swde`` page."""
+def parse_tariff(
+    html: str, year: int | None = None, *, source_url: str = SOURCE_URL
+) -> WaterTariff:
+    """Parse a captured SWDE tariff page, the French or the English one."""
     soup = parse_page(html)
     cvd = _find_component(soup, _CVD_HEADINGS)
     if cvd is None:
         raise ExtractorError("could not find SWDE CVD on the tariff page")
 
-    # SWDE's page states no tariff year anywhere, so the card can only be
+    # SWDE's pages state no tariff year anywhere, so the card can only be
     # dated from the clock. That means a page left on last year's rate is
     # served as this year's and the staleness check can never notice, so
     # the label says which it is rather than implying the page said so.
@@ -148,7 +158,7 @@ def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
     return build_tariff(
         utility_id=UTILITY_ID,
         cvd=cvd,
-        source_url=SOURCE_URL,
+        source_url=source_url,
         publication_label=card_label("SWDE water prices", year),
         year=year,
         cva=cva,
@@ -158,7 +168,8 @@ def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
 
 
 async def fetch(session: aiohttp.ClientSession) -> WaterTariff:
-    return await fetch_and_parse(session, SOURCE_URL, parse_tariff)
+    url = DECEMBER_URL if belgian_today().month == 12 else SOURCE_URL
+    return await fetch_and_parse(session, url, parse_tariff, source_url=url)
 
 
 EXTRACTOR = WaterExtractor(

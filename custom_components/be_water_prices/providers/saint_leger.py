@@ -48,7 +48,7 @@ January the previous year's CVD is served with that year's CVA and FSE,
 and the label says so. The CVD has stood at 1,7976 since 2015.
 
 Sources: https://www.saint-leger.be/vivre-a-saint-leger/services-communaux/taxes-et-redevances/redevances
-and https://www.swde.be/en/water-prices-swde
+and SWDE's tariff page (see :mod:`.swde`)
 """
 
 from __future__ import annotations

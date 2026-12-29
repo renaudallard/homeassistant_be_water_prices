@@ -178,7 +178,7 @@ def _saint_leger_card(b: bytes) -> WaterTariff:
     puts them together. A decision on the live list that has not been
     transcribed fails the live side, which is the signal to read it."""
     regional = swde.parse_tariff(
-        (FIXTURES / "swde_2026.html").read_text(encoding="utf-8"), year=2026
+        (FIXTURES / "swde_2027.html").read_text(encoding="utf-8"), year=2027
     )
     return saint_leger.card(saint_leger.listed_exercises(_t(b)), regional)
 
@@ -273,8 +273,8 @@ CHECKS: list[FixtureCheck] = [
     ),
     FixtureCheck(
         "SWDE",
-        "swde_2026.html",
-        lambda b: swde.parse_tariff(_t(b), year=2026),
+        "swde_2027.html",
+        lambda b: swde.parse_tariff(_t(b), year=2027),
         lambda s: get("swde").fetch(s),
     ),
     FixtureCheck(

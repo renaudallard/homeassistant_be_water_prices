@@ -5,7 +5,8 @@ Module: `custom_components/be_water_prices/providers/saint_leger.py`, using
 and the SWDE extractor in `custom_components/be_water_prices/providers/swde.py`.
 Tests: `tests/test_saint_leger.py`. Fixtures:
 `tests/fixtures/saint_leger_redevances_2026.html` and
-`tests/fixtures/swde_2026.html`.
+`tests/fixtures/swde_2026.html`; the drift check prices the list on
+`tests/fixtures/swde_2027.html`.
 
 The commune of Saint-Léger runs its own water network, a régie communale:
 "La commune est gestionnaire de son propre réseau d'eau". One commune,
