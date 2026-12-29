@@ -80,7 +80,7 @@ window (1 to 10 EUR/m³ for the CVA, 0,01 to 0,2 for the FSE).
   off https raise `ExtractorError` (`fetch_text` in `providers/_pdf.py`).
 - `ExtractorError`: no CVD, no CVD inside the window, a CVA or FSE not
   printed or outside its window, two amounts for one figure that no day tells
-  apart.
+  apart, VAT named at no rate that can be read or at two.
 
 ## Checks
 

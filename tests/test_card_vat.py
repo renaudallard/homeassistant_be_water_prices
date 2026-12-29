@@ -34,24 +34,36 @@ would read 6 %.
 from __future__ import annotations
 
 import functools
+import re
+from collections.abc import Callable
 
 import pytest
 
 from custom_components.be_water_prices.const import DEFAULT_VAT_RATE
 from custom_components.be_water_prices.providers import (
     agso_knokke,
+    aiem,
     aquaduin,
+    ciesac,
+    cile,
     de_watergroep,
     farys,
+    iden,
+    ieg,
     inasep,
+    inbw,
     pidpa,
     swde,
     water_link,
 )
 from custom_components.be_water_prices.providers._pdf import extract_pdf_text_layout
-from custom_components.be_water_prices.providers._walloon_simple import parse_tariff
+from custom_components.be_water_prices.providers._walloon_simple import (
+    parse_tariff,
+    stated_vat_rate,
+)
 from custom_components.be_water_prices.providers.base import (
     ExtractorError,
+    WaterTariff,
     vat_from_pair,
     vat_from_percent,
 )
@@ -151,11 +163,107 @@ def test_swde_states_its_rate_in_french() -> None:
         1,
     )
     assert swde.parse_tariff(page, year=2027).vat_rate == 0.09
+    unbroken = _swap(page, "s’élève à <strong>9", "s’élève&nbsp;à <strong>9", 1)
+    assert swde.parse_tariff(unbroken, year=2027).vat_rate == 0.09
 
 
-def test_a_page_that_states_no_rate_gets_the_default() -> None:
-    """IDEN prints its three figures ex-VAT and never says at what rate."""
-    from custom_components.be_water_prices.providers import iden
+@pytest.mark.parametrize(
+    ("fixture", "parse"),
+    [
+        ("swde_2027.html", swde.parse_tariff),
+        ("swde_2026.html", swde.parse_tariff),
+        ("cile_2026.html", cile.parse_tariff),
+        ("inbw_2026.html", inbw.parse_tariff),
+        ("inasep_2026.html", inasep.parse_tariff),
+        ("ieg_2026.html", ieg.parse_tariff),
+        ("aiem_2026.html", aiem.parse_tariff),
+    ],
+)
+def test_a_page_naming_vat_at_no_rate_is_refused(
+    fixture: str, parse: Callable[..., WaterTariff]
+) -> None:
+    """A reworded rate was billed at the default, whatever the page said."""
+    page = fixture_html(fixture)
+    year = int(fixture[-9:-5])
+    assert parse(page, year=year).vat_rate == 0.06
+    reworded, count = re.subn(r"\b6(?:\s|&nbsp;)*%", "taux r\u00e9duit", page)
+    assert count, "the page states its rate in another way"
+    with pytest.raises(ExtractorError, match="names VAT but states no rate"):
+        parse(reworded, year=year)
 
-    page = fixture_html("iden_2026.html")
-    assert iden.parse_tariff(page).vat_rate == DEFAULT_VAT_RATE
+
+@pytest.mark.parametrize(
+    "text",
+    ["9 % TVA", "2,87\u20ac HTVA 9%", "TVA de 9 %, frais de rappel : 10 % HTVA"],
+)
+def test_the_wordings_a_rate_is_read_from(text: str) -> None:
+    assert stated_vat_rate(text, label="x") == 0.09
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Frais de rappel : 10 % HTVA",
+        "Prix hors TVA. 10 % de majoration en cas de retard",
+        "Majoration de 10 % T.V.A. non comprise",
+        "Travaux de raccordement : T.V.A. 21 %",
+    ],
+)
+def test_another_percentage_is_not_the_vat_rate(text: str) -> None:
+    with pytest.raises(ExtractorError, match="names VAT"):
+        stated_vat_rate(text, label="x")
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "21 pour cent de TVA",
+        "Prix HTVA",
+        "Prix TVAC",
+        "TVAC6%",
+        "5 \u20ac/m\u00b3TVA en sus",
+        "TVAau taux r\u00e9duit",
+        "t.v.a. comprise",
+        "T.V.A6 % et t.v.a6 %",
+        "Taxes \u00e0 la valeur\u00a0ajout\u00e9e",
+        "T.V.A. en sus",
+        "prix hors tva",
+        "prix tvac",
+        "Taxe sur la valeur ajout\u00e9e",
+        "T axe sur la V aleur A jout\u00e9e : 21 %",
+        "T V A non comprise",
+        "T. V. A. non comprise",
+        "excl. VAT",
+        "V.A.T. is due",
+        "VAT6 %",
+        "value added tax",
+        "value-added tax",
+        "value\u00a0added tax",
+    ],
+)
+def test_every_way_to_name_vat_counts(words: str) -> None:
+    with pytest.raises(ExtractorError, match="names VAT"):
+        stated_vat_rate(f"Le prix de l'eau. {words}.", label="x")
+
+
+@pytest.mark.parametrize(
+    ("fixture", "parse"),
+    [("ciesac_2026.html", ciesac.parse_tariff), ("iden_2026.html", iden.parse_tariff)],
+)
+def test_a_page_that_never_names_vat_gets_the_default(
+    fixture: str, parse: Callable[..., WaterTariff]
+) -> None:
+    """CIESAC and IDEN print their three figures and nothing on VAT."""
+    page = fixture_html(fixture)
+    assert parse(page).vat_rate == DEFAULT_VAT_RATE
+    with pytest.raises(ExtractorError, match="names VAT"):
+        parse(_swap(page, "</body>", "<p>Prix hors TVA</p></body>", 1))
+
+
+def test_words_that_only_look_like_vat_do_not_count() -> None:
+    text = (
+        "Prix en vigueur est.Valable partout, il doit varier, \u00e9l\u00e9vation, conservation, "
+        "6 % de pertes, t.vandam@example.invalid, le prix HT va de 5 % \u00e0 15 %, "
+        "CONSERVATION, la TV a annonc\u00e9, M. T. VAN DAMME, Benoit V. A. Martin, vSetValeur(oGetVariable(1))"
+    )
+    assert stated_vat_rate(text, label="x") == DEFAULT_VAT_RATE

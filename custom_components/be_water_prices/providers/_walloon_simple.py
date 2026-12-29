@@ -189,27 +189,40 @@ def spge_components(*, cva: float | None, fse: float | None, label: str) -> tupl
 # Callmepower's "6 % TVA", SWDE's English "VAT For water supply, it
 # amounts to 6 %", the first number after the word, and its French "TVA
 # Pour la fourniture d'eau, elle s'élève à 6 %". The gaps are bounded, as
-# everywhere here.
+# everywhere here. They read few wordings on purpose: a wider one takes some
+# other percentage for the rate, and a page they miss is refused below.
 _VAT_RES = (
     re.compile(
         r"\bH?TVA\s{0,3}(?:de|:|\()?\s{0,3}(\d{1,2}(?:[.,]\d{1,2})?)\s{0,3}%", re.IGNORECASE
     ),
     re.compile(r"(\d{1,2}(?:[.,]\d{1,2})?)\s{0,3}%\s{0,3}TVA\b", re.IGNORECASE),
     re.compile(r"\bVAT\b[^%\d]{0,40}(\d{1,2}(?:[.,]\d{1,2})?)\s{0,3}%"),
-    re.compile(r"\bTVA\b[^%\d]{0,40}\bs.élève à\s{0,3}(\d{1,2}(?:[.,]\d{1,2})?)\s{0,3}%"),
+    re.compile(r"\bTVA\b[^%\d]{0,40}\bs.élève\sà\s{0,3}(\d{1,2}(?:[.,]\d{1,2})?)\s{0,3}%"),
+)
+
+# VAT named at all: "HTVA", "TVAC" in either case, CILE's "T.V.A", the
+# initials set apart as on CIESAC's and IDEN's labels, the words in full.
+_VAT_NAMED_RE = re.compile(
+    r"(?-i:TVA|\bT\.?\s?V\.?\s?A(?![A-Za-z]))|\bh?t\.?v\.?ac?(?![a-z])|\bv\s?aleur\s+a\s?jout"
+    r"|\bV\.?A\.?T(?![a-z])|\bvalue[\s-]+added",
+    re.IGNORECASE,
 )
 
 
 def stated_vat_rate(text: str, *, label: str) -> float:
     """The VAT rate a Walloon page states, or ``DEFAULT_VAT_RATE`` when it
-    states none (IDEN's page does not). A page stating two
-    rates cannot say which its own figures carry, so it fails the fetch."""
+    does not name VAT at all, as CIESAC's and IDEN's do not. A page that
+    names it at no rate the patterns above read has been reworded, maybe to
+    another rate, and one stating two rates cannot say which its own figures
+    carry, so both fail the fetch."""
     found = {
         vat_from_percent(label, to_float(match.group(1)))
         for pattern in _VAT_RES
         for match in pattern.finditer(text)
     }
     if not found:
+        if _VAT_NAMED_RE.search(text):
+            raise ExtractorError(f"{label} names VAT but states no rate that can be read")
         return DEFAULT_VAT_RATE
     if len(found) > 1:
         raise ExtractorError(f"{label} states more than one VAT rate: {sorted(found)}")

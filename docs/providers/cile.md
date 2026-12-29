@@ -58,8 +58,10 @@ parsed live, the CVA and FSE read off the table.
   raises.
 - `yearly_fixed_fee`: `20 x CVD + 30 x CVA`, computed by `build_tariff`,
   which also holds the CVD to the 1.5 to 6.0 EUR/m³ window.
-- VAT: ex-VAT figures; `vat_rate` is the rate the table's "TVA 6%" row
-  states (`stated_vat_rate`).
+- VAT: ex-VAT figures; `vat_rate` is the rate the page states, in the
+  table's "TVA 6%" row and in its text ("TVA (6 % en Belgique)"), read by
+  `stated_vat_rate`, which refuses two that differ. "T.V.A de 6%" further
+  down is not read.
 
 ### CVA and FSE
 
@@ -84,7 +86,8 @@ its window (1 to 10 EUR/m³ for the CVA, 0,01 to 0,2 for the FSE).
   off https raise `ExtractorError`.
 - `ExtractorError`: no table, no C.V.D row, two different tables for one
   day, more than one column or table and none of them dated, a CVD outside
-  the window, a C.V.A or Fonds social row gone or outside its window.
+  the window, a C.V.A or Fonds social row gone or outside its window, VAT
+  named at no rate that can be read or at two.
 
 ## Checks
 

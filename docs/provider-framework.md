@@ -408,8 +408,9 @@ pieces:
 - `stated_vat_rate(text, label=)`: the VAT rate a Walloon page states
   ("TVA : 6 %", "TVA de 6%", "HTVA 6%", "6 % TVA", SWDE's "VAT ... 6 %"
   and "TVA ... s'élève à 6 %"),
-  `DEFAULT_VAT_RATE` when it states none, and an `ExtractorError` when it
-  states two.
+  `DEFAULT_VAT_RATE` when it does not name VAT at all, and an
+  `ExtractorError` when it names VAT at no rate these patterns read or
+  states two rates.
 - `build_tariff(utility_id=, cvd=, source_url=, publication_label=, year=,
   cva=, fse=, vat_rate=, valid_from=None)`: refuses a CVD outside the window, sets the
   redevance to `20 x CVD + 30 x CVA`, dates the card from `valid_from` or

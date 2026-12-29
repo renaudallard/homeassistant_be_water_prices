@@ -37,7 +37,7 @@ same `parse_card`.
 - `cvd_eur_per_m3` 3,5; CVA 2,748; FSE 0,034, which CIESAC rounds up where
   the other operators print 0,0339.
 - `yearly_fixed_fee`: `20 x CVD + 30 x CVA`, computed by `build_tariff`.
-- VAT: ex-VAT figures. The page states no rate, so `vat_rate` is
+- VAT: ex-VAT figures. The page never names VAT, so `vat_rate` is
   `DEFAULT_VAT_RATE` (6 %).
 
 ### Year and dates

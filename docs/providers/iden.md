@@ -53,7 +53,7 @@ communes (Nandrin, Tinlot, Modave), small population.
   Each takes three to five decimals.
 - `yearly_fixed_fee`: `20 x CVD + 30 x CVA`, computed by `build_tariff`,
   which also holds the CVD to the 1.5 to 6.0 EUR/m³ window.
-- VAT: ex-VAT figures. The page states no rate, so `vat_rate` is
+- VAT: ex-VAT figures. The page never names VAT, so `vat_rate` is
   `DEFAULT_VAT_RATE` (6 %).
 
 ### CVA and FSE
@@ -79,7 +79,8 @@ to 10 EUR/m³ for the CVA, 0,01 to 0,2 for the FSE) fails the fetch.
   `TransientFetchError`; other HTTP errors and a redirect off the site or
   off https raise `ExtractorError`.
 - `ExtractorError`: a missing CVD, CVA or FSE field, a heading with
-  no date in it, a CVD outside the window, a CVA or FSE outside its window.
+  no date in it, a CVD outside the window, a CVA or FSE outside its window,
+  a page that comes to name VAT without a rate that can be read.
 
 ## Checks
 
