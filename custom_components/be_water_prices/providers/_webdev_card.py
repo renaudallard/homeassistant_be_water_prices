@@ -47,7 +47,7 @@ from datetime import date
 from ..const import DEFAULT_VAT_RATE
 from ._html import parse_page
 from ._pdf import to_float
-from ._walloon_simple import FR_MONTHS, build_tariff, spge_components, stated_vat_rate
+from ._walloon_simple import FR_MONTHS, build_tariff, spge_components
 from .base import ExtractorError, WaterTariff, belgian_today
 
 # The three rates sit in readonly <input> fields, so they are attributes
@@ -84,6 +84,21 @@ _FIELDS = {
     "CVA": _field_re("ssainissement"),
     "FSE": _field_re(r"ocial de l.\s*E\s*au"),
 }
+
+
+# The usual ways to name VAT. The site sets initials in tags of their own,
+# and get_text() puts a space around each: "T . V . A .", "T axe sur la V
+# aleur A joutée". "TTC" is a price with VAT, which these figures are not. The
+# spaced initials are held to one case, for "le prix HT va" and "la TV a".
+_GAP = r"[\W_]{0,4}"
+_VAT_NAMED_RE = re.compile(
+    rf"(?-i:TVA|TTC|\bT{_GAP}(?:V{_GAP}A|T{_GAP}C)(?![A-Za-z])"
+    rf"|\bh?t{_GAP}(?:v{_GAP}ac?|t{_GAP}c)(?![a-z]))"
+    rf"|\bh?t\.?(?:v\.?ac?|t\.?c)(?![a-z])"
+    rf"|\bv{_GAP}aleur{_GAP}a{_GAP}jout|\bt{_GAP}axes?{_GAP}c{_GAP}ompris"
+    rf"|\bv\.?a\.?t(?![a-z])|\bvalue{_GAP}added",
+    re.IGNORECASE,
+)
 
 
 def _inlined(field: re.Match[str]) -> str:
@@ -128,6 +143,11 @@ def parse_card(
     if since.year > belgian_today().year + 1:
         raise ExtractorError(f"{label} dates its card {since}, more than a year ahead")
     cva, fse = spge_components(cva=figures["CVA"][0], fse=figures["FSE"][0], label=utility_id)
+    # Neither tariff page ever named VAT, so 6 % is assumed, the rate on both
+    # sites' invoice pages. A rate that turns up here may be a fee's and not
+    # water's, so it is not read but looked at.
+    if _VAT_NAMED_RE.search(text):
+        raise ExtractorError(f"{label}'s tariff page names VAT, which it never did: check its rate")
     return build_tariff(
         utility_id=utility_id,
         cvd=figures["CVD"][0],
@@ -136,6 +156,6 @@ def parse_card(
         year=since.year,
         cva=cva,
         fse=fse,
-        vat_rate=stated_vat_rate(text, label=utility_id, default=DEFAULT_VAT_RATE),
+        vat_rate=DEFAULT_VAT_RATE,
         valid_from=since,
     )

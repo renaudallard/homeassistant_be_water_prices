@@ -201,22 +201,13 @@ _VAT_RES = (
     re.compile(r"\bTVA\b[^%\d]{0,40}\bs.élève\sà\s{0,3}(\d{1,2}(?:[.,]\d{1,2})?)\s{0,3}%"),
 )
 
-# VAT named at all: "HTVA", "TVAC" in either case, CILE's "T.V.A", the
-# initials set apart as on CIESAC's and IDEN's labels, the words in full.
-_VAT_NAMED_RE = re.compile(
-    r"(?-i:TVA|\bT\.?\s?V\.?\s?A(?![A-Za-z]))|\bh?t\.?v\.?ac?(?![a-z])|\bv\s?aleur\s+a\s?jout"
-    r"|\bV\.?A\.?T(?![a-z])|\bvalue[\s-]+added",
-    re.IGNORECASE,
-)
 
-
-def stated_vat_rate(text: str, *, label: str, default: float | None = None) -> float:
+def stated_vat_rate(text: str, *, label: str) -> float:
     """The VAT rate a Walloon page states.
 
     When the patterns above find no rate, the page has been reworded, maybe
     to another one, and a page stating two cannot say which its own figures
-    carry, so both fail the fetch. ``default`` is for CIESAC and IDEN, whose
-    pages never named VAT: it stands in as long as they do not.
+    carry, so both fail the fetch.
     """
     found = {
         vat_from_percent(label, to_float(match.group(1)))
@@ -224,9 +215,7 @@ def stated_vat_rate(text: str, *, label: str, default: float | None = None) -> f
         for match in pattern.finditer(text)
     }
     if not found:
-        if default is None or _VAT_NAMED_RE.search(text):
-            raise ExtractorError(f"{label} states no VAT rate that can be read")
-        return default
+        raise ExtractorError(f"{label} states no VAT rate that can be read")
     if len(found) > 1:
         raise ExtractorError(f"{label} states more than one VAT rate: {sorted(found)}")
     return found.pop()
@@ -581,7 +570,7 @@ def build_tariff(
 
     Materialises the redevance as ``20·CVD + 30·CVA``, the CVA and FSE
     being what :func:`spge_components` read off the card and ``vat_rate``
-    what :func:`stated_vat_rate` did. ``year`` is ``None`` when the page
+    the rate the card is billed at. ``year`` is ``None`` when the page
     states none, and the clock's then. ``valid_from`` dates a rate that took
     effect inside it; it defaults to 1 January, which is when the CWaPE
     cards normally turn over. A card dated last year, a page not yet updated

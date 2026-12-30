@@ -226,12 +226,13 @@ options, so an addition reaches entries that picked the commune earlier.
   `scripts/live_check.py` fails when the Flemish cards of one year
   disagree on either (`_check_flanders_fixed`).
 - **VAT.** `DEFAULT_VAT_RATE` (6 %), the `vat_rate` of a card that gives
-  none: CIESAC's and IDEN's pages and the Pidpa Tariefplan. Every other
+  none: CIESAC's and IDEN's tariff pages and the Pidpa Tariefplan. Every other
   card's rate is read off it (`vat_from_pair`, `vat_from_percent` in
   `providers/base.py`, `stated_vat_rate` in `providers/_walloon_simple.py`),
-  a Walloon page without a rate that can be read is refused, CIESAC's and
-  IDEN's only once they name VAT, and `scripts/live_check.py` fails when
-  the cards disagree on it (`_check_vat`).
+  the other Walloon pages the rate is read from are refused when the parser
+  cannot read it, CIESAC's and IDEN's tariff pages once they name VAT, at
+  whatever rate, and `scripts/live_check.py` fails when the cards disagree
+  on it (`_check_vat`).
 
 The Walloon CVA and FSE are not constants either. Every Walloon page
 prints both beside its CVD (AIEC's picture too, read or transcribed

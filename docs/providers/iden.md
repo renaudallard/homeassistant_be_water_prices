@@ -53,8 +53,10 @@ communes (Nandrin, Tinlot, Modave), small population.
   Each takes three to five decimals.
 - `yearly_fixed_fee`: `20 x CVD + 30 x CVA`, computed by `build_tariff`,
   which also holds the CVD to the 1.5 to 6.0 EUR/m³ window.
-- VAT: ex-VAT figures. The page never names VAT, so `vat_rate` is
-  `DEFAULT_VAT_RATE` (6 %).
+- VAT: ex-VAT figures. The tariff page never names VAT, so `vat_rate` is
+  `DEFAULT_VAT_RATE` (6 %), the rate the site's invoice page (`Facture.awp`)
+  gives. Once the tariff page names it ("TVA", initials set apart, "TTC"),
+  the fetch fails, "TVA 6 %" included: a rate printed there may be a fee's.
 
 ### CVA and FSE
 
@@ -80,7 +82,7 @@ to 10 EUR/m³ for the CVA, 0,01 to 0,2 for the FSE) fails the fetch.
   off https raise `ExtractorError`.
 - `ExtractorError`: a missing CVD, CVA or FSE field, a heading with
   no date in it, a CVD outside the window, a CVA or FSE outside its window,
-  a page that comes to name VAT without a rate that can be read.
+  a page that comes to name VAT.
 
 ## Checks
 

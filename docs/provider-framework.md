@@ -410,12 +410,12 @@ pieces:
   fetch, and so does one outside its window, 1 to 10 EUR/m³ for the CVA
   and 0,01 to 0,2 for the FSE, which is what a decimal place out or one
   label's number read for the other looks like.
-- `stated_vat_rate(text, label=, default=None)`: the VAT rate a Walloon
-  page states ("TVA : 6 %", "TVA de 6%", "HTVA 6%", "6 % TVA", SWDE's
-  "VAT ... 6 %" and "TVA ... s'élève à 6 %"), and an `ExtractorError` when
-  these patterns read none or two. `default`
-  is for `_webdev_card.py` (CIESAC and IDEN) alone, and is returned for a
-  page that does not name VAT at all.
+- `stated_vat_rate(text, label=)`: the VAT rate a Walloon page states
+  ("TVA : 6 %", "TVA de 6%", "HTVA 6%", "6 % TVA", SWDE's "VAT ... 6 %"
+  and "TVA ... s'élève à 6 %"), and an `ExtractorError` when these patterns
+  read none or two. `_webdev_card.py` (CIESAC and IDEN) does
+  not use it: those tariff pages never named VAT, take `DEFAULT_VAT_RATE`,
+  and are refused once they do name it.
 - `build_tariff(utility_id=, cvd=, source_url=, publication_label=, year=,
   cva=, fse=, vat_rate=, valid_from=None)`: refuses a CVD outside the window, sets the
   redevance to `20 x CVD + 30 x CVA`, dates the card from `valid_from` or

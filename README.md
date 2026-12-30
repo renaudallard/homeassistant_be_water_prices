@@ -48,8 +48,8 @@ SPGE CVA and FSE, and the daily live check
 holds the cards of each region to each other on them. So is the VAT rate,
 stated in words or given by a figure printed beside the same figure with
 VAT; the 6 % default stands in only for CIESAC and IDEN, and only as long
-as their pages do not name VAT. Any other Walloon page without a rate the
-parser can read fails the fetch. Add a utility by
+as their tariff pages do not name VAT. The other Walloon pages the rate is
+read from fail the fetch when the parser cannot read it. Add a utility by
 writing one Python module that knows where to find that utility's
 publication and how to parse it.
 
