@@ -84,7 +84,8 @@ The framework is in [provider-framework.md](provider-framework.md), where
 each input comes from in [data-sources.md](data-sources.md).
 
 Outside the integration, `scripts/` holds the live check, the drift check,
-the card archiver and the postcode map refresher, and `tests/` the suite
+the card archiver, the reader of the VAT rate the law sets and the postcode
+map refresher, and `tests/` the suite
 ([ci-and-testing.md](ci-and-testing.md)).
 
 ## Design rules

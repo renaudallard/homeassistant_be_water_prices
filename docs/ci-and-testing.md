@@ -365,6 +365,9 @@ writes what it parsed into `water/` of a clone of the cards repository
 python scripts/archive_cards.py --out tmp/cards/water --pdfs tmp/pdfs [--only pidpa]
 ```
 
+It also writes the VAT rate the law sets on water (`scripts/water_vat.py`) to
+`law.json` there; a run that cannot read it prints so and stores the cards.
+
 What the archive holds, how a month's row is written and replayed through
 the current parser, and how the integration reads it back are in
 [data-sources.md](data-sources.md#the-card-archive). Each PDF names the

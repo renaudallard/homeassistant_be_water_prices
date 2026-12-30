@@ -97,9 +97,14 @@ class _Offline:
         raise aiohttp.ClientConnectionError(f"offline: {url}")
 
 
+async def _six_per_cent(_session: object, _first: date, last: date) -> dict[str, float]:
+    return {f"{last:%Y-%m}": 0.06}
+
+
 @pytest.fixture(autouse=True)
 def _offline(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(ac.aiohttp, "ClientSession", lambda *_a, **_kw: _Offline())
+    monkeypatch.setattr(ac, "read_water_vat", _six_per_cent)
 
 
 def _tariff(fee: float = 100.0, label: str = "Tarieven 2026") -> WaterTariff:
@@ -187,6 +192,60 @@ async def test_a_card_is_filed_under_the_month_it_was_seen_in(tmp_path: Path) ->
     assert (tmp_path / source["text"]).read_text() == "fee=100.0"
     assert (tmp_path / "README.md").exists()
     assert (tmp_path / "parser.txt").exists()
+
+
+async def test_the_rate_the_law_sets_is_kept_by_month(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Asked for from January two years back, the earliest day a bill is
+    priced for, and written the same way every day: a changed file is a
+    commit in the cards repository."""
+    asked: list[tuple[date, date]] = []
+
+    async def read(_session: object, first: date, last: date) -> dict[str, float]:
+        asked.append((first, last))
+        return {"2026-09": 0.12, "2024-01": 0.06}
+
+    monkeypatch.setattr(ac, "read_water_vat", read)
+    extractors = [_extractor(_page_fetch())]
+    await ac.archive(tmp_path, extractors=extractors, now=NOW, sleep=_no_sleep)
+    assert asked == [(date(2024, 1, 1), date(2026, 9, 12))]
+    written = (tmp_path / "law.json").read_bytes()
+    assert json.loads(written) == {"vat": {"2024-01": 0.06, "2026-09": 0.12}}
+    await ac.archive(tmp_path, extractors=extractors, now=NOW, sleep=_no_sleep)
+    assert (tmp_path / "law.json").read_bytes() == written
+
+
+@pytest.mark.parametrize(
+    ("error", "tries"),
+    [
+        (TransientFetchError("HTTP 503"), 3),
+        (ExtractorError("refused"), 1),
+        (RuntimeError("a bug"), 1),
+    ],
+)
+async def test_a_law_that_cannot_be_read_leaves_the_file_and_the_cards(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    error: Exception,
+    tries: int,
+) -> None:
+    extractors = [_extractor(_page_fetch())]
+    await ac.archive(tmp_path, extractors=extractors, now=NOW, sleep=_no_sleep)
+    held = (tmp_path / "law.json").read_bytes()
+    calls = 0
+
+    async def read(*_args: object) -> dict[str, float]:
+        nonlocal calls
+        calls += 1
+        raise error
+
+    monkeypatch.setattr(ac, "read_water_vat", read)
+    summary = await ac.archive(tmp_path, extractors=extractors, now=NOW, sleep=_no_sleep)
+    assert (summary.unchanged, summary.failed, calls) == (1, [], tries)
+    assert (tmp_path / "law.json").read_bytes() == held
+    assert "the VAT rate on water was not read: " + type(error).__name__ in capsys.readouterr().out
 
 
 async def test_a_shared_page_is_read_once_and_credited_to_every_row(tmp_path: Path) -> None:

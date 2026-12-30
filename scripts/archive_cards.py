@@ -52,6 +52,10 @@ the same, so after a reader upgrade or a render fix the replay reads those
 cards back that way and renders them afresh; ``--rerender`` does it for
 every card.
 
+The VAT rate the law sets on water goes to ``<out>/law.json``, by month, read
+afresh on every run (``scripts/water_vat.py``), for the installations to bill
+the Walloon cards at. A run that cannot read it says so and leaves the file.
+
 Exits 0 when at least one card was stored or confirmed unchanged and 1
 when none was: that is a runner-wide problem rather than a utility's, so
 the run goes red without filing anything. The live check already files
@@ -109,6 +113,7 @@ from card_texts import (  # noqa: E402
 )
 from issue_text import escape_stdout  # noqa: E402
 from live_check import CI_BLOCKED  # noqa: E402
+from water_vat import read_water_vat  # noqa: E402
 
 from custom_components.be_water_prices.providers import all_extractors  # noqa: E402
 from custom_components.be_water_prices.providers._pdf import (  # noqa: E402
@@ -148,6 +153,7 @@ _VOLATILE_KEYS = ("_seen_on",)
 # The digest of the parser sources the archive was last replayed with.
 _PARSER_STAMP = "parser.txt"
 _MANIFEST = "pdfs.json"
+_LAW = "law.json"
 # Where the rows sit under the archive, as the electricity and gas archives
 # keep theirs, so the sheets and the manifest keep the top readable.
 _ROWS = "cards"
@@ -193,6 +199,8 @@ written daily by its `archive_cards.yml` workflow running
   that a parse read, stored once and shared between the rows that read
   it. Each row lists its own under `_sources`, and names a PDF or a
   picture it read by SHA-256; a picture's source is marked `ocr`.
+- `law.json`: the VAT rate the law sets on water, by month, as the European
+  Commission's VAT database gives it.
 - `pdfs.json`: where each PDF or picture is kept, as
   `<release tag>/<sha256>.pdf` (`.jpg`, `.png`) in
   the `water-<YYYY-MM>` releases of this repository.
@@ -896,6 +904,21 @@ async def _fetch_card[T](
     raise AssertionError("unreachable")
 
 
+async def _write_law(
+    out: Path, session: aiohttp.ClientSession, today: date, sleep: Callable[[float], Any]
+) -> None:
+    """``law.json``: the VAT rate on water of each month since January two
+    years back, the earliest day a bill is priced for (bill_cost.py)."""
+    first = date(today.year - 2, 1, 1)
+    try:
+        rates = await _fetch_card(partial(read_water_vat, session, first, today), sleep)
+    except Exception as err:  # the cards are stored either way
+        print(f"the VAT rate on water was not read: {type(err).__name__}: {err}"[:300])
+        return
+    text = json.dumps({"vat": rates}, indent=1, sort_keys=True) + "\n"
+    (out / _LAW).write_text(text, encoding="utf-8")
+
+
 def _targets(
     extractors: Iterable[WaterExtractor], only: set[str], on_ci: bool
 ) -> list[WaterExtractor]:
@@ -1163,6 +1186,7 @@ async def archive(
                 parser = stamped
                 print("a kept card could not be downloaded; the next run replays the rows again")
         stamp.write_text(parser + "\n", encoding="utf-8")
+        await _write_law(out, session, today, sleep)
     cards.file_the_rest()
     summary = run.summary
     summary.rendered = cards.rendered

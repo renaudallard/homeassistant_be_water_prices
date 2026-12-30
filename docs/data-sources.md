@@ -50,6 +50,17 @@ prepares the picture). `pdfs.json` maps a digest to
 `<release tag>/<sha256>.pdf` (`.jpg`, `.png`); `coverage.md` and
 `coverage/<utility>.md` list the months held.
 
+`law.json` holds the VAT rate the law sets on water, one figure a month
+under `vat` ("2026-12": 0.06), from January two years back, the earliest
+day a bill is priced for. Royal decree no. 20 of 20 July 1970 puts tap
+water in table A, category XIII. Justel has the decree's record without its
+text, so `scripts/water_vat.py` asks the European Commission's VAT database
+(TEDB, a SOAP service at `ec.europa.eu/taxation_customs/tedb/ws/`), whose
+entry for water in Belgium names that category. Every run writes the file
+afresh, a month at the newest rate that came into force in it or before.
+An answer that gives water no rate for a month, or two, writes nothing, and
+neither does one that never came: the run says so and the file stays.
+
 `scripts/archive_cards.py` writes it. It walks every registered utility,
 fetching the default card and, unless `--defaults-only`, every commune the
 utility lists, and rewrites a month's row only when the card changed
