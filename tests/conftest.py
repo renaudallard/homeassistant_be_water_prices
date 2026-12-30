@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Iterator
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -51,16 +52,21 @@ if str(ROOT) not in sys.path:
 @pytest.fixture(autouse=True)
 def _card_archive_holds_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep the suite off GitHub: a failing refresh with nothing fresh to
-    serve asks the project's card archive, and so does AIEC for its
-    picture's reading; only the tests of those paths answer it."""
+    serve asks the project's card archive, and so do AIEC for its picture's
+    reading and every Walloon entry for the VAT rate the law sets; only the
+    tests of those paths answer it."""
 
     async def nothing(*_args: object) -> None:
         return None
+
+    async def no_rate(*_args: object) -> dict[date, float]:
+        return {}
 
     monkeypatch.setattr("custom_components.be_water_prices.coordinator._archived_row", nothing)
     monkeypatch.setattr(
         "custom_components.be_water_prices.providers._archive.archived_row", nothing
     )
+    monkeypatch.setattr("custom_components.be_water_prices.coordinator.archived_law_vat", no_rate)
 
 
 @pytest.fixture(autouse=True)

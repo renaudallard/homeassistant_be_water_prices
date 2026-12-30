@@ -33,6 +33,8 @@ minus the start.
 Each day is billed on the card in force that day: the entry's card, the
 one its running bill is on, or one the card archive holds, whichever is
 dated for the day; else the entry's card stands in and the month is named.
+A Walloon card is billed at the VAT rate the law set that month, as the
+entry last read it.
 Last year's card in its January grace is no card of the new year. Days in
 a row on one card make a period. The volume is spread over the days
 evenly, and each period is billed with its annual allowances and fees
@@ -196,7 +198,12 @@ class _Cards:
         return unpriced
 
     async def of(self, day: date) -> tuple[WaterTariff, bool]:
-        """The card ``day`` is billed on, and whether it only stands in."""
+        """The card ``day`` is billed on, at its VAT rate, and whether it only
+        stands in."""
+        card, stand_in = await self._card(day)
+        return self._coordinator.on_law_vat(card, day), stand_in
+
+    async def _card(self, day: date) -> tuple[WaterTariff, bool]:
         held = [self._snapshot]
         running = self._coordinator.running_card
         if running is not None:

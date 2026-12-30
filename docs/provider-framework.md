@@ -60,8 +60,9 @@ card keeps pricing. Cancellation and Home Assistant's own
 
 `WaterTariff` (frozen, keyword only) is one year's card for one utility.
 Every EUR figure is ex-VAT; `vat_rate` carries the rate and the cost engine
-applies it once at the end. A utility that publishes VAT-inclusive figures
-divides by `1 + vat_rate` when parsing (VIVAQUA does).
+applies it once at the end. A Walloon module leaves it to the coordinator. A
+utility that publishes VAT-inclusive figures divides by `1 + vat_rate` when
+parsing (VIVAQUA does).
 
 | Field | Meaning |
 | --- | --- |
@@ -75,7 +76,8 @@ divides by `1 + vat_rate` when parsing (VIVAQUA does).
 | `sanering_gemeentelijk_eur_per_m3`, `sanering_bovengemeentelijk_eur_per_m3` | Flanders: the municipal and supra-municipal saneringsbijdrage. VIVAQUA's sanitation rate is carried in the first. 0 where not used. |
 | `cvd_eur_per_m3`, `cva_eur_per_m3`, `fse_eur_per_m3` | Wallonia: the distributor's CVD and the flat CVA and FSE. 0 elsewhere. |
 | `social_intervention_first_person`, `social_intervention_per_extra_person` | Brussels: the Region's yearly intervention sociale for a household with BIM status, EUR/year for the first person and for each further one, no VAT. 0 elsewhere. |
-| `vat_rate` | The rate the card gives; `const.DEFAULT_VAT_RATE` (0.06) for a card that gives none. |
+| `vat_rate` | The rate the card gives; `const.DEFAULT_VAT_RATE` (0.06) for a card that gives none. On a Walloon card the coordinator puts the law's. |
+| `printed_vat_rates` | Every rate a Walloon page prints beside the word VAT, for the live check. Not compared, and left out of `tariff_to_dict`. Empty elsewhere. |
 
 How these become a bill is in [pricing-model.md](pricing-model.md).
 
@@ -284,6 +286,11 @@ raising `TransientFetchError` when the archive could not be asked and
 returning None for a month it does not hold or a body that is not a row.
 A body past `MAX_ROW_CHARS` or `MAX_ROW_BRACKETS` is not parsed at all,
 and a row is parsed in a worker thread.
+`archived_law_vat(session)` reads the VAT rates the law sets on water from
+`law.json`, by the first day of their month (`law_vat`), and raises when the
+file cannot be had or any of it does not read (`vat_table`, which also reads
+the coordinator's stored copy); `rate_on(rates, day)` is the
+rate of a day's month, or of the last month before it.
 `archived_picture_text(session, utility, url, today)` gives the text the
 archive's OCR read off the picture at `url`: the newest row of the
 utility's default card, walking back up to `ARCHIVE_MONTHS_BACK` (12)
@@ -410,14 +417,14 @@ pieces:
   fetch, and so does one outside its window, 1 to 10 EUR/m³ for the CVA
   and 0,01 to 0,2 for the FSE, which is what a decimal place out or one
   label's number read for the other looks like.
-- `stated_vat_rate(text, label=)`: the VAT rate a Walloon page states
-  ("TVA : 6 %", "TVA de 6%", "HTVA 6%", "6 % TVA", SWDE's "VAT ... 6 %"
-  and "TVA ... s'élève à 6 %"), and an `ExtractorError` when these patterns
-  read none or two. `_webdev_card.py` (CIESAC and IDEN) does
-  not use it: those tariff pages never named VAT, take `DEFAULT_VAT_RATE`,
-  and are refused once they do name it.
+- `printed_vat_rates(text)`: every VAT rate a Walloon page prints ("TVA :
+  6 %", "TVA de 6%", "HTVA 6%", "6 % TVA", SWDE's "VAT ... 6 %" and "TVA ...
+  s'élève à 6 %"), a fee's included, or none. Nothing is billed at them: the
+  live check wants the law's rate among them. `_webdev_card.py` (CIESAC and
+  IDEN) does not use it: those tariff pages never named VAT, and are refused
+  once they do.
 - `build_tariff(utility_id=, cvd=, source_url=, publication_label=, year=,
-  cva=, fse=, vat_rate=, valid_from=None)`: refuses a CVD outside the window, sets the
+  cva=, fse=, printed_vat=, valid_from=None)`: refuses a CVD outside the window, sets the
   redevance to `20 x CVD + 30 x CVA`, dates the card from `valid_from` or
   1 January to 31 December, and passes it through `carry_prior_year_card`.
 

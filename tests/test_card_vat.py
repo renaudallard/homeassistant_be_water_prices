@@ -23,12 +23,12 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
-"""Each card is billed at the VAT rate it gives.
+"""The VAT rate each card gives.
 
-A Flemish card prints its vastrecht beside the same figure with VAT, a
-Walloon page states its rate in words, and each test moves that on a real
-card and checks the parse follows. A parser still billing the default
-would read 6 %.
+A Flemish card prints its vastrecht beside the same figure with VAT, and is
+billed at the rate the two give. A Walloon page prints its rate in words,
+which is only reported: tests/test_law_vat.py has what such a card is billed
+at. Each test moves the rate on a real card and checks the parse follows.
 """
 
 from __future__ import annotations
@@ -57,14 +57,12 @@ from custom_components.be_water_prices.providers import (
     water_link,
 )
 from custom_components.be_water_prices.providers._pdf import extract_pdf_text_layout
-from custom_components.be_water_prices.providers._walloon_simple import (
-    parse_tariff,
-    stated_vat_rate,
-)
-from custom_components.be_water_prices.providers._webdev_card import _VAT_NAMED_RE
+from custom_components.be_water_prices.providers._walloon_simple import printed_vat_rates
 from custom_components.be_water_prices.providers.base import (
     ExtractorError,
     WaterTariff,
+    tariff_from_dict,
+    tariff_to_dict,
     vat_from_pair,
     vat_from_percent,
 )
@@ -135,25 +133,26 @@ def test_aquaduin() -> None:
     assert aquaduin.parse_tariff(text, year=2026).vat_rate == 0.09
 
 
-def test_a_walloon_page_is_billed_at_the_rate_it_states() -> None:
+def test_a_walloon_page_is_not_billed_at_the_rate_it_prints() -> None:
+    """The law sets water's, and the coordinator puts it on the card. What
+    the page prints is for the live check to hold against it."""
     page = _swap(fixture_html("inasep_2026.html"), "TVA : 6 %", "TVA : 9 %", 2)
-    assert inasep.parse_tariff(page, year=2026).vat_rate == 0.09
+    card = inasep.parse_tariff(page, year=2026)
+    assert (card.vat_rate, card.printed_vat_rates) == (DEFAULT_VAT_RATE, (0.09,))
 
 
-def test_a_walloon_page_stating_two_rates_is_refused() -> None:
+def test_a_fees_rate_is_told_beside_waters() -> None:
     page = fixture_html("ieg_2026.html")
     page = _swap(page, "TVA de 6%", "TVA de 6% (TVA : 21 % sur les travaux)", 3)
-    with pytest.raises(ExtractorError, match="more than one VAT rate"):
-        parse_tariff(
-            page, utility_id="ieg", source_url="https://example.invalid/", label_prefix="X"
-        )
+    card = ieg.parse_tariff(page)
+    assert (card.vat_rate, card.printed_vat_rates) == (DEFAULT_VAT_RATE, (0.06, 0.21))
 
 
 def test_swde_states_its_rate_in_english() -> None:
     page = _swap(
         fixture_html("swde_2026.html"), "amounts to <strong>6 %", "amounts to <strong>9 %", 1
     )
-    assert swde.parse_tariff(page, year=2026).vat_rate == 0.09
+    assert swde.parse_tariff(page, year=2026).printed_vat_rates == (0.09,)
 
 
 def test_swde_states_its_rate_in_french() -> None:
@@ -163,9 +162,9 @@ def test_swde_states_its_rate_in_french() -> None:
         "elle s’élève à <strong>9 %",
         1,
     )
-    assert swde.parse_tariff(page, year=2027).vat_rate == 0.09
+    assert swde.parse_tariff(page, year=2027).printed_vat_rates == (0.09,)
     unbroken = _swap(page, "s’élève à <strong>9", "s’élève&nbsp;à <strong>9", 1)
-    assert swde.parse_tariff(unbroken, year=2027).vat_rate == 0.09
+    assert swde.parse_tariff(unbroken, year=2027).printed_vat_rates == (0.09,)
 
 
 @pytest.mark.parametrize(
@@ -180,43 +179,39 @@ def test_swde_states_its_rate_in_french() -> None:
         ("aiem_2026.html", aiem.parse_tariff),
     ],
 )
-def test_a_page_without_a_readable_rate_is_refused(
+def test_a_page_with_no_rate_to_read_is_still_a_card(
     fixture: str, parse: Callable[..., WaterTariff]
 ) -> None:
-    """A reworded rate was billed at the default, whatever the page said, and
-    so was a page that had dropped every word on VAT."""
+    """The figures are as good as before, and water's rate is not the page's
+    to give. The live check is what notices."""
     page = fixture_html(fixture)
     year = int(fixture[-9:-5])
-    assert parse(page, year=year).vat_rate == 0.06
+    card = parse(page, year=year)
+    assert card.printed_vat_rates == (0.06,)
     reworded, count = re.subn(r"\b6(?:\s|&nbsp;)*%", "taux r\u00e9duit", page)
     assert count, "the page states its rate in another way"
-    silent, count = _VAT_NAMED_RE.subn("prix", page)
-    assert count, "the page names VAT in another way"
-    for changed in (reworded, silent):
-        with pytest.raises(ExtractorError, match="states no VAT rate"):
-            parse(changed, year=year)
+    changed = parse(reworded, year=year)
+    assert changed.printed_vat_rates == ()
+    assert changed == card
 
 
 @pytest.mark.parametrize(
-    "text",
-    ["9 % TVA", "2,87\u20ac HTVA 9%", "TVA de 9 %, frais de rappel : 10 % HTVA"],
-)
-def test_the_wordings_a_rate_is_read_from(text: str) -> None:
-    assert stated_vat_rate(text, label="x") == 0.09
-
-
-@pytest.mark.parametrize(
-    "text",
+    ("text", "rates"),
     [
-        "Frais de rappel : 10 % HTVA",
-        "Prix hors TVA. 10 % de majoration en cas de retard",
-        "Majoration de 10 % T.V.A. non comprise",
-        "Travaux de raccordement : T.V.A. 21 %",
+        ("9 % TVA", (0.09,)),
+        ("2,87\u20ac HTVA 9%", (0.09,)),
+        ("TVA de 9 %, frais de rappel : 10 % HTVA", (0.09,)),
+        ("TVA 21 % sur les travaux, TVA 5,5 % sur l'eau, TVA 21%", (0.055, 0.21)),
+        ("TVA 0 %", (0.0,)),
+        ("Frais de rappel : 10 % HTVA", ()),
+        ("Prix hors TVA. 10 % de majoration en cas de retard", ()),
+        ("Majoration de 10 % T.V.A. non comprise", ()),
+        ("Travaux de raccordement : T.V.A. 21 %", ()),
+        ("", ()),
     ],
 )
-def test_another_percentage_is_not_the_vat_rate(text: str) -> None:
-    with pytest.raises(ExtractorError, match="states no VAT rate"):
-        stated_vat_rate(text, label="x")
+def test_the_wordings_a_rate_is_read_from(text: str, rates: tuple[float, ...]) -> None:
+    assert printed_vat_rates(text) == rates
 
 
 _NO_VAT = [("ciesac_2026.html", ciesac.parse_tariff), ("iden_2026.html", iden.parse_tariff)]
@@ -226,6 +221,8 @@ _NO_VAT = [("ciesac_2026.html", ciesac.parse_tariff), ("iden_2026.html", iden.pa
     "words",
     [
         "TVA 6 %",
+        "TVA 6 % comprise",
+        "y compris la TVA",
         "Raccordement : 500 \u20ac HTVA, TVA 21 %",
         "Frais de rappel : 10 % TVA comprise",
         "21 pour cent de TVA",
@@ -269,20 +266,21 @@ _NO_VAT = [("ciesac_2026.html", ciesac.parse_tariff), ("iden_2026.html", iden.pa
 def test_a_page_that_never_named_vat_is_refused_once_it_does(
     fixture: str, parse: Callable[..., WaterTariff], words: str
 ) -> None:
-    """A fee's rate was billed as water's, and a spelling the check did not
-    know left the default standing."""
+    """Its figures may have come to hold it, and the bill adds it. Told by the
+    word and not by a wording: "TVA 6 % comprise" got past a narrower check."""
     page = _swap(fixture_html(fixture), "</body>", f"<p>L'eau. {words}.</p></body>", 1)
     with pytest.raises(ExtractorError, match="names VAT, which it never did"):
         parse(page)
 
 
 @pytest.mark.parametrize(("fixture", "parse"), _NO_VAT)
-def test_a_page_that_never_names_vat_gets_the_default(
+def test_a_page_that_never_names_vat_is_a_card(
     fixture: str, parse: Callable[..., WaterTariff]
 ) -> None:
     """CIESAC and IDEN print their three figures and nothing on VAT."""
     page = fixture_html(fixture)
-    assert parse(page).vat_rate == DEFAULT_VAT_RATE
+    card = parse(page)
+    assert (card.vat_rate, card.printed_vat_rates) == (DEFAULT_VAT_RATE, ())
     lookalikes = (
         "Prix en vigueur est.Valable partout, il doit varier, \u00e9l\u00e9vation, conservation, "
         "6 % de pertes, t.vandam@example.invalid, le prix HT va de 5 % \u00e0 15 %, hors taxes, "
@@ -290,4 +288,13 @@ def test_a_page_that_never_names_vat_gets_the_default(
         "vSetValeur(oGetVariable(1)), <b>C</b>.<b>V</b>.<b>A</b>., <b>C</b>.<b>V</b>.<b>D</b>."
     )
     page = _swap(page, "</body>", f"<p>{lookalikes}</p></body>", 1)
-    assert parse(page).vat_rate == DEFAULT_VAT_RATE
+    assert parse(page) == card
+
+
+def test_what_a_page_prints_on_vat_is_not_stored() -> None:
+    """The archive's rows and the held card stay as they were, and a row
+    that names it all the same says nothing."""
+    card = inasep.parse_tariff(fixture_html("inasep_2026.html"), year=2026)
+    row = tariff_to_dict(card)
+    assert "printed_vat_rates" not in row
+    assert tariff_from_dict({**row, "printed_vat_rates": [0.21]}).printed_vat_rates == ()

@@ -72,7 +72,6 @@ from .base import (
     WaterTariff,
     belgian_today,
     carry_prior_year_card,
-    vat_from_percent,
 )
 
 # Match "CVD" followed (within ~120 chars, possibly across labels and
@@ -184,14 +183,12 @@ def spge_components(*, cva: float | None, fse: float | None, label: str) -> tupl
     return cva, fse
 
 
-# Where the Walloon pages state their VAT rate: "TVA : 6 %", "TVA de 6%",
+# Where the Walloon pages print a VAT rate: "TVA : 6 %", "TVA de 6%",
 # "TVA (6 %", "TVA 6%" in CILE's table, AIEM's "HTVA 6%" after each figure,
 # Callmepower's "6 % TVA", SWDE's English "VAT For water supply, it
 # amounts to 6 %", the first number after the word, and its French "TVA
 # Pour la fourniture d'eau, elle s'élève à 6 %". The gaps are bounded, as
-# everywhere here. They read few wordings on purpose: any percentage beside
-# the word is taken for water's rate, so a wider one takes more of the wrong
-# ones, and a page they miss is refused below.
+# everywhere here.
 _VAT_RES = (
     re.compile(
         r"\bH?TVA\s{0,3}(?:de|:|\()?\s{0,3}(\d{1,2}(?:[.,]\d{1,2})?)\s{0,3}%", re.IGNORECASE
@@ -202,23 +199,21 @@ _VAT_RES = (
 )
 
 
-def stated_vat_rate(text: str, *, label: str) -> float:
-    """The VAT rate a Walloon page states.
+def printed_vat_rates(text: str) -> tuple[float, ...]:
+    """The VAT rates a Walloon page prints, lowest first, a fee's included.
 
-    When the patterns above find no rate, the page has been reworded, maybe
-    to another one, and a page stating two cannot say which its own figures
-    carry, so both fail the fetch.
+    None is billed: water's rate is the law's. The daily live check wants it
+    among these, so a page reworded past the patterns above is noticed.
     """
-    found = {
-        vat_from_percent(label, to_float(match.group(1)))
-        for pattern in _VAT_RES
-        for match in pattern.finditer(text)
-    }
-    if not found:
-        raise ExtractorError(f"{label} states no VAT rate that can be read")
-    if len(found) > 1:
-        raise ExtractorError(f"{label} states more than one VAT rate: {sorted(found)}")
-    return found.pop()
+    return tuple(
+        sorted(
+            {
+                round(to_float(match.group(1)) / 100.0, 4)
+                for pattern in _VAT_RES
+                for match in pattern.finditer(text)
+            }
+        )
+    )
 
 
 def page_text(html: str) -> str:
@@ -563,14 +558,15 @@ def build_tariff(
     year: int | None,
     cva: float,
     fse: float,
-    vat_rate: float,
+    printed_vat: tuple[float, ...],
     valid_from: date | None = None,
 ) -> WaterTariff:
     """Build a Walloon :class:`WaterTariff` from the parsed CVD.
 
     Materialises the redevance as ``20·CVD + 30·CVA``, the CVA and FSE
-    being what :func:`spge_components` read off the card and ``vat_rate``
-    the rate the card is billed at. ``year`` is ``None`` when the page
+    being what :func:`spge_components` read off the card. ``printed_vat``
+    is what it prints on VAT, which the coordinator bills at the law's rate
+    whatever that is. ``year`` is ``None`` when the page
     states none, and the clock's then. ``valid_from`` dates a rate that took
     effect inside it; it defaults to 1 January, which is when the CWaPE
     cards normally turn over. A card dated last year, a page not yet updated
@@ -598,7 +594,7 @@ def build_tariff(
         cvd_eur_per_m3=cvd,
         cva_eur_per_m3=cva,
         fse_eur_per_m3=fse,
-        vat_rate=vat_rate,
+        printed_vat_rates=printed_vat,
     )
     return carry_prior_year_card(tariff, this_year)
 
@@ -625,7 +621,7 @@ def parse_tariff(
         year=card.year,
         cva=cva,
         fse=fse,
-        vat_rate=stated_vat_rate(page, label=utility_id),
+        printed_vat=printed_vat_rates(page),
         valid_from=card.since,
     )
 

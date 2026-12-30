@@ -44,7 +44,6 @@ from __future__ import annotations
 import re
 from datetime import date
 
-from ..const import DEFAULT_VAT_RATE
 from ._html import parse_page
 from ._pdf import to_float
 from ._walloon_simple import FR_MONTHS, build_tariff, spge_components
@@ -143,11 +142,12 @@ def parse_card(
     if since.year > belgian_today().year + 1:
         raise ExtractorError(f"{label} dates its card {since}, more than a year ahead")
     cva, fse = spge_components(cva=figures["CVA"][0], fse=figures["FSE"][0], label=utility_id)
-    # Neither tariff page ever named VAT, so 6 % is assumed, the rate on both
-    # sites' invoice pages. A rate that turns up here may be a fee's and not
-    # water's, so it is not read but looked at.
+    # Neither tariff page ever named VAT. One that comes to may print its
+    # figures with it, which the bill adds, so it is not read but looked at.
     if _VAT_NAMED_RE.search(text):
-        raise ExtractorError(f"{label}'s tariff page names VAT, which it never did: check its rate")
+        raise ExtractorError(
+            f"{label}'s tariff page names VAT, which it never did: check its figures"
+        )
     return build_tariff(
         utility_id=utility_id,
         cvd=figures["CVD"][0],
@@ -156,6 +156,6 @@ def parse_card(
         year=since.year,
         cva=cva,
         fse=fse,
-        vat_rate=DEFAULT_VAT_RATE,
+        printed_vat=(),
         valid_from=since,
     )

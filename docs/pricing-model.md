@@ -162,17 +162,25 @@ otherwise be shown a negative cost.
 
 ## VAT
 
-Every builder sets `vat_rate` to the rate its card gives: a Flemish card's
-vastrecht beside the same figure with VAT, the rate a Walloon page states
-in words (`stated_vat_rate`), the rate in VIVAQUA's header, the "TVAC 6%"
-on AIEC's picture. `DEFAULT_VAT_RATE` (0,06), the residential rate on
-water, stands in for CIESAC's and IDEN's tariff pages and the Pidpa
-Tariefplan, which give none. The other Walloon pages the rate is read from
-fail the fetch when the parser cannot read it, and those two sites' once
-they name VAT, at whatever rate. The engine applies the card's `vat_rate`
-once to the ex-VAT total, and the live check fails when the cards disagree
-on it. In Flanders the social reduction is applied after VAT, and
-so is the Brussels intervention sociale, which carries none.
+A Flemish card's `vat_rate` is the one its vastrecht and the same figure with
+VAT give, VIVAQUA's the one in its header. `DEFAULT_VAT_RATE` (0,06) stands
+in for the Pidpa Tariefplan, which gives none.
+
+A Walloon card is billed at the rate the law sets on water, whatever its page
+prints: a page can print a fee's rate beside water's, and CIESAC's and IDEN's
+print none. Royal decree no. 20 taxes tap water at the reduced rate, 6 %, and
+that covers the whole bill, the CVA and the Fonds social included: AIEM
+prints "HTVA 6%" beside each of the three, and IEG's 5,47 EUR/m³ "ttc" is
+their sum plus 6 %. The coordinator puts the rate on the card, today's on the
+one it serves and, in the `bill_cost` action, each month's on the days of
+that month ([coordinator.md](coordinator.md)), as last read. An entry that
+never read it, or has the card archive switched off, is billed at
+`DEFAULT_VAT_RATE`, on which the parsers start every card.
+
+The engine applies the card's `vat_rate` once to the ex-VAT total, and the
+live check fails when a card gives another rate than the law. In Flanders the
+social reduction is applied after VAT, and so is the Brussels intervention
+sociale, which carries none.
 
 ## The year to date
 

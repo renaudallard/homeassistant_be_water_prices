@@ -44,8 +44,8 @@ on the page's flat text with script and style tags dropped.
 - FSE: the IEG pattern "fonds social de l'eau de N €".
 - `yearly_fixed_fee`: `20 x CVD + 30 x CVA`, computed by `build_tariff`. The
   page gives the formula "(20 x CVD) + (30 x CVA)" but no amount.
-- VAT: ex-VAT figures; `vat_rate` is the rate the page states ("TVA de
-  6%", read by `stated_vat_rate`).
+- VAT: ex-VAT figures, billed at the law's rate. The page's own ("TVA de
+  6%") goes to the live check (`printed_vat_rates`).
 
 ### CVA and FSE
 
@@ -80,7 +80,7 @@ window (1 to 10 EUR/m³ for the CVA, 0,01 to 0,2 for the FSE).
   off https raise `ExtractorError` (`fetch_text` in `providers/_pdf.py`).
 - `ExtractorError`: no CVD, no CVD inside the window, a CVA or FSE not
   printed or outside its window, two amounts for one figure that no day tells
-  apart, no VAT rate that can be read or two.
+  apart.
 
 ## Checks
 

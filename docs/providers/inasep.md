@@ -56,8 +56,8 @@ style tags dropped.
   A page that states none is dated by the clock, which the label then says.
 - `yearly_fixed_fee`: `20 x CVD + 30 x CVA`, computed by `build_tariff`,
   which also holds the CVD to the 1.5 to 6.0 EUR/m³ window.
-- VAT: ex-VAT figures; `vat_rate` is the rate the page states ("TVA : 6 %",
-  read by `stated_vat_rate`).
+- VAT: ex-VAT figures, billed at the law's rate. The page's own ("TVA :
+  6 %") goes to the live check (`printed_vat_rates`).
 
 ### CVA and FSE
 
@@ -79,7 +79,7 @@ FSE), fails the fetch.
   off https raise `ExtractorError`.
 - `ExtractorError`: no CVD heading, a CVD outside the window, a CVA or FSE
   not printed or outside its window, two amounts for one figure that no day
-  tells apart, no VAT rate that can be read or two.
+  tells apart.
 
 ## Checks
 

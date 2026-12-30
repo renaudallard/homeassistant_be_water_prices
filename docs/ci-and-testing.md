@@ -82,10 +82,11 @@ paths with partial stubs and wrong inputs.
 
 `tests/conftest.py` sets up three autouse fixtures:
 
-- `_card_archive_holds_nothing` replaces `coordinator._archived_row` and
-  `providers._archive.archived_row`, so neither a failing refresh nor AIEC
-  asking for its picture's reading reaches GitHub; only the tests of those
-  paths answer it.
+- `_card_archive_holds_nothing` replaces `coordinator._archived_row`,
+  `providers._archive.archived_row` and `coordinator.archived_law_vat`, so
+  neither a failing refresh, nor AIEC asking for its picture's reading, nor a
+  Walloon entry asking for the VAT rate reaches GitHub; only the tests of
+  those paths answer it.
 - `auto_enable_custom_integrations` loads the custom integration for every
   test. It pulls `hass` in for the pure parser tests too, which is what
   sets up their event loop.
@@ -227,9 +228,17 @@ cards of one year disagree on the CVA (by more than 0.005) or the FSE
 (0.001), which is what catches a page that misread or lags on its figure.
 See [pricing-model.md](pricing-model.md).
 
-A last row sets every card side by side on its VAT rate (`_check_vat`):
-water carries one residential rate across the country, so a card billed
-at another has misread it.
+A last row holds every card to the VAT rate the law sets on water
+(`_check_vat`), read afresh from the European Commission's database
+(`scripts/water_vat.py`). A Flemish card and VIVAQUA's are compared on the
+rate they are billed at; a Walloon card, billed at the law's, on the rates
+its page prints, water's having to be among them. CIESAC's and IDEN's pages
+print none and pass so (`PRINT_NO_VAT`); another page that stops printing one
+fails. So do `DEFAULT_VAT_RATE` once the law moves away from it and, with
+`--texts`, the archive's `law.json` when it gives another rate for today,
+cannot be read or is two months behind. Without an answer from the database
+the rest is held to `DEFAULT_VAT_RATE`: the row still fails on what that
+finds or when the database refused, and is transient when it was only down.
 
 The exit code is a bitmask: 1 for a real failure (a parse or shape error,
 an HTTP 4xx, a redirect off the site or to a moved page, a fetch past

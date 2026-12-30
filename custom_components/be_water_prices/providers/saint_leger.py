@@ -157,7 +157,7 @@ def card(exercises: dict[int, bool], regional: WaterTariff) -> WaterTariff:
         year=year,
         cva=regional.cva_eur_per_m3,
         fse=regional.fse_eur_per_m3,
-        vat_rate=decision.vat,
+        printed_vat=(decision.vat,),
     )
 
 

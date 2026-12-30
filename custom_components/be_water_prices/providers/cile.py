@@ -65,8 +65,8 @@ from ._walloon_simple import (
     in_force,
     named_day,
     near_today,
+    printed_vat_rates,
     spge_components,
-    stated_vat_rate,
 )
 from .base import ExtractorError, WaterExtractor, WaterTariff
 
@@ -185,7 +185,7 @@ def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
         year=target,
         cva=cva,
         fse=fse,
-        vat_rate=stated_vat_rate(text, label="CILE"),
+        printed_vat=printed_vat_rates(text),
         valid_from=since,
     )
 

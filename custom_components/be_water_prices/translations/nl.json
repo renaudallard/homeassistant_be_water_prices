@@ -80,7 +80,7 @@
           "gedomicilieerd_persons": "Gedomicilieerde personen (Vlaanderen en Brussel)",
           "social_tariff": "Sociaal tarief (Vlaanderen, 80% korting) / verhoogde tegemoetkoming op 1 januari (Brussel, sociale tussenkomst)",
           "water_meter_sensor": "Watermetersensor (optioneel; automatisch gedetecteerd vanuit het Energy-dashboard indien leeg)",
-          "card_archive": "Het kaartarchief van het project lezen wanneer de maatschappij onbereikbaar is en de gecachete kaart ontbreekt, verouderd is of die van vorig jaar is (de aanvraag noemt je maatschappij en gemeente)",
+          "card_archive": "Het kaartarchief van het project lezen voor het wettelijke btw-tarief van een Waalse kaart, en voor een kaart wanneer de maatschappij onbereikbaar is en de gecachete kaart ontbreekt, verouderd is of die van vorig jaar is (de aanvraag van een kaart noemt je maatschappij en gemeente)",
           "commune": "Gemeente (alleen voor per-gemeente maatschappijen: De Watergroep / Farys / Pidpa / Water-link)"
         },
         "data_description": {
@@ -106,7 +106,7 @@
           "gedomicilieerd_persons": "Gedomicilieerde personen (Vlaanderen en Brussel)",
           "social_tariff": "Sociaal tarief (Vlaanderen, 80% korting) / verhoogde tegemoetkoming op 1 januari (Brussel, sociale tussenkomst)",
           "water_meter_sensor": "Watermetersensor (optioneel; automatisch gedetecteerd vanuit het Energy-dashboard indien leeg)",
-          "card_archive": "Het kaartarchief van het project lezen wanneer de maatschappij onbereikbaar is en de gecachete kaart ontbreekt, verouderd is of die van vorig jaar is (de aanvraag noemt je maatschappij en gemeente)",
+          "card_archive": "Het kaartarchief van het project lezen voor het wettelijke btw-tarief van een Waalse kaart, en voor een kaart wanneer de maatschappij onbereikbaar is en de gecachete kaart ontbreekt, verouderd is of die van vorig jaar is (de aanvraag van een kaart noemt je maatschappij en gemeente)",
           "commune": "Gemeente (alleen voor per-gemeente maatschappijen: De Watergroep / Farys / Pidpa / Water-link)"
         },
         "data_description": {

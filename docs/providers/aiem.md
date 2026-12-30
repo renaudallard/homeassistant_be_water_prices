@@ -55,8 +55,8 @@ page is read as flat text.
   l'eau ... x 0,0339€", then handed to `spge_components` (see below).
 - `yearly_fixed_fee`: the redevance, `20 x CVD + 30 x CVA`, computed by
   `build_tariff`. The page does not print it as a figure.
-- VAT: the page prints ex-VAT ("HTVA 6%") figures; `vat_rate` is the rate
-  those statements give (`stated_vat_rate`).
+- VAT: the page prints ex-VAT ("HTVA 6%") figures, billed at the law's rate.
+  The one in those statements goes to the live check (`printed_vat_rates`).
 
 ### CVA and FSE
 
@@ -89,7 +89,7 @@ them as printed. A figure the page does not print, or one outside its window
   errors and a redirect off the site or off https raise `ExtractorError`.
 - `ExtractorError`: no CVD at all, no CVD inside the window, a CVA or FSE
   not printed or outside its window, two amounts for one figure that no day
-  tells apart, no VAT rate that can be read or two.
+  tells apart.
 
 ## Checks
 

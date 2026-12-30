@@ -45,11 +45,14 @@ not yet transcribed fails the fetch, and the CVA and FSE, which the
 decision does not print, are those of SWDE's card. The figures that are uniform by decree are read off
 each card too, the Flemish vastrecht and korting and the flat-Wallonia
 SPGE CVA and FSE, and the daily live check
-holds the cards of each region to each other on them. So is the VAT rate,
-stated in words or given by a figure printed beside the same figure with
-VAT; the 6 % default stands in only for CIESAC and IDEN, and only as long
-as their tariff pages do not name VAT. The other Walloon pages the rate is
-read from fail the fetch when the parser cannot read it. Add a utility by
+holds the cards of each region to each other on them. A Flemish card and
+VIVAQUA's give their VAT rate too. A Walloon card is billed at the rate the
+law sets on water, which the project's daily job reads from the European
+Commission's VAT database and keeps by month in its card archive: a page can
+print a fee's rate beside water's, and CIESAC's and IDEN's print none. While
+that cannot be read, the last rate read stands, across restarts, or the
+release's 6 % before any was. The
+live check holds the rate each card gives to the law's. Add a utility by
 writing one Python module that knows where to find that utility's
 publication and how to parse it.
 
@@ -75,7 +78,7 @@ publication and how to parse it.
 - **Self-healing** — last-known prices keep serving on outage; `snapshot_age_hours`, `snapshot_stale` and `last_error` are surfaced as attributes, and a stale snapshot (>35 days or past the published `valid_until`) raises a Repair issue you'll see under **Settings → Repairs**. The card carries a **Retry** button that triggers an immediate refresh, and auto-clears on the next successful, fresh fetch. When a utility has not published its new card by 1 January, last year's card is served until 31 March before the snapshot counts as stale. The year turns on the Belgian calendar, whatever timezone the host's clock runs in. A restart while the utility is down loads the entry on the last card it fetched, which is kept on disk, or, when it has none, on the last card the project's daily archive captured (see [the card archive](./docs/ci-and-testing.md#the-card-archive)), instead of retrying setup until the utility is back, and an outage that drags on past the staleness window, or a failing refresh on last year's card, picks up whatever the archive has captured since; a box in the options switches that off.
 - **Price-history backfill** — on the first setup of each entry, a flat-line of hourly long-term-statistics rows is imported from 1 January of the current year up to the last hour Home Assistant's recorder has compiled, so the History dashboard and Energy dashboard tariff overlays show a price line going back further than the install moment. It runs again by itself when anything the line is drawn from moves: the calendar year, the operator, the year of the card the rates came off, or the commune, since the gemeentelijke saneringsbijdrage is a commune's own number. A price sensor you disabled or keep out of the recorder gets no line. Re-run on demand via the `be_water_prices.backfill_prices` service (start date and clear-first toggle).
 - **Year-to-date history backfill** — `current_year_cost` and `year_to_date_consumption` would otherwise only have statistics from the install, so a monthly statistics graph of them showed nothing before it. Once the year publishes a figure, their hourly rows are written from 1 January out of the meter's own statistics: each day's water as the year's reading admits it, spread over the hours the meter climbed in, scaled to end on the figure the sensor itself showed at the last hour written, and priced as the running bill is: on the card in force, which in December can still be the closing year's while the operator already shows next year's, and with each day's share of the fees. The rows go in the unit each sensor's statistics are kept in, whichever one the sensor is shown in, and the statistics the sensor compiled itself carry on from them. A new sensor's year waits until it has compiled some, and is asked for again at most once an hour; a sensor the recorder does not record never compiles any, so its year is left out. It is done once a year, and only while their statistics hold no row for 1 January's first hour and their cycle opened on 1 January, so a year the sensors have recorded since then, or one restarted on a meter swap, is left as it is.
-- **Daily live check** — a cron-driven workflow probes every utility, along with the commune list of each one that has a commune selector, and opens a GitHub issue if any extractor breaks (page restyled, wrong year, card expired, commune list empty or too short, etc.), or if the Flemish cards disagree on the vastrecht or korting they print, the Walloon cards on the CVA or FSE, or any two cards on the VAT rate.
+- **Daily live check** — a cron-driven workflow probes every utility, along with the commune list of each one that has a commune selector, and opens a GitHub issue if any extractor breaks (page restyled, wrong year, card expired, commune list empty or too short, etc.), or if the Flemish cards disagree on the vastrecht or korting they print, the Walloon cards on the CVA or FSE, or if a card gives another VAT rate than the law sets on water.
 - **Weekly fixture drift check** — a second cron parses each utility's live publication and diffs the result against the parser's output on the committed test fixture; if any tariff field drifted by more than the threshold (rates `> 0.001` €/m³, fees `> 0.01` €/year), an issue is opened with the field-by-field deltas so the fixture can be re-captured. A figure every card of a region shares moves on all of them at once, so it shows as drift on each; a card that misread it while the others did not is the live check's to catch, which fails when the cards of one year disagree. Each Walloon card is priced on the CVA and FSE its own page prints, so the Walloon entries keep serving on 1 January without a release ([pricing model](./docs/pricing-model.md#wallonia-the-cwape-tiers)).
 
 ## Supported utilities
@@ -417,14 +420,17 @@ auto-resolves cleanly.
      are always created -- they report `unknown` until a meter is
      wired up through either path, and the next coordinator tick
      after that fills them in without an HA restart.
-   - **Read the project's card archive** — on by default. When a
+   - **Read the project's card archive** — on by default. Each refresh
+     of a Walloon entry reads the VAT rate the law sets on water there, in
+     a request that names nothing. When a
      refresh fails and the entry has nothing to serve (a restart while
      the utility's site is down), or what it holds has gone stale or is
      last year's card, the last card the project's daily archive holds
      for your utility and commune is served instead of failing setup or
-     serving a card the archive has already replaced. The request to
-     GitHub names the utility and the commune id and nothing else; untick
-     the box and the integration never contacts GitHub.
+     serving a card the archive has already replaced. The request for a
+     card names the utility and the commune id and nothing else; untick
+     the box and the integration never contacts GitHub, and a Walloon card
+     is billed at the VAT rate of the installed release, 6 % now.
 
 ### Reconfiguring later
 
@@ -862,8 +868,8 @@ or while it is still last year's card,
 a failing refresh asks the archive again and takes the card if it was
 captured later than the one being served, so an outage longer than the
 staleness window follows the archive rather than standing on the first
-card it adopted until Home Assistant restarts. The request names the
-utility and the commune id and nothing else, and the *Read the project's
+card it adopted until Home Assistant restarts. The request for a card names
+the utility and the commune id and nothing else, and the *Read the project's
 card archive* box in the options turns it off.
 
 Water-link is the one operator the daily run cannot reach, since its CDN
@@ -1002,7 +1008,11 @@ stand in.
 The answer has `start`, `end`, `days`, `volume`, `utility`, `region`,
 `cost` (EUR, VAT included, the periods' sum rounded once),
 `months_on_stand_in_card` (the months with days billed on the entry's card
-for want of their own) and `periods`. Each period has its `start`, `end`, `days`,
+for want of their own) and `periods`. A Walloon card's days are billed at the
+VAT rate the law set that month, as the entry last read it, so a period also
+ends where that changes. An entry that never read it, or has the archive box
+unticked, takes the installed release's.
+Each period has its `start`, `end`, `days`,
 `volume` and `stand_in`, its card's `valid_from`, `valid_until`,
 `publication_label`, `vat_rate`, `yearly_fixed_fee`,
 `yearly_fixed_fee_per_resident_discount` and rates per m³, VAT excluded

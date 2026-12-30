@@ -50,6 +50,7 @@ from custom_components.be_water_prices.providers._pdf import _http_error, fetch_
 from custom_components.be_water_prices.providers.base import (
     ExtractorError,
     TransientFetchError,
+    belgian_today,
 )
 from scripts.live_check import (
     EXIT_REAL_FAIL,
@@ -128,19 +129,23 @@ async def test_check_one_transient_fetch_error_is_transient() -> None:
     assert result.status == "TRANSIENT"
 
 
-async def test_check_one_certificate_that_does_not_verify_is_fail() -> None:
-    """The fetch helpers wrap aiohttp's certificate error as transient, but
-    a host that changed its chain does not heal on its own."""
+def _unverified() -> TransientFetchError:
+    """What the fetch helpers raise for a certificate that does not verify."""
     key: Any = SimpleNamespace(host="x", port=443, is_ssl=True)
     refused = aiohttp.ClientConnectorCertificateError(
         key, ssl.SSLCertVerificationError(1, "unable to get local issuer certificate")
     )
+    err = TransientFetchError(f"network error fetching https://x: {refused}")
+    err.__cause__ = refused
+    return err
+
+
+async def test_check_one_certificate_that_does_not_verify_is_fail() -> None:
+    """The fetch helpers wrap aiohttp's certificate error as transient, but
+    a host that changed its chain does not heal on its own."""
 
     async def fetch(_session: object) -> None:
-        try:
-            raise refused
-        except aiohttp.ClientError as err:
-            raise TransientFetchError(f"network error fetching https://x: {err}") from err
+        raise _unverified()
 
     result = await _check_one(None, _fake_extractor(fetch))  # type: ignore[arg-type]
     assert result.status == "FAIL"
@@ -523,6 +528,7 @@ async def test_a_pdf_the_archive_holds_is_not_rendered_again(
         "all_extractors",
         lambda: (WaterExtractor(id="acme", label="Acme", region="flanders", fetch=fetch),),
     )
+    (tmp_path / "law.json").write_text(f'{{"vat": {{"{_month(0)}": 0.06}}}}')
     results, rc, cache = await live_check._run(tmp_path)
     assert (rc, seen) == (0, ["stored text"])
     assert cache is not None and (cache.unrendered, cache.rendered) == (1, 0)
@@ -531,6 +537,11 @@ async def test_a_pdf_the_archive_holds_is_not_rendered_again(
         in live_check._render(results, cache)
     )
     assert not live_check._render(results).endswith("rendered._")
+    # The VAT rate the archive holds is checked in the same run.
+    (tmp_path / "law.json").write_text(f'{{"vat": {{"{_month(0)}": 0.12}}}}')
+    results, rc, cache = await live_check._run(tmp_path)
+    assert rc == EXIT_REAL_FAIL
+    assert "the card archive holds 0.12" in results[-1].detail
 
 
 # --- commune lists -----------------------------------------------------------
@@ -652,20 +663,169 @@ def test_every_commune_lister_has_a_floor() -> None:
     assert set(MIN_COMMUNES) == listers
 
 
-def test_every_card_must_give_the_same_vat_rate() -> None:
-    """Each card is billed at the rate it gives, so one that misread it
-    stands out only against the others, whatever their region."""
+def _law(monkeypatch: pytest.MonkeyPatch, answer: float | Exception) -> None:
+    """Have the EU's VAT database answer ``answer`` for water."""
+    from scripts import live_check
+
+    async def read(_session: object, first: date, last: date) -> dict[str, float]:
+        assert first == last
+        if isinstance(answer, Exception):
+            raise answer
+        return {f"{last:%Y-%m}": answer}
+
+    monkeypatch.setattr(live_check, "read_water_vat", read)
+
+
+@pytest.fixture(autouse=True)
+def _water_is_at_six_per_cent(monkeypatch: pytest.MonkeyPatch) -> None:
+    _law(monkeypatch, 0.06)
+
+
+async def _vat(tariffs: dict[str, Any], archive: Path | None = None) -> Any:
     from scripts.live_check import _check_vat
 
-    agreed = _check_vat(
-        {"Farys": _flemish(2026, 100.0, 20.0), "SWDE": _walloon(2026, 2.748, 0.0339)}
-    )
-    assert agreed is not None and agreed.status == "OK"
-    odd = _walloon(2026, 2.748, 0.0339)
-    apart = _check_vat({"Farys": _flemish(2026, 100.0, 20.0), "SWDE": replace(odd, vat_rate=0.21)})
-    assert apart is not None and apart.status == "FAIL"
-    assert "disagree on the VAT rate: Farys 0.06, SWDE 0.21" in apart.detail
-    assert _check_vat({}) is None
+    session: Any = None
+    return await _check_vat(session, tariffs, archive)
+
+
+async def test_every_card_must_give_the_laws_vat_rate() -> None:
+    """A Flemish card by its own rate, a Walloon one among those it prints:
+    a fee's may stand beside water's."""
+    walloon = _walloon(2026, 2.748, 0.0339)
+    cards = {
+        "Farys": _flemish(2026, 100.0, 20.0),
+        "SWDE": replace(walloon, printed_vat_rates=(0.06,)),
+        "IEG": replace(walloon, printed_vat_rates=(0.06, 0.21)),
+    }
+    assert (await _vat({})) is None
+    row = await _vat(cards)
+    assert (row.status, row.detail) == ("OK", "3 cards give the 0.06 the law sets")
+    row = await _vat({**cards, "Farys": replace(cards["Farys"], vat_rate=0.21)})
+    assert (row.status, row.detail) == ("FAIL", "the law sets 0.06 on water: Farys gives 0.21")
+    row = await _vat({**cards, "SWDE": replace(walloon, printed_vat_rates=(0.12, 0.21))})
+    assert (row.status, row.detail) == ("FAIL", "the law sets 0.06 on water: SWDE gives 0.12, 0.21")
+
+
+async def test_a_page_that_stops_printing_a_rate_is_noticed() -> None:
+    """All but CIESAC's and IDEN's, which never did. One of them that comes
+    to print a rate is held to the law's like any other."""
+    walloon = _walloon(2026, 2.748, 0.0339)
+    row = await _vat({"SWDE": replace(walloon, utility="swde")})
+    assert row.status == "FAIL" and "SWDE gives none that is read" in row.detail
+    quiet = {
+        "CIESAC": replace(walloon, utility="ciesac"),
+        "IDEN": replace(walloon, utility="iden"),
+        "SWDE": replace(walloon, utility="swde", printed_vat_rates=(0.06,)),
+    }
+    row = await _vat(quiet)
+    assert row.status == "OK"
+    assert row.detail == "1 cards give the 0.06 the law sets; CIESAC and IDEN print none"
+    row = await _vat({"IDEN": replace(quiet["IDEN"], printed_vat_rates=(0.21,))})
+    assert row.status == "FAIL" and "IDEN gives 0.21" in row.detail
+
+
+async def test_a_law_that_moved_fails_until_the_code_and_the_cards_follow(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from scripts import live_check
+
+    _law(monkeypatch, 0.12)
+    card = replace(_walloon(2026, 2.748, 0.0339), printed_vat_rates=(0.12,))
+    row = await _vat({"SWDE": card})
+    assert row.detail == "the law sets 0.12 on water: DEFAULT_VAT_RATE is 0.06"
+    assert row.status == "FAIL"
+    monkeypatch.setattr(live_check, "DEFAULT_VAT_RATE", 0.12)
+    assert (await _vat({"SWDE": card})).status == "OK"
+
+
+@pytest.mark.parametrize(
+    ("answer", "status"),
+    [
+        (TransientFetchError("HTTP 503"), "TRANSIENT"),
+        (ExtractorError("gives water 0 rates"), "FAIL"),
+        (_unverified(), "FAIL"),
+    ],
+)
+async def test_a_law_that_cannot_be_read_is_reported(
+    monkeypatch: pytest.MonkeyPatch, answer: Exception, status: str
+) -> None:
+    _law(monkeypatch, answer)
+    row = await _vat({"Farys": _flemish(2026, 100.0, 20.0)})
+    assert row.status == status and str(answer) in row.detail
+
+
+async def test_the_cards_are_compared_while_the_law_cannot_be_asked(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """With the rate the integration starts on. An outage hid a misread card
+    and an archive with no rate in it, and so did a refusal."""
+    _law(monkeypatch, TransientFetchError("HTTP 503"))
+    farys = _flemish(2026, 100.0, 20.0)
+    row = await _vat({"Farys": replace(farys, vat_rate=0.21), "Pidpa": farys})
+    assert row.status == "FAIL"
+    assert row.detail == "held to the 0.06 the integration starts on: Farys gives 0.21"
+    row = await _vat({"Farys": farys}, tmp_path)
+    assert row.status == "FAIL" and "No such file" in row.detail
+    for refusal in (ExtractorError("HTTP 403"), _unverified()):
+        _law(monkeypatch, refusal)
+        row = await _vat({"Farys": replace(farys, vat_rate=0.21), "Pidpa": farys})
+        assert row.status == "FAIL"
+        assert row.detail.endswith(f"{refusal}; Farys gives 0.21")
+
+
+def _month(back: int) -> str:
+    """The month ``back`` before today's, as law.json names it."""
+    today = belgian_today()
+    years, month = divmod(today.year * 12 + today.month - 1 - back, 12)
+    return f"{years}-{month + 1:02d}"
+
+
+@pytest.mark.parametrize(
+    ("held", "problem"),
+    [
+        (f'{{"vat": {{"2020-01": 0.12, "{_month(0)}": 0.06}}}}', None),
+        (f'{{"vat": {{"{_month(1)}": 0.06}}}}', None),
+        (f'{{"vat": {{"{_month(3)}": 0.06}}}}', f"rates end in {_month(3)}"),
+        (f'{{"vat": {{"{_month(0)}": 0.12}}}}', "the card archive holds 0.12"),
+        ('{"vat": {"2999-01": 0.06}}', "the card archive holds None"),
+        ('{"vat": {}}', "holds no VAT rate"),
+        ("", "holds no VAT rate"),
+        ("\udcff", "can't decode"),
+        (None, "No such file"),
+    ],
+)
+async def test_the_rate_the_installations_read_is_checked(
+    tmp_path: Path, held: str | None, problem: str | None
+) -> None:
+    if held is not None:
+        (tmp_path / "law.json").write_bytes(held.encode("utf-8", "surrogateescape"))
+    row = await _vat({"Farys": _flemish(2026, 100.0, 20.0)}, tmp_path)
+    assert row.status == ("OK" if problem is None else "FAIL")
+    assert problem is None or problem in row.detail
+
+
+@pytest.mark.parametrize(
+    ("day", "newest", "status"),
+    [
+        (date(2026, 8, 31), "2026-07", "OK"),
+        (date(2027, 1, 31), "2026-12", "OK"),
+        (date(2027, 3, 1), "2027-02", "OK"),
+        (date(2026, 9, 1), "2026-07", "FAIL"),
+        (date(2027, 2, 1), "2026-12", "FAIL"),
+        (date(2027, 1, 1), "2026-12", "OK"),
+        (date(2027, 1, 1), "2026-11", "FAIL"),
+        (date(2027, 3, 1), "2027-01", "FAIL"),
+    ],
+)
+async def test_an_archive_is_reported_once_two_months_behind(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, day: date, newest: str, status: str
+) -> None:
+    from scripts import live_check
+
+    monkeypatch.setattr(live_check, "belgian_today", lambda: day)
+    (tmp_path / "law.json").write_text(f'{{"vat": {{"{newest}": 0.06}}}}')
+    row = await _vat({"Farys": _flemish(2026, 100.0, 20.0)}, tmp_path)
+    assert row.status == status
 
 
 # The Flemish vastrecht and korting.
@@ -737,7 +897,8 @@ async def test_a_run_compares_the_walloon_cards(monkeypatch: pytest.MonkeyPatch)
 
     def extractor(uid: str, cva: float) -> WaterExtractor:
         async def fetch(_session: aiohttp.ClientSession) -> Any:
-            return _walloon(date.today().year, cva, 0.0339)
+            card = _walloon(date.today().year, cva, 0.0339)
+            return replace(card, printed_vat_rates=(0.06,))
 
         return WaterExtractor(id=uid, label=uid, region="wallonia", fetch=fetch)
 

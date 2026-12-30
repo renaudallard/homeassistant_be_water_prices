@@ -61,9 +61,9 @@ from ._walloon_simple import (
     build_tariff,
     card_label,
     page_text,
+    printed_vat_rates,
     read_card,
     spge_components,
-    stated_vat_rate,
 )
 from .base import ExtractorError, WaterExtractor, WaterTariff
 
@@ -90,7 +90,7 @@ def parse_tariff(html: str, year: int | None = None) -> WaterTariff:
         year=card.year,
         cva=cva,
         fse=fse,
-        vat_rate=stated_vat_rate(page, label=UTILITY_ID),
+        printed_vat=printed_vat_rates(page),
         valid_from=card.since,
     )
 

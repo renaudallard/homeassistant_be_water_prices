@@ -202,6 +202,19 @@ def test_every_ci_blocked_label_matches_a_real_check() -> None:
     )
 
 
+def test_the_vat_rates_a_page_prints_are_no_drift() -> None:
+    """A fee's rate put beside water's is for the live check to judge. A
+    tuple in the table stopped the report, and every other utility's with it."""
+    from dataclasses import replace
+
+    from scripts.fixture_drift import _diff
+
+    fixture = replace(_dummy_tariff(b""), printed_vat_rates=(0.06,))
+    assert _diff(fixture, replace(fixture, printed_vat_rates=(0.06, 0.21))) == []
+    moved = _diff(fixture, replace(fixture, vat_rate=0.12))
+    assert [d.field for d in moved] == ["vat_rate"]
+
+
 def test_diff_reports_a_rate_that_moved_and_nothing_that_did_not() -> None:
     from dataclasses import replace
 

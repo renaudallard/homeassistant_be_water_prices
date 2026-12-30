@@ -59,7 +59,10 @@ text, so `scripts/water_vat.py` asks the European Commission's VAT database
 entry for water in Belgium names that category. Every run writes the file
 afresh, a month at the newest rate that came into force in it or before.
 An answer that gives water no rate for a month, or two, writes nothing, and
-neither does one that never came: the run says so and the file stays.
+neither does one that never came: the run says so and the file stays. The
+`vat_rate` in a Walloon row says nothing of its month: it is the
+`DEFAULT_VAT_RATE` of the archiver that wrote or last replayed it, and is not
+billed.
 
 `scripts/archive_cards.py` writes it. It walks every registered utility,
 fetching the default card and, unless `--defaults-only`, every commune the
@@ -104,12 +107,15 @@ other HTTP error (a missing month is a 404), a body that is not JSON or a
 JSON value that is not an object reads as no row, and so does a body past
 `MAX_ROW_CHARS` (64 KiB) or with more than `MAX_ROW_BRACKETS` (64)
 brackets and braces, which is never parsed: the largest real row is 1,410
-characters with seven. A row is parsed in a worker thread. The coordinator
+characters with seven. A row is parsed in a worker thread. `archived_law_vat`
+asks for `law.json` under the same limits and refuses it whole when a month
+or a rate in it does not read. The coordinator asks for it on each refresh of
+a Walloon entry, and
 reads a row when a refresh fails (when it is asked, and how far back it
 walks, is in [coordinator.md](coordinator.md)), and AIEC reads the text the
 archive's OCR made of its picture (`archived_picture_text`, a text only
 from `texts/<sha256>.txt` and only when its SHA-256 is its name). The
-`card_archive` option (`CONF_CARD_ARCHIVE`, on by default) turns both off.
+`card_archive` option (`CONF_CARD_ARCHIVE`, on by default) turns all of it off.
 
 ## The recorder and the Energy dashboard
 
@@ -236,14 +242,13 @@ options, so an addition reaches entries that picked the commune earlier.
   constants: every Flemish parser reads them off its card, and
   `scripts/live_check.py` fails when the Flemish cards of one year
   disagree on either (`_check_flanders_fixed`).
-- **VAT.** `DEFAULT_VAT_RATE` (6 %), the `vat_rate` of a card that gives
-  none: CIESAC's and IDEN's tariff pages and the Pidpa Tariefplan. Every other
-  card's rate is read off it (`vat_from_pair`, `vat_from_percent` in
-  `providers/base.py`, `stated_vat_rate` in `providers/_walloon_simple.py`),
-  the other Walloon pages the rate is read from are refused when the parser
-  cannot read it, CIESAC's and IDEN's tariff pages once they name VAT, at
-  whatever rate, and `scripts/live_check.py` fails when the cards disagree
-  on it (`_check_vat`).
+- **VAT.** `DEFAULT_VAT_RATE` (6 %), the rate the law sets on water. The
+  Pidpa Tariefplan, which gives none, is billed at it, and so is a Walloon
+  card until `law.json` has been read from the card archive (above), or with
+  the archive switched off. Every
+  other card's rate is read off it (`vat_from_pair`, `vat_from_percent` in
+  `providers/base.py`). `scripts/live_check.py` fails when the constant or a
+  card gives another rate than the law (`_check_vat`).
 
 The Walloon CVA and FSE are not constants either. Every Walloon page
 prints both beside its CVD (AIEC's picture too, read or transcribed

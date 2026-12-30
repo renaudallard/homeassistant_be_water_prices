@@ -80,7 +80,7 @@
           "gedomicilieerd_persons": "Personnes domiciliées (Flandre et Bruxelles)",
           "social_tariff": "Tarif social (Flandre, réduction 80%) / statut BIM au 1er janvier (Bruxelles, intervention sociale)",
           "water_meter_sensor": "Capteur de compteur d'eau (optionnel ; auto-détecté depuis le tableau de bord Énergie si vide)",
-          "card_archive": "Lire l'archive des cartes du projet quand le distributeur est injoignable et que la carte en cache manque, est périmée ou est celle de l'an dernier (la requête nomme votre distributeur et votre commune)",
+          "card_archive": "Lire l'archive des cartes du projet pour le taux de TVA légal d'une carte wallonne, et pour une carte quand le distributeur est injoignable et que la carte en cache manque, est périmée ou est celle de l'an dernier (la requête d'une carte nomme votre distributeur et votre commune)",
           "commune": "Commune (uniquement pour les distributeurs par commune : De Watergroep / Farys / Pidpa / Water-link)"
         },
         "data_description": {
@@ -106,7 +106,7 @@
           "gedomicilieerd_persons": "Personnes domiciliées (Flandre et Bruxelles)",
           "social_tariff": "Tarif social (Flandre, réduction 80%) / statut BIM au 1er janvier (Bruxelles, intervention sociale)",
           "water_meter_sensor": "Capteur de compteur d'eau (optionnel ; auto-détecté depuis le tableau de bord Énergie si vide)",
-          "card_archive": "Lire l'archive des cartes du projet quand le distributeur est injoignable et que la carte en cache manque, est périmée ou est celle de l'an dernier (la requête nomme votre distributeur et votre commune)",
+          "card_archive": "Lire l'archive des cartes du projet pour le taux de TVA légal d'une carte wallonne, et pour une carte quand le distributeur est injoignable et que la carte en cache manque, est périmée ou est celle de l'an dernier (la requête d'une carte nomme votre distributeur et votre commune)",
           "commune": "Commune (uniquement pour les distributeurs par commune : De Watergroep / Farys / Pidpa / Water-link)"
         },
         "data_description": {

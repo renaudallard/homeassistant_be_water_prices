@@ -192,7 +192,7 @@ def _metered_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
 
 
 def _card_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
-    """The per-entry Store holding the last good card and its fetch time."""
+    """The per-entry Store holding the last good card and the VAT rates read."""
     return Store(hass, _CARD_STORE_VERSION, f"{DOMAIN}.{entry_id}.card")
 
 

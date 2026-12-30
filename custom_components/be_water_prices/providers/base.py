@@ -37,8 +37,9 @@ picture or a scan (:mod:`aiec`, :mod:`saint_leger`).
 All EUR figures stored in :class:`WaterTariff` are **ex-VAT**.
 ``vat_rate`` carries the rate the card states, or that its ex-VAT and
 VAT-inclusive figures give, so the cost engine can re-apply it once at
-the end; ``DEFAULT_VAT_RATE`` stands in only for a card that gives none.
-Utilities that publish VAT-incl numbers (VIVAQUA does) divide by
+the end. On a Walloon card it is the one the law sets, put there by the
+coordinator, since a page can print another beside a fee; what the page
+prints is in ``printed_vat_rates``. Utilities that publish VAT-incl numbers (VIVAQUA does) divide by
 ``1 + vat_rate`` at parse time.
 """
 
@@ -118,6 +119,9 @@ class WaterTariff:
     social_intervention_per_extra_person: float = 0.0
 
     vat_rate: float = DEFAULT_VAT_RATE
+    # Every rate a Walloon page prints beside the word VAT, for the daily
+    # live check to hold against the law. Never billed, compared or stored.
+    printed_vat_rates: tuple[float, ...] = dataclasses.field(default=(), compare=False)
 
 
 if TYPE_CHECKING:
@@ -245,13 +249,18 @@ def finite_figure(value: object) -> float | None:
     return number if math.isfinite(number) else None
 
 
+def _stored_fields() -> dict[str, Any]:
+    """The fields that make a card what it is, with their types."""
+    return {f.name: f.type for f in dataclasses.fields(WaterTariff) if f.compare}
+
+
 def tariff_to_dict(tariff: WaterTariff) -> dict[str, Any]:
     """The tariff as JSON-ready values, its dates as ISO strings.
 
     What the card archive writes for a month and what its reader gets
     back, so the two cannot drift apart.
     """
-    out: dict[str, Any] = dataclasses.asdict(tariff)
+    out: dict[str, Any] = {name: getattr(tariff, name) for name in _stored_fields()}
     out["valid_from"] = tariff.valid_from.isoformat()
     out["valid_until"] = None if tariff.valid_until is None else tariff.valid_until.isoformat()
     return out
@@ -268,7 +277,7 @@ def tariff_from_dict(data: Mapping[str, Any]) -> WaterTariff:
     null, and a string or an integer no float holds raised out of every
     refresh while the utility was down.
     """
-    fields = {f.name: f.type for f in dataclasses.fields(WaterTariff)}
+    fields = _stored_fields()
     values: dict[str, Any] = {k: v for k, v in data.items() if k in fields}
     for name, value in values.items():
         kind = fields[name]

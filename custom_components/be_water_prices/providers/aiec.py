@@ -157,7 +157,7 @@ def _tariff(card: _Card, published: date, label: str) -> WaterTariff:
         year=published.year,
         cva=cva,
         fse=fse,
-        vat_rate=card.vat,
+        printed_vat=(card.vat,),
         valid_from=published,
     )
 

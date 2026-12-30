@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -52,8 +53,10 @@ from .const import (
     CONF_POSTCODE_RESOLVED,
     CONF_UTILITY,
     DEFAULT_CARD_ARCHIVE,
+    DEFAULT_VAT_RATE,
     DOMAIN,
     FETCH_BUDGET_S,
+    REGION_WALLONIA,
     SNAPSHOT_STALE_AFTER_DAYS,
     UPDATE_INTERVAL_HOURS,
 )
@@ -68,12 +71,13 @@ from .coordinator_store import (
 from .coordinator_ytd import _YtdMixin
 from .providers import ExtractorError, TransientFetchError, WaterTariff, get
 from .providers._archive import ARCHIVE_MONTHS_BACK as _ARCHIVE_MONTHS_BACK
-from .providers._archive import archive_reads
+from .providers._archive import archive_reads, archived_law_vat, rate_on, vat_table
 from .providers._archive import archived_row as _archived_row
-from .providers._pdf import first_line
+from .providers._pdf import error_text, first_line
 from .providers._postcodes import resolve_candidates
 from .providers.base import (
     WaterExtractor,
+    belgian_today,
     carry_prior_year_card,
     relabel_with_human_commune,
     tariff_from_dict,
@@ -272,6 +276,10 @@ class WaterCoordinator(_MeterMixin, _YtdMixin, DataUpdateCoordinator[Coordinator
         self._metered_store = _metered_store(hass, entry.entry_id)
         self._card_store = _card_store(hass, entry.entry_id)
         self._card_record: dict[str, Any] | None = None
+        # The VAT rate the law sets on water by month, as last read from the
+        # card archive and kept in the Store with the card. Asked for by a
+        # Walloon entry alone, on each refresh.
+        self._law_vat: dict[date, float] = {}
         super().__init__(
             hass,
             _LOGGER,
@@ -366,6 +374,7 @@ class WaterCoordinator(_MeterMixin, _YtdMixin, DataUpdateCoordinator[Coordinator
         # An extractor whose card is a picture reads the archive's reading
         # of it, which the card_archive option switches off with the rest.
         archive = self.entry.options.get(CONF_CARD_ARCHIVE, DEFAULT_CARD_ARCHIVE)
+        await self._read_law_vat()
         try:
             async with budget:
                 with archive_reads(archive):
@@ -398,6 +407,7 @@ class WaterCoordinator(_MeterMixin, _YtdMixin, DataUpdateCoordinator[Coordinator
             failure = err
         else:
             tariff = self._with_held_intervention(tariff)
+            tariff = self.on_law_vat(tariff, belgian_today())
             if self._older_than_held(tariff):
                 failure = ExtractorError(
                     f"the utility answered with its {tariff.valid_from.year} card again"
@@ -446,6 +456,40 @@ class WaterCoordinator(_MeterMixin, _YtdMixin, DataUpdateCoordinator[Coordinator
             # gate matching and left the price line alone for a day.
             self.hass.async_create_task(self._async_rewrite_price_history(), eager_start=False)
         return data
+
+    @property
+    def _asks_law_vat(self) -> bool:
+        """Whether the entry is billed at the VAT rate the archive keeps: a
+        Walloon one is, unless the archive is switched off."""
+        return self._extractor.region == REGION_WALLONIA and bool(
+            self.entry.options.get(CONF_CARD_ARCHIVE, DEFAULT_CARD_ARCHIVE)
+        )
+
+    async def _read_law_vat(self) -> None:
+        """Ask the card archive for the VAT rate the law sets on water, when
+        the entry is billed at it. What was read before stands when that
+        fails, in whatever way: the refresh goes on without it."""
+        if not self._asks_law_vat:
+            return
+        try:
+            self._law_vat = await archived_law_vat(async_get_clientsession(self.hass))
+        except Exception as err:
+            _LOGGER.warning(
+                "the VAT rate the law sets on water could not be read: %s",
+                first_line(error_text(err)),
+            )
+
+    def on_law_vat(self, tariff: WaterTariff, day: date) -> WaterTariff:
+        """``tariff`` at the VAT rate it is billed at on ``day``.
+
+        A Walloon card's is the one the law sets, as last read. With none
+        read, or the archive switched off, it is the one this release starts
+        on: the one on a card held or archived may be an older release's.
+        """
+        if tariff.region != REGION_WALLONIA:
+            return tariff
+        rate = rate_on(self._law_vat, day) if self._asks_law_vat else None
+        return replace(tariff, vat_rate=DEFAULT_VAT_RATE if rate is None else rate)
 
     def _older_than_held(self, tariff: WaterTariff) -> bool:
         """Whether ``tariff`` is an earlier year's card while the one held is
@@ -589,6 +633,7 @@ class WaterCoordinator(_MeterMixin, _YtdMixin, DataUpdateCoordinator[Coordinator
             )
         else:
             raise UpdateFailed(scrubbed) from failure
+        tariff = self.on_law_vat(tariff, belgian_today())
         # One fold a round, whichever card is being served: the cycle
         # counts the rounds it has seen, and two in the same refresh would
         # have a reading confirm itself.
@@ -606,10 +651,9 @@ class WaterCoordinator(_MeterMixin, _YtdMixin, DataUpdateCoordinator[Coordinator
             ytd_started_at=self._ytd.started,
             year_figures=self._year_figures(tariff, ytd_m3, ytd_cost),
         )
-        if card is not None:
-            # From here on the archived card is the last good snapshot,
-            # ageing like one.
-            self._hold(tariff, fetched_at)
+        # From here on an archived card is the last good snapshot, ageing like
+        # one. A held one is kept again for the VAT rates read since.
+        self._hold(tariff, fetched_at)
         self._sync_repair_issue(data)
         # The postcode card turns on the entry alone, and outlives a reload:
         # one a reconfigure has answered goes while the utility is down too.
@@ -635,6 +679,7 @@ class WaterCoordinator(_MeterMixin, _YtdMixin, DataUpdateCoordinator[Coordinator
             "card": tariff_to_dict(tariff),
             "fetched_at": fetched_at.isoformat(),
             "commune": self._fetched_commune(),
+            "law_vat": {f"{month:%Y-%m}": rate for month, rate in self._law_vat.items()},
         }
         self._card_record = record
         self._card_store.async_delay_save(lambda: record, 1)
@@ -662,6 +707,9 @@ class WaterCoordinator(_MeterMixin, _YtdMixin, DataUpdateCoordinator[Coordinator
         except Exception:
             _LOGGER.exception("could not load the last good card; starting without one")
             return
+        if isinstance(data, dict):
+            with suppress(ExtractorError):  # a Flemish entry's, or an older release's
+                self._law_vat = vat_table(data.get("law_vat"))
         held = _held_from_record(data)
         if held is None:
             return

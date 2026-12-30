@@ -145,8 +145,9 @@ label.
 - `valid_from`: the picture's date. `source_url` is `OPERATOR_URL`.
 - `yearly_fixed_fee`: `20 x CVD + 30 x CVA`, 143,44 EUR on the April 2026
   card.
-- `vat_rate`: 0,06, the "TVAC 6%" every edition prints; another rate
-  makes the check refuse.
+- VAT: ex-VAT figures, billed at the law's rate. The "TVAC 6%" every edition
+  prints goes to the live check (`printed_vat_rates`); another rate makes the
+  check of the picture refuse it.
 - `valid_until`: 31 December of the picture's year. In the following year
   `build_tariff` gives it the usual grace to 31 March
   (`carry_prior_year_card`).

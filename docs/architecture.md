@@ -13,6 +13,7 @@ water it has drawn this year.
 utility page / PDF ──> providers/<utility>.py ──> WaterTariff
                                                      │
 card archive (be_price_cards) ─── on failure ────────┤
+law.json there ─── VAT rate of a Walloon card ───────┤
 last good card (Store) ────────── on failure ────────┤
                                                      v
 water meter, recorder, Energy dashboard ──> WaterCoordinator ──> CoordinatorData
@@ -23,7 +24,9 @@ water meter, recorder, Energy dashboard ──> WaterCoordinator ──> Coordin
 1. `providers/<utility>.py` fetches and parses the utility's own
    publication into a `WaterTariff` (`providers/base.py`): every rate and
    fee ex-VAT, with its validity window. A figure the parser cannot read
-   raises `ExtractorError` rather than defaulting to zero.
+   raises `ExtractorError` rather than defaulting to zero. A Walloon
+   card's VAT rate is not the page's to give: the coordinator puts the
+   law's on it, from the card archive.
 2. `WaterCoordinator` (`coordinator.py`) runs the fetch on a daily tick.
    On failure it serves the last good card, kept on disk with its fetch
    time, or the project's card archive when it holds a newer one or none
@@ -72,7 +75,7 @@ registry.
 | `__init__.py` | The registry: `_MODULE_NAMES`, built lazily (`async_load` off the event loop) |
 | `base.py` | `WaterExtractor`, `WaterTariff`, `CommuneOption`, the errors, `belgian_today`, `carry_prior_year_card` |
 | `_html.py`, `_pdf.py`, `_pdf_guard.py` | Fetching and reading pages, PDFs and card pictures, with their guards; the stream guard the PDF reader's child runs |
-| `_archive.py` | Reading the card archive: a stored row, and the text its OCR read off a picture |
+| `_archive.py` | Reading the card archive: a stored row, the VAT rate the law sets on water, and the text its OCR read off a picture |
 | `_card_figures.py` | The one CWaPE tariff a card's printed figures agree on |
 | `_flanders.py` | The Flemish integrale waterprijs builder |
 | `_walloon_simple.py` | The Walloon CWaPE builder, the CVD scan and the SPGE figures |
@@ -99,15 +102,18 @@ map refresher, and `tests/` the suite
   scan, so its CVD is transcribed and a decision not yet transcribed fails
   the fetch ([providers/saint_leger.md](providers/saint_leger.md)). What is uniform by decree,
   the Flemish vastrecht and korting and the Walloon CVA and FSE, is read
-  off each card too, and so is the VAT rate.
+  off each card too, and so is the VAT rate of a Flemish card and
+  VIVAQUA's. A Walloon card is billed at the rate the law sets on water,
+  read from the card archive ([data-sources.md](data-sources.md)).
 - **Fail closed, keep serving.** A page that changed shape, prints a
   figure off its cross-check or misses a mandatory row fails the fetch,
   and the entry keeps its last good card behind the stale-snapshot
   Repairs card. The daily live check is what turns that into an issue.
 - **Keep the household out of shared surfaces.** The postcode, the commune
   and the meter id are redacted from diagnostics and scrubbed from the
-  attributes and the log; the card archive request names only the utility
-  and the commune id, and can be switched off.
+  attributes and the log; a request for an archived card names only the
+  utility and the commune id, the one for the VAT rate neither, and both can
+  be switched off.
 - **Never let the running bill walk down for no reason.** The year to date
   is held to a high-water mark and falls only for a reason the coordinator
   can name: the 1 January rollover, a different or replaced meter, or the

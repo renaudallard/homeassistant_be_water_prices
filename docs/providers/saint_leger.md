@@ -56,7 +56,8 @@ postcode 6747, with Châtillon and Meix-le-Tige.
     says "exercice `<year>` pas encore publié".
 - `yearly_fixed_fee`: `20 x CVD + 30 x CVA`, computed by `build_tariff`,
   which also holds the CVD to the 1.5 to 6.0 EUR/m³ window.
-- `vat_rate`: the transcribed one.
+- VAT: ex-VAT figures, billed at the law's rate. The transcribed one goes to
+  the live check (`printed_vat_rates`).
 - `valid_from` is 1 January and `valid_until` 31 December of the card's
   year.
 

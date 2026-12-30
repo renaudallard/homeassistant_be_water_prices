@@ -386,8 +386,15 @@ def _is_drifting(field_name: str, fixture_v: float, live_v: float) -> bool:
 def _diff(fixture_t: WaterTariff, live_t: WaterTariff) -> list[FieldDelta]:
     deltas: list[FieldDelta] = []
     for f in fields(fixture_t):
-        if f.name in {"valid_from", "valid_until", "publication_label", "source_url", "utility"}:
-            # These rotate yearly or are cosmetic; the worth-flagging
+        if not f.compare or f.name in {
+            "valid_from",
+            "valid_until",
+            "publication_label",
+            "source_url",
+            "utility",
+        }:
+            # These rotate yearly, are cosmetic or, the VAT rates a page
+            # prints, are the live check's to judge; the worth-flagging
             # signal lives in the numerical fields below.
             continue
         fx = getattr(fixture_t, f.name)

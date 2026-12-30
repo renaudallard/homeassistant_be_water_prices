@@ -30,10 +30,12 @@ The card archive holds one row per utility, commune and month under
 ``scripts/archive_cards.py``). The
 coordinator reads a row when a refresh fails with nothing to serve; an
 extractor whose card is a picture reads the text the archive's OCR made of
-it, since nothing in Home Assistant decodes a picture.
+it, since nothing in Home Assistant decodes a picture. ``law.json`` beside
+them holds the VAT rate the law sets on water, by month, which the
+coordinator bills the Walloon cards at.
 
-Both obey the entry's ``card_archive`` option, which the coordinator
-states for the duration of a fetch with :func:`archive_reads`.
+All obey the entry's ``card_archive`` option, which the coordinator states
+for the duration of a fetch with :func:`archive_reads`.
 """
 
 from __future__ import annotations
@@ -53,7 +55,7 @@ import aiohttp
 
 from ..const import CARD_ARCHIVE_URL
 from ._pdf import fetch_text
-from .base import ExtractorError, TransientFetchError
+from .base import ExtractorError, TransientFetchError, finite_figure, vat_from_percent
 
 # How many months back a read looks for a stored row, newest first and
 # stopping at the first one it finds. The daily run files a row a month,
@@ -107,15 +109,60 @@ async def archived_row(
         raise
     except ExtractorError:
         return None
+    # In a worker thread, off the event loop.
+    return await asyncio.to_thread(_small_object, body)
+
+
+def _small_object(body: str) -> dict[str, Any] | None:
+    """The JSON object ``body`` holds, or None when it is none or past what
+    a file of the archive may be."""
     if len(body) > MAX_ROW_CHARS or body.count("[") + body.count("{") > MAX_ROW_BRACKETS:
         return None
     try:
-        # In a worker thread, off the event loop.
-        row = await asyncio.to_thread(json.loads, body)
+        held = json.loads(body)
     except (ValueError, RecursionError):
         # Not JSON at all, or nested past what the stack can parse.
         return None
-    return row if isinstance(row, dict) else None
+    return held if isinstance(held, dict) else None
+
+
+def law_vat(body: str) -> dict[date, float]:
+    """The VAT rates ``law.json`` holds, by the first day of their month."""
+    return vat_table((_small_object(body) or {}).get("vat"))
+
+
+def vat_table(table: object) -> dict[date, float]:
+    """The rates of a table by month ("2026-12": 0.06), from ``law.json`` or
+    from the copy the coordinator keeps.
+
+    Refused whole when any of it does not read: the rate it gives is what
+    every Walloon card is billed at.
+    """
+    if not isinstance(table, dict) or not table:
+        raise ExtractorError("the card archive's law.json holds no VAT rate")
+    rates: dict[date, float] = {}
+    for label, value in table.items():
+        rate = finite_figure(value)
+        try:
+            month = date.fromisoformat(f"{label}-01")
+        except ValueError:
+            month = None
+        if month is None or rate is None:
+            raise ExtractorError("the card archive's law.json is no table of rates by month")
+        rates[month] = vat_from_percent("the card archive's law.json", rate * 100.0)
+    return rates
+
+
+async def archived_law_vat(session: aiohttp.ClientSession) -> dict[date, float]:
+    """:func:`law_vat` of the archive's file, asked for now."""
+    body = await fetch_text(session, f"{CARD_ARCHIVE_URL}/law.json", timeout=10)
+    return await asyncio.to_thread(law_vat, body)
+
+
+def rate_on(rates: dict[date, float], day: date) -> float | None:
+    """The rate of ``day``'s month, or of the last one before it held."""
+    month = max((month for month in rates if month <= day), default=None)
+    return None if month is None else rates[month]
 
 
 async def _archived_text(session: aiohttp.ClientSession, path: str) -> str | None:

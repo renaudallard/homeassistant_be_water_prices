@@ -265,9 +265,10 @@ def _options_schema(
             exclude_entities=own_entities(hass),
         )
     )
-    # Whether a refresh that fails with nothing fresh to serve may take
-    # the card the project's daily archive holds for this utility and
-    # commune. The request names both, so it is the household's call.
+    # Whether the project's daily archive may be asked: by a Walloon entry
+    # for the legal VAT rate, and by a refresh that fails with nothing fresh
+    # to serve for the card it holds of this utility and commune. That
+    # request names both, so it is the household's call.
     fields[
         vol.Required(
             CONF_CARD_ARCHIVE,

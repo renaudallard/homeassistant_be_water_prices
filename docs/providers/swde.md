@@ -50,9 +50,9 @@ heading (`_amount_after`).
 - FSE: "social water fund", "fonds social de l'eau" or "fonds social".
 - `yearly_fixed_fee`: `20 x CVD + 30 x CVA`, computed by `build_tariff`,
   which also holds the CVD to the 1.5 to 6.0 EUR/m³ window.
-- VAT: ex-VAT figures; `vat_rate` is the rate the page states ("TVA Pour
+- VAT: ex-VAT figures, billed at the law's rate. The page's own ("TVA Pour
   la fourniture d’eau, elle s’élève à 6 %", "VAT For water supply, it
-  amounts to 6 %", read by `stated_vat_rate`).
+  amounts to 6 %") goes to the live check (`printed_vat_rates`).
 
 Two choices in the section walk are deliberate:
 
@@ -92,8 +92,7 @@ Walloon pages of one year to each other on both figures.
   `TransientFetchError`; other HTTP errors and a redirect off the site or
   off https raise `ExtractorError`.
 - `ExtractorError`: no CVD section with an amount, a CVD outside the
-  window, a CVA or FSE section gone or outside its window, no VAT rate that
-  can be read or two.
+  window, a CVA or FSE section gone or outside its window.
 
 ## Checks
 

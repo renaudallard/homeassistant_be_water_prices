@@ -77,7 +77,7 @@ from ..const import (
 )
 from ._html import extract_amounts, fetch_and_parse, own_text, parse_page
 from ._pdf import fold_accents
-from ._walloon_simple import build_tariff, card_label, spge_components, stated_vat_rate
+from ._walloon_simple import build_tariff, card_label, printed_vat_rates, spge_components
 from .base import ExtractorError, WaterExtractor, WaterTariff, belgian_today
 
 UTILITY_ID = "swde"
@@ -163,7 +163,7 @@ def parse_tariff(
         year=year,
         cva=cva,
         fse=fse,
-        vat_rate=stated_vat_rate(soup.get_text(" ", strip=True), label="SWDE"),
+        printed_vat=printed_vat_rates(soup.get_text(" ", strip=True)),
     )
 
 

@@ -79,7 +79,8 @@ BACKFILL_YIELD_EVERY = 744
 # down, and again once what is held has gone stale or
 # is last year's card, so the entry loads on the last card the archive saw
 # instead of retrying setup until the utility is back, and keeps up with the
-# archive while it stays away.
+# archive while it stays away. Its law.json, the VAT rate the law sets on
+# water, is read on every refresh of a Walloon entry.
 CARD_ARCHIVE_URL = "https://raw.githubusercontent.com/renaudallard/be_price_cards/main/water"
 
 # Treat the snapshot as stale once it has not been refreshed for this many days
@@ -88,10 +89,11 @@ CARD_ARCHIVE_URL = "https://raw.githubusercontent.com/renaudallard/be_price_card
 # failure is caught by the daily live_check workflow.
 SNAPSHOT_STALE_AFTER_DAYS = 35
 
-# The Belgian residential VAT rate on water, for a card that neither states
-# its rate nor prints VAT-inclusive figures to read it off: CIESAC's and
-# IDEN's pages and the Pidpa Tariefplan projection. Every other card's rate
-# is read off the card.
+# The VAT rate the law sets on water in Belgium. A Walloon card is billed at
+# the one the card archive keeps (providers/_archive.py), and at this one
+# until that has been read or with the archive switched off; so is the Pidpa
+# Tariefplan projection, which states none. Every other card's rate is read
+# off the card. The live check fails once the law moves away from it.
 DEFAULT_VAT_RATE = 0.06
 
 # The Flemish korting on the vastrecht counts at most this many registered
@@ -115,8 +117,8 @@ CONF_SOCIAL_TARIFF = "social_tariff"
 CONF_WATER_METER_SENSOR = "water_meter_sensor"
 CONF_COMMUNE = "commune"
 CONF_COMMUNE_LABEL = "commune_label"
-# Whether that archive may be asked at all. The request names the utility
-# and the commune id, so it is a switch, on by default.
+# Whether that archive may be asked at all. The request for a card names the
+# utility and the commune id, so it is a switch, on by default.
 CONF_CARD_ARCHIVE = "card_archive"
 DEFAULT_CARD_ARCHIVE = True
 

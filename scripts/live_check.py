@@ -34,8 +34,8 @@ fetched too, and checked against a floor on its length, since the
 config flow quietly drops the commune selector when that list fails.
 The figures a whole region shares, the Flemish vastrecht and korting and
 the Walloon CVA and FSE, are compared across that region's cards, since
-each card is billed on its own reading of them, and the VAT rate across
-every card. Checks every extractor rather than stopping at the first failure,
+each card is billed on its own reading of them, and the VAT rate every card
+gives with the one the law sets on water. Checks every extractor rather than stopping at the first failure,
 prints a markdown report to stdout and folds the outcomes into the exit
 code below.
 
@@ -68,7 +68,7 @@ import traceback
 from collections.abc import Awaitable, Callable
 from contextlib import ExitStack
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import aiohttp
@@ -81,10 +81,12 @@ sys.path.insert(0, str(ROOT / "scripts"))
 # this works without homeassistant being installed. The render cache is
 # the card archiver's own, so a card the archive already holds is not
 # rendered again here.
-from card_texts import StoredTexts  # noqa: E402
+from card_texts import StoredTexts, read_text  # noqa: E402
 from issue_text import code_spans, escape_stdout  # noqa: E402
+from water_vat import read_water_vat  # noqa: E402
 
 from custom_components.be_water_prices.const import (  # noqa: E402
+    DEFAULT_VAT_RATE,
     FETCH_BUDGET_S,
     REGION_BRUSSELS,
     REGION_FLANDERS,
@@ -95,11 +97,13 @@ from custom_components.be_water_prices.providers import (  # noqa: E402
     WaterTariff,
     all_extractors,
 )
+from custom_components.be_water_prices.providers._archive import law_vat, rate_on  # noqa: E402
 from custom_components.be_water_prices.providers._pdf import render_through  # noqa: E402
 from custom_components.be_water_prices.providers.base import (  # noqa: E402
     CommuneOption,
     ExtractorError,
     TransientFetchError,
+    belgian_today,
 )
 
 # Exit-code bits (see module docstring).
@@ -129,12 +133,9 @@ FLANDERS_FIXED: dict[str, tuple[Callable[[WaterTariff], float], float]] = {
     "korting": (lambda t: t.yearly_fixed_fee_per_resident_discount, 0.01),
 }
 
-# The VAT rate each card gives, by its own statement or its VAT-inclusive
-# figures. Water carries one residential rate across the country, so a
-# card reading another has misread it.
-VAT_FIGURE: dict[str, tuple[Callable[[WaterTariff], float], float]] = {
-    "VAT rate": (lambda t: t.vat_rate, 1e-9),
-}
+# The Walloon operators whose tariff page prints no VAT rate, never having
+# done so.
+PRINT_NO_VAT = frozenset({"ciesac", "iden"})
 
 # Fewest communes each lister may return before the list is called
 # broken. A restyled dropdown the parser only half matches yields a short
@@ -360,17 +361,64 @@ def _check_spge(tariffs: dict[str, WaterTariff]) -> CheckResult | None:
     return CheckResult("spge", "Walloon SPGE figures", REGION_WALLONIA, status, detail)
 
 
-def _check_vat(tariffs: dict[str, WaterTariff]) -> CheckResult | None:
-    """The VAT rate every card was billed at, side by side. None when no
-    card came back."""
+async def _check_vat(
+    session: aiohttp.ClientSession, tariffs: dict[str, WaterTariff], archive: Path | None
+) -> CheckResult | None:
+    """The VAT rate the law sets on water against what every card gives, the
+    rate the integration starts on, and the one installations read from the
+    card archive when a checkout is given. None when no card came back.
+
+    A Walloon card is billed at the law's rate, so one that prints another
+    is a page to read again, or the law's source. A page may print a fee's
+    rate too: water's has to be among them. Without the law's, the rest is
+    held to the rate the integration starts on.
+    """
     if not tariffs:
         return None
-    problems = _disagreements(tariffs, VAT_FIGURE)
+
+    def result(status: str, detail: str) -> CheckResult:
+        return CheckResult("vat", "VAT rate", "all", status, detail)
+
+    today = belgian_today()
+    problems: list[str] = []
+    law, unread = DEFAULT_VAT_RATE, None
+    try:
+        ((_, law),) = (await read_water_vat(session, today, today)).items()
+    except ExtractorError as err:
+        unread = str(err)
+        if not isinstance(err, TransientFetchError) or _certificate_refused(err):
+            problems.append(unread)
+    if law != DEFAULT_VAT_RATE:
+        problems.append(f"DEFAULT_VAT_RATE is {DEFAULT_VAT_RATE}")
+    if archive is not None:
+        try:
+            rates = law_vat(read_text(archive / "law.json"))
+        except (ExtractorError, OSError, ValueError) as err:
+            problems.append(str(err))
+        else:
+            if rate_on(rates, today) != law:
+                problems.append(f"the card archive holds {rate_on(rates, today)}")
+            # The archive job adds a month on its first day. Once the month
+            # before is missing too, it has not read the law for weeks.
+            month_before = (today.replace(day=1) - timedelta(days=1)).replace(day=1)
+            if max(rates) < month_before:
+                problems.append(f"the card archive's rates end in {max(rates):%Y-%m}")
+    silent = []
+    for label, card in sorted(tariffs.items()):
+        given = card.printed_vat_rates if card.region == REGION_WALLONIA else (card.vat_rate,)
+        if not given and card.utility in PRINT_NO_VAT:
+            silent.append(label)
+        elif law not in given:
+            problems.append(f"{label} gives {', '.join(map(str, given)) or 'none that is read'}")
+    held_to = f"the law sets {law} on water"
+    if unread is not None:
+        held_to = f"held to the {law} the integration starts on"
     if problems:
-        status, detail = "FAIL", "; ".join(problems)
-    else:
-        status, detail = "OK", f"{len(tariffs)} cards agree on the VAT rate"
-    return CheckResult("vat", "VAT rate", "all", status, detail)
+        return result("FAIL", f"{held_to}: " + "; ".join(problems))
+    if unread is not None:
+        return result("TRANSIENT", unread)
+    detail = f"{len(tariffs) - len(silent)} cards give the {law} the law sets"
+    return result("OK", detail + (f"; {' and '.join(silent)} print none" if silent else ""))
 
 
 async def _check_communes(session: aiohttp.ClientSession, extractor: WaterExtractor) -> CheckResult:
@@ -423,7 +471,11 @@ async def _run(texts: Path | None = None) -> tuple[list[CheckResult], int, Store
                 results.append(await _check_one(session, e, seen))
                 if e.supports_communes:
                     results.append(await _check_communes(session, e))
-            for agreement in (_check_flanders_fixed(seen), _check_spge(seen), _check_vat(seen)):
+            for agreement in (
+                _check_flanders_fixed(seen),
+                _check_spge(seen),
+                await _check_vat(session, seen, texts),
+            ):
                 if agreement is not None:
                     results.append(agreement)
     return results, _exit_code(results), cache

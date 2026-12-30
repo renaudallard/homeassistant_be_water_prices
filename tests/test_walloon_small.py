@@ -296,7 +296,7 @@ def test_the_builder_refuses_a_cvd_outside_the_plausible_window(cvd: float) -> N
             year=2026,
             cva=2.748,
             fse=0.0339,
-            vat_rate=0.06,
+            printed_vat=(0.06,),
         )
 
 

@@ -37,10 +37,11 @@ same `parse_card`.
 - `cvd_eur_per_m3` 3,5; CVA 2,748; FSE 0,034, which CIESAC rounds up where
   the other operators print 0,0339.
 - `yearly_fixed_fee`: `20 x CVD + 30 x CVA`, computed by `build_tariff`.
-- VAT: ex-VAT figures. The tariff page never names VAT, so `vat_rate` is
-  `DEFAULT_VAT_RATE` (6 %), the rate the site's invoice page (`Facture.awp`)
-  gives. Once the tariff page names it ("TVA", initials set apart, "TTC"),
-  the fetch fails, "TVA 6 %" included: a rate printed there may be a fee's.
+- VAT: ex-VAT figures, billed at the law's rate. The tariff page never names
+  VAT, which the live check knows (`PRINT_NO_VAT`); the site's invoice page
+  (`Facture.awp`) gives 6 %. Once the tariff page names it ("TVA", initials
+  set apart, "TTC"), the fetch fails, "TVA 6 %" included: its figures may then
+  hold it, and the bill adds it.
 
 ### Year and dates
 

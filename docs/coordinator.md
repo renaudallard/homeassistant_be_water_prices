@@ -52,6 +52,23 @@ a failed fetch, except `CancelledError`, `ConfigEntryAuthFailed` and
 `_serve_cached` outside the `except` block, so nothing it raises carries
 the raw fetch error, URL and commune included, as its context.
 
+Before the fetch, and outside its budget, the tick of a Walloon entry reads
+the VAT rate the law sets on water, by month, from the card archive's
+`law.json` (`_read_law_vat`, ten seconds at most). Whatever goes wrong there
+is logged and leaves the table read before, which the card Store keeps.
+`on_law_vat` then puts today's rate on the Walloon card the tick serves,
+fetched, held or archived: the one of the running Belgian month, or of the
+last month before it in the table (`rate_on`). With no table, or with the
+`card_archive` option off, when nothing is asked, it is `DEFAULT_VAT_RATE`.
+The rate already on the card is never used: on a held or an archived one it
+can be an older release's, and a new one would not reach the entry.
+
+The rate is billed on the whole year to date, as the card's other figures
+are. Two things keep a new one off it: a lower rate does not bring the
+running cost down, which its floor holds as it does for a cheaper card, and
+the card held for the closing year, while the page is on next year's already,
+keeps the rate it had.
+
 On success the tick:
 
 1. computes the year to date (`_compute_ytd`, below);
@@ -88,17 +105,20 @@ not finish within 180 s". It then picks a card:
   entry's "not ready" reason.
 
 The year to date is folded once on whichever card is served, and an
-archived card that was taken becomes the held card through `_hold`.
+archived card that was taken becomes the held card through `_hold`. A held
+one goes through it again, with the VAT rates read since.
 
 `_hold` keeps `(card, fetched_at)` in memory and, while the coordinator
-owns the entry, schedules a save of `card`, `fetched_at` and `commune` to
+owns the entry, schedules a save of `card`, `fetched_at`, `commune` and the
+VAT rates last read (`law_vat`) to
 the card Store (`_card_store`, `async_delay_save` one second out, not
 awaited, so a meter event cannot slip in between; a save due at the
 loop's present never fires under a frozen test clock, which then spins
 on it). `async_load_last_good`
 restores it at setup only when the card's utility and the stored commune
 match the entry as it is now; a record that cannot be read
-(`_held_from_record`, a naive timestamp included) is dropped.
+(`_held_from_record`, a naive timestamp included) is dropped. The VAT rates
+are read back on their own, whatever the card is worth.
 
 A fetch that answers with an earlier year's card while the one held is this
 year's counts as failed (`_older_than_held`): the held card stands, with the
@@ -535,7 +555,7 @@ update listener reloads it. The rest is in
 | --- | --- | --- |
 | `be_water_prices.<entry_id>.ytd` | 1, minor 2 | the `_YtdCycle` and the card in force |
 | `be_water_prices.<entry_id>.metered` | 1 | the last read of the meter's days |
-| `be_water_prices.<entry_id>.card` | 1 | the last good card, its fetch time and commune |
+| `be_water_prices.<entry_id>.card` | 1 | the last good card, its fetch time and commune, and the VAT rates last read |
 
 `async_remove_entry` calls `async_remove_stores`, which deletes all three,
 so removing and re-adding a utility starts clean.
