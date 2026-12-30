@@ -155,6 +155,45 @@ class _YearSession:
         return None
 
 
+async def test_no_request_is_sent_on_a_connection_left_open(
+    socket_enabled: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """At De Watergroep one that sat idle for a moment brings no answer: last
+    year's card in January, asked for once this year's was read, and a card
+    asked for just after the commune list ended in a timeout."""
+    from datetime import date
+
+    import aiohttp
+    from aiohttp import web
+    from aiohttp.test_utils import TestServer
+
+    from custom_components.be_water_prices.providers import de_watergroep as dwg
+
+    answers = {
+        "/lijst": fixture_html("dewatergroep_tarieven_2026.html"),
+        "/jaar/2027": _NOTHING_YET,
+        "/jaar/2026": fixture_html("dewatergroep_halle_2026.html"),
+    }
+    seen: list[tuple[object, str]] = []
+
+    async def answer(request: web.Request) -> web.Response:
+        if any(request.transport is used for used, _path in seen):
+            return web.Response(status=503)
+        seen.append((request.transport, request.path))
+        return web.Response(text=answers[request.path], content_type="text/html")
+
+    app = web.Application()
+    app.router.add_get("/{tail:.*}", answer)
+    pin_belgian_today(monkeypatch, date(2027, 1, 5), dwg)
+    async with TestServer(app) as server, aiohttp.ClientSession() as session:
+        monkeypatch.setattr(dwg, "COMMUNE_LIST_URL", str(server.make_url("/lijst")))
+        monkeypatch.setattr(dwg, "COMMUNE_DETAIL_URL_FMT", f"{server.make_url('/jaar')}/{{year}}")
+        assert len(await dwg.list_communes(session)) > 600
+        tariff = await dwg.fetch(session)
+    assert [path for _used, path in seen] == list(answers)
+    assert tariff.valid_from == date(2026, 1, 1)
+
+
 def test_the_served_year_is_read_off_the_active_tab() -> None:
     from custom_components.be_water_prices.providers.de_watergroep import _served_year
 

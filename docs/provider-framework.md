@@ -138,12 +138,17 @@ without being named in either.
 
 The module is a vendored subset of the electricity integration's reader.
 
-- `fetch_text(session, url, *, timeout=20, ssl_context=None)` returns a body
-  as text, sending `USER_AGENT` (`Home Assistant be_water_prices/<version>`).
+- `fetch_text(session, url, *, timeout=20, ssl_context=None, close=False)`
+  returns a body as text, sending `USER_AGENT`
+  (`Home Assistant be_water_prices/<version>`).
   `ssl_context` verifies the request and its redirects against that context
   instead of the session's: inBW is the one user, with a context that also
   trusts the intermediates its server did not send until December 2026.
-  Verification is never turned off.
+  Verification is never turned off. `close` sends `Connection: close`,
+  which asks the server to end the connection after its answer, so that no
+  later request is sent on it. De Watergroep is the one user, as such a
+  request goes unanswered there. aiohttp keeps the connection when a server
+  ignores the header.
 - Status mapping (`_http_error`): 5xx and 429 are `TransientFetchError`,
   any other non-2xx (a 3xx that reaches the caller included) is
   `ExtractorError`. A network error or timeout is `TransientFetchError`.

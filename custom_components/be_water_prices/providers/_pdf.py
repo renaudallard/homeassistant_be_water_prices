@@ -747,6 +747,7 @@ async def fetch_text(
     *,
     timeout: int = 20,
     ssl_context: ssl.SSLContext | None = None,
+    close: bool = False,
 ) -> str:
     """GET ``url`` and return the response body as text.
 
@@ -754,14 +755,18 @@ async def fetch_text(
     that context instead of the session's: for a server that does not send
     its intermediate certificate (inBW), whose provider builds a context
     that also trusts the intermediates shipped in ``certs/``.
+
+    ``close`` asks the server to close the connection after its answer: for
+    a site where the next request on it goes unanswered (De Watergroep).
     """
 
     async def read() -> str:
         tls: dict[str, Any] = {} if ssl_context is None else {"ssl": ssl_context}
+        headers = {"User-Agent": USER_AGENT}
+        if close:
+            headers["Connection"] = "close"
         try:
-            async with _get(
-                session, url, headers={"User-Agent": USER_AGENT}, timeout=timeout, **tls
-            ) as resp:
+            async with _get(session, url, headers=headers, timeout=timeout, **tls) as resp:
                 return await _read_text_capped(resp, url)
         except (aiohttp.ClientError, TimeoutError) as err:
             raise TransientFetchError(f"network error fetching {url}: {error_text(err)}") from err

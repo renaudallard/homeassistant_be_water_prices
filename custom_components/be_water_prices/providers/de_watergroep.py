@@ -367,6 +367,10 @@ async def _fetch_commune_ajax(
                     "User-Agent": USER_AGENT,
                     "Cookie": f"dwg_l={commune}",
                     "X-Requested-With": "XMLHttpRequest",
+                    # A request on a connection that sat idle for a moment
+                    # goes unanswered here, seen in December 2026. Last year's
+                    # card, asked for once this year's was read, timed out.
+                    "Connection": "close",
                 },
                 timeout=aiohttp.ClientTimeout(total=30),
                 # The commune cookie must not travel to wherever a redirect
@@ -472,7 +476,8 @@ def _parse_commune_options(html: str) -> list[CommuneOption]:
 
 async def list_communes(session: aiohttp.ClientSession) -> tuple[CommuneOption, ...]:
     """Discover the 700 De Watergroep communes by scraping the dropdown."""
-    html = await fetch_html(session, COMMUNE_LIST_URL)
+    # Closed after the answer like the card's: the card may be asked for next.
+    html = await fetch_html(session, COMMUNE_LIST_URL, close=True)
     # Same reasoning as farys.list_communes: this is reached from the
     # config flow on the event loop, and every other parse in this
     # module goes through a thread.

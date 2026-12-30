@@ -30,6 +30,14 @@ figures.
   Cookie header, and a cookie left from an earlier request could answer for
   a commune nobody asked about, with nothing in the body naming it. The
   memo key carries the commune for the same reason.
+- Every request, the commune list's included, sends `Connection: close`. A
+  request on a connection that sat idle for a moment goes unanswered: on
+  30 December 2026, from one network, every one tried so timed out, and no
+  other operator's site did this. Without the header, last year's card in
+  January, asked for once this year's was read, mostly timed out, and so
+  could a card asked for within 15 seconds of the list. About one request
+  in 40 went unanswered on a new connection too that day. That one still
+  ends in a `TransientFetchError`.
 - There is no fallback source. The news article
   `over-de-watergroep/nieuws/tarieven-<year>` used to be one, and carries
   the drinkwater leg alone: it billed 355,32 EUR a year at 80 m³ where the
