@@ -167,11 +167,11 @@ vastrecht beside the same figure with VAT, the rate a Walloon page states
 in words (`stated_vat_rate`), the rate in VIVAQUA's header, the "TVAC 6%"
 on AIEC's picture. `DEFAULT_VAT_RATE` (0,06), the residential rate on
 water, stands in for CIESAC's and IDEN's pages and the Pidpa Tariefplan,
-which give none. A Walloon page that names VAT at no rate that can be read
-fails the fetch instead. The engine applies the card's `vat_rate` once to
-the ex-VAT total, and the live check fails when the cards disagree on it. In
-Flanders the social reduction is applied after VAT, and so is the Brussels
-intervention sociale, which carries none.
+which give none. A Walloon page without a rate that can be read fails the
+fetch, those two only once they name VAT. The engine applies the card's
+`vat_rate` once to the ex-VAT total, and the live check fails when the cards
+disagree on it. In Flanders the social reduction is applied after VAT, and
+so is the Brussels intervention sociale, which carries none.
 
 ## The year to date
 

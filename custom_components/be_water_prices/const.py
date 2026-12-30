@@ -89,9 +89,9 @@ CARD_ARCHIVE_URL = "https://raw.githubusercontent.com/renaudallard/be_price_card
 SNAPSHOT_STALE_AFTER_DAYS = 35
 
 # The Belgian residential VAT rate on water, for a card that neither states
-# its rate nor prints VAT-inclusive figures to read it off: IDEN's page
-# and the Pidpa Tariefplan projection. Every other card's rate is read off
-# the card.
+# its rate nor prints VAT-inclusive figures to read it off: CIESAC's and
+# IDEN's pages and the Pidpa Tariefplan projection. Every other card's rate
+# is read off the card.
 DEFAULT_VAT_RATE = 0.06
 
 # The Flemish korting on the vastrecht counts at most this many registered

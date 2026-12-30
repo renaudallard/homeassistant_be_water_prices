@@ -47,9 +47,9 @@ each card too, the Flemish vastrecht and korting and the flat-Wallonia
 SPGE CVA and FSE, and the daily live check
 holds the cards of each region to each other on them. So is the VAT rate,
 stated in words or given by a figure printed beside the same figure with
-VAT; the 6 % default stands in only for CIESAC and IDEN, whose pages never
-name VAT. A Walloon page that names it at no rate the parser can read fails
-the fetch. Add a utility by
+VAT; the 6 % default stands in only for CIESAC and IDEN, and only as long
+as their pages do not name VAT. Any other Walloon page without a rate the
+parser can read fails the fetch. Add a utility by
 writing one Python module that knows where to find that utility's
 publication and how to parse it.
 

@@ -79,7 +79,7 @@ FSE), fails the fetch.
   off https raise `ExtractorError`.
 - `ExtractorError`: no CVD heading, a CVD outside the window, a CVA or FSE
   not printed or outside its window, two amounts for one figure that no day
-  tells apart, VAT named at no rate that can be read or at two.
+  tells apart, no VAT rate that can be read or two.
 
 ## Checks
 

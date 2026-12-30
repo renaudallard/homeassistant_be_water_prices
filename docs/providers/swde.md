@@ -92,8 +92,8 @@ Walloon pages of one year to each other on both figures.
   `TransientFetchError`; other HTTP errors and a redirect off the site or
   off https raise `ExtractorError`.
 - `ExtractorError`: no CVD section with an amount, a CVD outside the
-  window, a CVA or FSE section gone or outside its window, VAT named at no
-  rate that can be read or at two.
+  window, a CVA or FSE section gone or outside its window, no VAT rate that
+  can be read or two.
 
 ## Checks
 

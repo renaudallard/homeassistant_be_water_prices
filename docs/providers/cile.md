@@ -86,8 +86,8 @@ its window (1 to 10 EUR/m³ for the CVA, 0,01 to 0,2 for the FSE).
   off https raise `ExtractorError`.
 - `ExtractorError`: no table, no C.V.D row, two different tables for one
   day, more than one column or table and none of them dated, a CVD outside
-  the window, a C.V.A or Fonds social row gone or outside its window, VAT
-  named at no rate that can be read or at two.
+  the window, a C.V.A or Fonds social row gone or outside its window, no
+  VAT rate that can be read or two.
 
 ## Checks
 

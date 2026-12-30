@@ -274,7 +274,7 @@ def test_a_page_stuck_on_last_year_is_dated_last_year(monkeypatch: pytest.Monkey
     page = (
         "<html><body><p>Tarifs 2025. Coût vérité distribution (CVD) : 2,870 €/m³. "
         "Coût vérité assainissement (CVA) : 2,748 €/m³. "
-        "Fonds social de l'eau : 0,0339 €/m³.</p></body></html>"
+        "Fonds social de l'eau : 0,0339 €/m³. TVA de 6%.</p></body></html>"
     )
     tariff = parse_tariff(
         page, utility_id="ieg", source_url="https://example.invalid/", label_prefix="IEG"
@@ -320,7 +320,7 @@ def test_a_page_still_on_last_years_card_stands_until_31_march(
     page = (
         "<html><body><p>Tarifs 2026. Coût vérité distribution (CVD) : 2,870 €/m³. "
         "Coût vérité assainissement (CVA) : 2,748 €/m³. "
-        "Fonds social de l'eau : 0,0339 €/m³.</p></body></html>"
+        "Fonds social de l'eau : 0,0339 €/m³. TVA de 6%.</p></body></html>"
     )
     tariff = parse_tariff(
         page, utility_id="ieg", source_url="https://example.invalid/", label_prefix="IEG"
@@ -627,7 +627,7 @@ async def test_a_failure_on_the_aiec_page_is_raised(failure: ExtractorError) -> 
 _PROSE_2027 = (
     "<html><body><p>Tarifs 2027. Coût vérité distribution (CVD) : 2,870 €/m³. "
     "Coût vérité assainissement (CVA) : 2,900 €/m³. "
-    "Fonds social de l'eau : 0,0400 €/m³.</p></body></html>"
+    "Fonds social de l'eau : 0,0400 €/m³. TVA de 6%.</p></body></html>"
 )
 _TODAY = "custom_components.be_water_prices.providers._walloon_simple.belgian_today"
 

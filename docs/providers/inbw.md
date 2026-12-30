@@ -123,8 +123,8 @@ the fetch.
   CVAs, a list and a table that disagree on one of them, two amounts for one
   figure in the list that no day tells apart, a first block that is not half
   the CVD, a redevance that is not 20 x CVD, a CVD outside the window, a
-  missing CVA or Fonds Social row, a CVA or FSE outside its window, VAT named
-  at no rate that can be read or at two.
+  missing CVA or Fonds Social row, a CVA or FSE outside its window, no VAT
+  rate that can be read or two.
 
 ## Checks
 

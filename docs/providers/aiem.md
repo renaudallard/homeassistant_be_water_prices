@@ -89,7 +89,7 @@ them as printed. A figure the page does not print, or one outside its window
   errors and a redirect off the site or off https raise `ExtractorError`.
 - `ExtractorError`: no CVD at all, no CVD inside the window, a CVA or FSE
   not printed or outside its window, two amounts for one figure that no day
-  tells apart, VAT named at no rate that can be read or at two.
+  tells apart, no VAT rate that can be read or two.
 
 ## Checks
 

@@ -44,6 +44,7 @@ from __future__ import annotations
 import re
 from datetime import date
 
+from ..const import DEFAULT_VAT_RATE
 from ._html import parse_page
 from ._pdf import to_float
 from ._walloon_simple import FR_MONTHS, build_tariff, spge_components, stated_vat_rate
@@ -135,6 +136,6 @@ def parse_card(
         year=since.year,
         cva=cva,
         fse=fse,
-        vat_rate=stated_vat_rate(text, label=utility_id),
+        vat_rate=stated_vat_rate(text, label=utility_id, default=DEFAULT_VAT_RATE),
         valid_from=since,
     )

@@ -63,7 +63,7 @@ from typing import Any, NamedTuple
 
 import aiohttp
 
-from ..const import DEFAULT_VAT_RATE, REGION_WALLONIA
+from ..const import REGION_WALLONIA
 from ._html import fetch_and_parse, parse_page
 from ._pdf import to_float
 from .base import (
@@ -189,8 +189,9 @@ def spge_components(*, cva: float | None, fse: float | None, label: str) -> tupl
 # Callmepower's "6 % TVA", SWDE's English "VAT For water supply, it
 # amounts to 6 %", the first number after the word, and its French "TVA
 # Pour la fourniture d'eau, elle s'élève à 6 %". The gaps are bounded, as
-# everywhere here. They read few wordings on purpose: a wider one takes some
-# other percentage for the rate, and a page they miss is refused below.
+# everywhere here. They read few wordings on purpose: any percentage beside
+# the word is taken for water's rate, so a wider one takes more of the wrong
+# ones, and a page they miss is refused below.
 _VAT_RES = (
     re.compile(
         r"\bH?TVA\s{0,3}(?:de|:|\()?\s{0,3}(\d{1,2}(?:[.,]\d{1,2})?)\s{0,3}%", re.IGNORECASE
@@ -209,21 +210,23 @@ _VAT_NAMED_RE = re.compile(
 )
 
 
-def stated_vat_rate(text: str, *, label: str) -> float:
-    """The VAT rate a Walloon page states, or ``DEFAULT_VAT_RATE`` when it
-    does not name VAT at all, as CIESAC's and IDEN's do not. A page that
-    names it at no rate the patterns above read has been reworded, maybe to
-    another rate, and one stating two rates cannot say which its own figures
-    carry, so both fail the fetch."""
+def stated_vat_rate(text: str, *, label: str, default: float | None = None) -> float:
+    """The VAT rate a Walloon page states.
+
+    When the patterns above find no rate, the page has been reworded, maybe
+    to another one, and a page stating two cannot say which its own figures
+    carry, so both fail the fetch. ``default`` is for CIESAC and IDEN, whose
+    pages never named VAT: it stands in as long as they do not.
+    """
     found = {
         vat_from_percent(label, to_float(match.group(1)))
         for pattern in _VAT_RES
         for match in pattern.finditer(text)
     }
     if not found:
-        if _VAT_NAMED_RE.search(text):
-            raise ExtractorError(f"{label} names VAT but states no rate that can be read")
-        return DEFAULT_VAT_RATE
+        if default is None or _VAT_NAMED_RE.search(text):
+            raise ExtractorError(f"{label} states no VAT rate that can be read")
+        return default
     if len(found) > 1:
         raise ExtractorError(f"{label} states more than one VAT rate: {sorted(found)}")
     return found.pop()
