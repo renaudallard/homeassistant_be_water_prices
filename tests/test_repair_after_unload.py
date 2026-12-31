@@ -34,6 +34,7 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from homeassistant.components.repairs import repairs_flow_manager
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
@@ -59,7 +60,7 @@ from tests import let_the_fetch_interval_pass
 from tests.harness import (
     MockConfigEntry,
     async_fire_time_changed,
-    repairs_flow_manager,
+    open_repair,
     stop_in_company,
 )
 from tests.test_ha_coordinator import _fresh_tariff, _this_years_card
@@ -600,7 +601,7 @@ async def test_a_retry_says_the_card_stays_only_when_it_does(
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
-        form = await flows.async_init(DOMAIN, data={"issue_id": issue_id})
+        form = await open_repair(hass, issue_id)
         gate.clear()
         asked.clear()
         retry = hass.async_create_task(flows.async_configure(form["flow_id"], {}))
@@ -665,7 +666,7 @@ async def test_a_retry_submitted_during_a_setup_waits_for_it(hass: HomeAssistant
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
-        form = await flows.async_init(DOMAIN, data={"issue_id": issue_id})
+        form = await open_repair(hass, issue_id)
         gate.clear()
         stale["on"] = False
         options = {**entry.options, CONF_CONSUMPTION_M3_PER_YEAR: 90}

@@ -85,7 +85,7 @@ from tests.harness import (
     MockConfigEntry,
     async_fire_time_changed,
     hand_over_flow,
-    repairs_flow_manager,
+    open_repair,
 )
 
 
@@ -330,9 +330,7 @@ async def test_opening_the_stale_card_does_not_refresh(hass: HomeAssistant) -> N
     assert ir.async_get(hass).async_get_issue(DOMAIN, coordinator.stale_issue_id) is not None
     before = fetches
 
-    result = await repairs_flow_manager(hass).async_init(
-        DOMAIN, data={"issue_id": coordinator.stale_issue_id}
-    )
+    result = await open_repair(hass, coordinator.stale_issue_id)
     await hass.async_block_till_done()
 
     assert result["type"] == "form"

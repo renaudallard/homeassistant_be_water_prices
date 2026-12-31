@@ -64,7 +64,7 @@ from custom_components.be_water_prices.repairs import (
     async_create_fix_flow,
 )
 from tests import let_the_fetch_interval_pass
-from tests.harness import MockConfigEntry, hand_over_flow, repairs_flow_manager
+from tests.harness import MockConfigEntry, hand_over_flow, open_repair
 
 _ROWS = "custom_components.be_water_prices.meter_reads._recorder_daily_rows"
 _FULL_YEAR = "custom_components.be_water_prices.coordinator_meter._recorder_full_year_m3"
@@ -621,9 +621,7 @@ async def test_opening_the_card_shows_a_form_before_doing_anything(
         patch(_YTD, new=AsyncMock(return_value=(20.0, 0.0, None))),
         patch(_FULL_YEAR, new=AsyncMock(return_value=131.0)),
     ):
-        result = await repairs_flow_manager(hass).async_init(
-            DOMAIN, data={"issue_id": coordinator.projection_issue_id}
-        )
+        result = await open_repair(hass, coordinator.projection_issue_id)
 
     assert result["type"] == "form"
     assert result["step_id"] == "confirm"

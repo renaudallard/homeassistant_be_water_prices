@@ -9,6 +9,7 @@ helpers from here rather than from either package.
 import asyncio
 from typing import Any
 
+from homeassistant.components.repairs import repairs_flow_manager
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import Event, HomeAssistant
 
@@ -69,10 +70,14 @@ async def stop_in_company(hass: HomeAssistant) -> None:
     await hass.async_stop()
 
 
-def repairs_flow_manager(hass: HomeAssistant) -> Any:
-    """The Repairs manager, in a dict until 2026.12 and on a dataclass since."""
-    data: Any = hass.data["repairs"]
-    return data["flow_manager"] if isinstance(data, dict) else data.flow_manager
+async def open_repair(hass: HomeAssistant, issue_id: str) -> Any:
+    """Open one of our Repairs cards. Home Assistant takes the issue id from
+    the context, older releases only from the data."""
+    flows = repairs_flow_manager(hass)
+    assert flows is not None
+    return await flows.async_init(
+        DOMAIN, context={"issue_id": issue_id}, data={"issue_id": issue_id}
+    )
 
 
 __all__ = [
@@ -82,6 +87,6 @@ __all__ = [
     "do_adhoc_statistics",
     "hand_over_flow",
     "migrated_entry",
-    "repairs_flow_manager",
+    "open_repair",
     "stop_in_company",
 ]
