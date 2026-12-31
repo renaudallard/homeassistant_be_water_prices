@@ -286,6 +286,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: WaterConfigEntry) -> bo
         # mark instead of reverting to the last daily-tick value.
         await coordinator.async_save_ytd_state()
         await coordinator.async_save_last_good()
+        await coordinator.async_finish_writes()
     return unloaded
 
 

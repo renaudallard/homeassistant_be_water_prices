@@ -218,6 +218,18 @@ async def async_write(store: Store[dict[str, Any]], data: dict[str, Any]) -> boo
     return True
 
 
+async def async_wait_for_writes(*stores: Store[dict[str, Any]]) -> None:
+    """Return once none of ``stores`` is being written.
+
+    Home Assistant cancels an entry's refresh right after its unload, which
+    ends the wait for a write and not the write: its thread went on, and
+    brought back a file the removal had deleted meanwhile.
+    """
+    while writing := next((s for s in stores if s._write_lock.locked()), None):
+        async with writing._write_lock:
+            pass
+
+
 async def async_remove_stores(hass: HomeAssistant, entry_id: str) -> None:
     """Delete an entry's persisted YTD cycle anchor, its meter's days and
     its last good card."""

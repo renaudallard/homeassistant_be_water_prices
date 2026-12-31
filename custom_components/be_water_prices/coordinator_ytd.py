@@ -61,7 +61,13 @@ from .const import (
     DEFAULT_PERSONS,
     INTEGRATION_VERSION,
 )
-from .coordinator_store import _card_from_record, _cycle_from_record, _MeteredDays, async_write
+from .coordinator_store import (
+    _card_from_record,
+    _cycle_from_record,
+    _MeteredDays,
+    async_wait_for_writes,
+    async_write,
+)
 from .daily_rows import _admitted_changes
 from .meter_reads import (
     RecorderUnavailable,
@@ -171,6 +177,8 @@ class _YtdMixin:
     _recorder_ok: bool | None
     _resetting_meter: str | None
     _store: Store[dict[str, Any]]
+    _metered_store: Store[dict[str, Any]]
+    _card_store: Store[dict[str, Any]]
     _ytd: _YtdCycle
     _ytd_arbitrate: bool
     _ytd_card: tuple[WaterTariff, str | None] | None
@@ -241,6 +249,10 @@ class _YtdMixin:
         """
         if self._cycle_dirty:
             await self._write_cycle()
+
+    async def async_finish_writes(self) -> None:
+        """Wait for the write a refresh may have under way, on unload."""
+        await async_wait_for_writes(self._store, self._metered_store, self._card_store)
 
     async def _write_cycle(self) -> None:
         """Write the cycle now. It stays to be written when that fails, and

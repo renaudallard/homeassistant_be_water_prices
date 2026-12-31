@@ -3,7 +3,9 @@ failed, which it only logged before."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import threading
 from collections.abc import Iterator
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -185,3 +187,48 @@ async def test_an_entry_that_cannot_write_unloads_and_sets_up_again(
         await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
     assert _errors(caplog) >= {"ytd: disk full", "card: disk full"}
+
+
+@pytest.mark.parametrize("name", ["ytd", "metered", "card"])
+async def test_a_removal_waits_for_the_write_under_way(
+    hass: HomeAssistant, entry: MockConfigEntry, name: str
+) -> None:
+    """Home Assistant cancels the refresh after the unload, but not the thread
+    writing its file: that landed after the removal and brought the file back."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator, write, remove = entry.runtime_data, Store._async_write_data, Store.async_remove
+    begun, go, order = threading.Event(), threading.Event(), []
+
+    def _thread() -> None:
+        begun.set()
+        go.wait(10)
+        order.append("written")
+
+    async def _slow_write(store: Any, data: Any) -> None:
+        if store.key.endswith(f".{name}") and not begun.is_set():
+            await hass.async_add_executor_job(_thread)
+        await write(store, data)
+
+    async def _remove(store: Any) -> None:
+        if store.key.endswith(f".{name}"):
+            order.append("removed")
+        await remove(store)
+
+    hass.states.async_set(_METER, "105")
+    coordinator._metered = None
+    with (
+        patch.object(Store, "_async_write_data", new=_slow_write),
+        patch.object(Store, "async_remove", new=_remove),
+    ):
+        refresh = hass.async_create_task(coordinator.async_fetch_now())
+        async with asyncio.timeout(10):
+            while not begun.is_set():
+                await asyncio.sleep(0.001)
+        removal = hass.async_create_task(hass.config_entries.async_remove(entry.entry_id))
+        await asyncio.wait({removal}, timeout=0.3)
+        go.set()
+        await removal
+        await asyncio.wait({refresh})
+        await hass.async_block_till_done()
+    assert order == ["written", "removed"]

@@ -568,7 +568,10 @@ write failed. An older Home Assistant logs a full disk itself and tells
 nobody, so there the cycle waits for its next change.
 
 `async_remove_entry` calls `async_remove_stores`, which deletes all three,
-so removing and re-adding a utility starts clean.
+so removing and re-adding a utility starts clean. The unload before it ends
+with `async_finish_writes`: Home Assistant cancels a refresh still running
+after the unload but not the thread writing its file, which put the file
+back.
 
 ## The refresh service and the button
 
