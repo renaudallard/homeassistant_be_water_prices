@@ -39,7 +39,7 @@ from datetime import UTC, date, timedelta
 from functools import partial
 from typing import Any, Literal
 
-from homeassistant.components.sensor import ATTR_LAST_RESET, ATTR_STATE_CLASS, SensorStateClass
+from homeassistant.components.sensor import SensorStateClass
 from homeassistant.const import (
     ATTR_UNIT_OF_MEASUREMENT,
     STATE_UNAVAILABLE,
@@ -135,8 +135,10 @@ def _resets_on_a_cycle(state: State | None) -> bool:
     if state.attributes.get("next_reset") is not None:
         return True
     return (
-        state.attributes.get(ATTR_STATE_CLASS) == SensorStateClass.TOTAL
-        and state.attributes.get(ATTR_LAST_RESET) is not None
+        # Spelt out as well: the constants are deprecated since 2027.1, and
+        # the enums that replace them are not in 2026.2.
+        state.attributes.get("state_class") == SensorStateClass.TOTAL
+        and state.attributes.get("last_reset") is not None
     )
 
 
