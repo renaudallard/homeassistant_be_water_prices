@@ -56,7 +56,7 @@ from .const import (
     MIN_CONSUMPTION_M3,
     PROJECTION_DRIFT_RATIO,
 )
-from .coordinator_store import _metered_from_record, _MeteredDays
+from .coordinator_store import _metered_from_record, _MeteredDays, async_write
 from .coordinator_ytd import _priced_on
 from .daily_rows import _admitted_changes
 from .meter_reads import (
@@ -274,13 +274,14 @@ class _MeterMixin:
         if self._owns_the_entry():
             # Only for the entry this coordinator still speaks for: a read
             # that lands after a removal would bring the file back.
-            await self._metered_store.async_save(
+            await async_write(
+                self._metered_store,
                 {
                     "meter": meter,
                     "read_on": today.isoformat(),
                     "register": register,
                     "days": {day.isoformat(): m3 for day, m3 in days.items()},
-                }
+                },
             )
 
     async def _read_meter_history(self, meter: str) -> None:

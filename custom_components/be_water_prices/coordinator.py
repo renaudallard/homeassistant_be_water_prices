@@ -67,6 +67,7 @@ from .coordinator_store import (
     _metered_store,
     _MeteredDays,
     _ytd_store,
+    async_write,
 )
 from .coordinator_ytd import _YtdMixin
 from .providers import ExtractorError, TransientFetchError, WaterTariff, get
@@ -692,7 +693,7 @@ class WaterCoordinator(_MeterMixin, _YtdMixin, DataUpdateCoordinator[Coordinator
         reconfigure has already changed the commune when the entry unloads.
         """
         if self._card_record is not None:
-            await self._card_store.async_save(self._card_record)
+            await async_write(self._card_store, self._card_record)
 
     async def async_load_last_good(self) -> None:
         """Restore the last good card before the first refresh.

@@ -878,6 +878,9 @@ stored by hand from a residential address instead, so a Water-link entry
 falls back on whatever the last such run captured; the year-long walk
 above is what keeps that card reachable between runs.
 
+On a full or read-only disk the entry keeps running, and the log says
+which file could not be written.
+
 ### Price-history backfill
 
 Long-term statistics back the price line you see in the History card
