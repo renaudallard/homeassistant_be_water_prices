@@ -560,11 +560,12 @@ update listener reloads it. The rest is in
 A direct write goes through `async_write`, which logs one that fails and
 says so to its caller: from Home Assistant 2027.1 on `Store.async_save`
 raises it, and a full disk is no reason to end a refresh or an unload. A
+`.storage` that is gone and cannot be made raises on every version. A
 cycle that could not be written is written again by the next tick or the
-unload (`_write_cycle`). `Store` writes a record it migrated from inside the
-load, so `_YtdStore.async_load` returns that record when only the write
-failed. An older Home Assistant logs the failure itself
-and tells nobody, so there the cycle waits for its next change.
+unload (`_write_cycle`). `Store` writes a record it migrated from inside
+the load, so `_YtdStore.async_load` returns that record when only the
+write failed. An older Home Assistant logs a full disk itself and tells
+nobody, so there the cycle waits for its next change.
 
 `async_remove_entry` calls `async_remove_stores`, which deletes all three,
 so removing and re-adding a utility starts clean.

@@ -66,6 +66,11 @@ _METERED_STORE_VERSION = 1
 _CARD_STORE_VERSION = 1
 
 
+# What a write that failed raises. Home Assistant hands the OSError on in every
+# version, when .storage itself is gone and cannot be made.
+_WRITE_ERRORS = (OSError, SerializationError, WriteError)
+
+
 class _YtdStore(Store[dict[str, Any]]):
     """Store for the YTD cycle anchor, with a place to migrate its shape.
 
@@ -94,7 +99,9 @@ class _YtdStore(Store[dict[str, Any]]):
         """
         try:
             return await super().async_load()
-        except WriteError as err:
+        except _WRITE_ERRORS as err:
+            if self._migrated is None:
+                raise  # it was not read either
             _LOGGER.error("could not write %s: %s", self.key, err)
             return self._migrated
 
@@ -201,11 +208,11 @@ async def async_write(store: Store[dict[str, Any]], data: dict[str, Any]) -> boo
 
     Home Assistant raises a failed write since 2027.1. What is in memory is
     as good as before, so no refresh or unload ends on one. An older release
-    logs it and tells nobody, so there it returns True.
+    logs most and tells nobody, so there it returns True.
     """
     try:
         await store.async_save(data)
-    except (SerializationError, WriteError) as err:
+    except _WRITE_ERRORS as err:
         _LOGGER.error("could not write %s: %s", store.key, err)
         return False
     return True

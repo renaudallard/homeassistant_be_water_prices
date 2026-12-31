@@ -69,7 +69,10 @@ def _errors(caplog: pytest.LogCaptureFixture) -> set[str]:
     }
 
 
-@pytest.mark.parametrize("err", [WriteError("disk full"), SerializationError("no JSON")])
+@pytest.mark.parametrize(
+    "err",
+    [WriteError("disk full"), SerializationError("no JSON"), PermissionError("no folder")],
+)
 async def test_a_setup_that_cannot_write_still_loads(
     hass: HomeAssistant, entry: MockConfigEntry, caplog: pytest.LogCaptureFixture, err: Exception
 ) -> None:
@@ -80,11 +83,13 @@ async def test_a_setup_that_cannot_write_still_loads(
     assert _errors(caplog) == {f"ytd: {err}", f"metered: {err}"}
 
 
+@pytest.mark.parametrize("err", [WriteError("disk full"), PermissionError("no folder")])
 async def test_a_year_that_cannot_be_written_in_its_new_shape_is_kept(
     hass: HomeAssistant,
     hass_storage: dict[str, Any],
     entry: MockConfigEntry,
     caplog: pytest.LogCaptureFixture,
+    err: Exception,
 ) -> None:
     """Home Assistant writes a record it migrated from inside the load, so
     that write failed the load: a fresh cycle at the recorder's figure, which
@@ -92,13 +97,13 @@ async def test_a_year_that_cannot_be_written_in_its_new_shape_is_kept(
     key = f"{DOMAIN}.{entry.entry_id}.ytd"
     old = {"meter": _METER, "year": belgian_today().year, "baseline_m3": 60.0, "live_hwm_m3": 100.0}
     hass_storage[key] = {"version": 1, "minor_version": 1, "key": key, "data": old}
-    with _no_write(WriteError("disk full")):
+    with _no_write(err):
         assert (await _ytd_store(hass, entry.entry_id).async_load() or {})["m3"] == 40.0
-        assert _errors(caplog) == {"ytd: disk full"}
+        assert _errors(caplog) == {f"ytd: {err}"}
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
     assert entry.runtime_data.data.ytd_consumption_m3 == 40.0
-    assert _errors(caplog) == {"ytd: disk full", "metered: disk full"}
+    assert _errors(caplog) == {f"ytd: {err}", f"metered: {err}"}
     assert hass_storage[key]["data"] is old
 
     hass.states.async_set(_METER, "105")
@@ -106,6 +111,19 @@ async def test_a_year_that_cannot_be_written_in_its_new_shape_is_kept(
     await hass.async_block_till_done()
     assert hass_storage[key]["minor_version"] == 2
     assert hass_storage[key]["data"]["m3"] == 45.0
+
+
+async def test_a_year_that_cannot_be_read_is_not_taken_for_none(
+    hass: HomeAssistant, entry: MockConfigEntry, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The same error out of the read, with no record in hand."""
+    with patch.object(Store, "async_load", new=AsyncMock(side_effect=PermissionError("no"))):
+        with pytest.raises(PermissionError):
+            await _ytd_store(hass, entry.entry_id).async_load()
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert any("could not load the YTD cycle" in r.getMessage() for r in caplog.records)
+    assert entry.runtime_data.data.ytd_consumption_m3 == 20.0
 
 
 async def test_a_refresh_that_cannot_write_keeps_the_sensors_and_tries_again(
