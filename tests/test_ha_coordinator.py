@@ -3424,14 +3424,34 @@ async def test_the_tick_republishing_does_not_claim_the_meter_was_gone(
 
 
 @pytest.mark.asyncio
-async def test_meter_draw_does_not_churn_the_rate_sensors(hass: HomeAssistant) -> None:
-    """A draw must only move the two sensors it actually affects.
+@pytest.mark.parametrize(
+    ("day", "moved"),
+    [
+        # The meter has no history here, so there is no projection to move.
+        ("2026-06-15", {"year_to_date_consumption", "current_year_cost"}),
+        # Nothing of the year is left, so the year so far is its projection.
+        (
+            "2026-12-31",
+            {
+                "year_to_date_consumption",
+                "current_year_cost",
+                "projected_year_consumption",
+                "projected_year_end_cost",
+            },
+        ),
+    ],
+)
+async def test_meter_draw_does_not_churn_the_rate_sensors(
+    hass: HomeAssistant, freezer: Any, day: str, moved: set[str]
+) -> None:
+    """A draw must only move the sensors it actually affects.
 
     snapshot_age_hours says how old the tariff snapshot is, which a meter
     reading cannot change. Recomputing it on every draw changed an
     attribute on every entity, so all eight sensors wrote a recorder row
     per reading rather than the two that moved.
     """
+    freezer.move_to(f"{day} 12:00:00+00:00")
     hass.states.async_set("sensor.water_meter", "100")
 
     async def _fetch(_session: Any) -> WaterTariff:
@@ -3480,11 +3500,7 @@ async def test_meter_draw_does_not_churn_the_rate_sensors(hass: HomeAssistant) -
         hass.states.async_set("sensor.water_meter", "105")
         await hass.async_block_till_done()
 
-    # Only the two YTD sensors move; the rate sensors stay put.
-    assert set(changed) == {
-        "sensor.vivaqua_year_to_date_consumption",
-        "sensor.vivaqua_current_year_cost",
-    }
+    assert set(changed) == {f"sensor.vivaqua_{key}" for key in moved}
 
 
 @pytest.mark.asyncio
