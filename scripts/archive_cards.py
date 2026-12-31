@@ -398,6 +398,7 @@ class _ReplaySession:
     def __init__(
         self,
         session: aiohttp.ClientSession,
+        cache: Path,
         pdf_dir: Path | None,
         pdf_base_url: str | None,
         kept: dict[str, str] | None = None,
@@ -411,7 +412,7 @@ class _ReplaySession:
         self.pdfs: dict[str, str] = {}
         # Whether that row held last year's card.
         self.prior_year = False
-        self._cache = Path(tempfile.mkdtemp(prefix="cards-replay-"))
+        self._cache = cache
         self.cookie_jar = _NoJar()
         # Set when a kept card the manifest names could not be downloaded:
         # the rows that read it kept their old text.
@@ -1171,15 +1172,18 @@ async def archive(
         parser = _parser_digest()
         stamped = stamp.read_text(encoding="utf-8").strip() if stamp.exists() else parser
         if reparse or rerender or stamped != parser:
-            replay = _ReplaySession(session, pdf_dir, pdf_base_url, cards.kept)
-            await _replay_all(
-                out,
-                {ex.id: ex for ex in registry},
-                cards,
-                replay,
-                run.summary,
-                rerender=rerender,
-            )
+            with tempfile.TemporaryDirectory(
+                prefix="cards-replay-", ignore_cleanup_errors=True
+            ) as cache:
+                replay = _ReplaySession(session, Path(cache), pdf_dir, pdf_base_url, cards.kept)
+                await _replay_all(
+                    out,
+                    {ex.id: ex for ex in registry},
+                    cards,
+                    replay,
+                    run.summary,
+                    rerender=rerender,
+                )
             if replay.download_failed:
                 # Stamped now, the rows that missed their card would not be
                 # replayed again until the parser or the readers move.

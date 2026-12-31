@@ -11,6 +11,7 @@ import json
 import shutil
 import subprocess
 import sys
+import tempfile
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -693,6 +694,9 @@ async def test_a_rerender_reads_every_card_back_from_the_kept_copy(
     row = out / "cards/acme/default/2026-09.json"
     before = json.loads(row.read_text())
     session.pages.clear()  # the utility is gone; only the kept copy is left
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(temp))
     summary = await ac.archive(
         out,
         extractors=[_extractor(_pdf_fetch(session))],
@@ -706,6 +710,7 @@ async def test_a_rerender_reads_every_card_back_from_the_kept_copy(
     after = json.loads(row.read_text())
     assert after["yearly_fixed_fee"] == before["yearly_fixed_fee"]
     assert after["_seen_on"] == "2026-09-05"
+    assert list(temp.iterdir()) == []
 
 
 def _readers(monkeypatch: pytest.MonkeyPatch, line: str) -> None:
@@ -882,7 +887,7 @@ def test_a_text_that_changed_bytes_but_not_its_parse_is_not_a_new_card() -> None
 
 
 def test_replay_session_refuses_what_it_does_not_hold(tmp_path: Path) -> None:
-    replay = ac._ReplaySession(None, tmp_path, None)  # type: ignore[arg-type]
+    replay = ac._ReplaySession(None, tmp_path, tmp_path, None)  # type: ignore[arg-type]
 
     async def run(method: str = "get") -> bytes:
         async with getattr(replay, method)("https://acme.test/card.pdf") as resp:
@@ -899,7 +904,7 @@ def test_replay_session_refuses_what_it_does_not_hold(tmp_path: Path) -> None:
     replay.pdfs = {"https://acme.test/card.pdf": "abc"}
     assert asyncio.run(run()) == b"%PDF kept"
     # Without a local copy and without a manifest entry there is nowhere to go.
-    replay = ac._ReplaySession(None, None, "https://cards.test/download", {})  # type: ignore[arg-type]
+    replay = ac._ReplaySession(None, tmp_path, None, "https://cards.test/download", {})  # type: ignore[arg-type]
     replay.pdfs = {"https://acme.test/card.pdf": "abc"}
     with pytest.raises(aiohttp.ClientConnectionError):
         asyncio.run(run())
