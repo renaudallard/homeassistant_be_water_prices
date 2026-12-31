@@ -49,8 +49,10 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
+from homeassistant.util.hass_dict import HassKey
 from homeassistant.util.unit_conversion import VolumeConverter
 
+from .const import DOMAIN
 from .daily_rows import _admitted_changes
 from .ytd_fold import _RECORDER_LAG_M3
 
@@ -60,6 +62,9 @@ _LOGGER = logging.getLogger(__name__)
 # How long to wait for the Energy dashboard's manager singleton before
 # giving up on it for this tick.
 _ENERGY_MANAGER_TIMEOUT_S = 10.0
+
+# The task that loads it, which the entries share.
+_ENERGY_LOAD: HassKey[asyncio.Task[Any]] = HassKey(f"{DOMAIN}_energy_load")
 
 
 # How many refused daily buckets it takes before a year counts as
@@ -169,6 +174,54 @@ def _state_volume_m3(state: State | None) -> float | None:
         return None
 
 
+async def _load_energy_manager(hass: HomeAssistant) -> Any:
+    """The Energy dashboard's manager, or ``None`` on an old Home Assistant
+    without that component and when the component fails to load it."""
+    try:
+        # async_get_manager is the documented public entry point but is not
+        # listed in homeassistant.components.energy.__all__, so mypy --strict
+        # flags it; the ignore matches the recorder pattern in this file.
+        from homeassistant.components.energy import (  # type: ignore[attr-defined]
+            async_get_manager,
+        )
+
+        return await async_get_manager(hass)
+    except Exception as err:
+        _LOGGER.debug("energy manager unavailable: %s", err)
+        return None
+
+
+async def _energy_manager(hass: HomeAssistant) -> Any:
+    """:func:`_load_energy_manager`, or ``None`` when it takes too long.
+
+    Home Assistant loads the manager once, in the task of whoever asks
+    first, and everyone else waits for that. Giving up on the load, or being
+    unloaded during it, cancelled it for them all: until 2026.7 nobody had
+    the manager again before a restart, and since then they are cancelled
+    too. So it runs in a task of its own that nothing here cancels.
+
+    From 2026.7 on a load somebody else cancelled raises here too: the
+    refresh fails, and Home Assistant retries a setup. Taken for no manager,
+    it would leave the entry without its meter until the next day.
+
+    The wait is bounded because until 2026.7 a load that failed, on a
+    .storage/energy that could not be read, kept every later caller waiting
+    for ever. That task is waited for again rather than joined by another.
+    """
+    load = hass.data.get(_ENERGY_LOAD)
+    if load is None or load.done():
+        load = hass.async_create_background_task(
+            _load_energy_manager(hass), f"{DOMAIN} energy preferences"
+        )
+        hass.data[_ENERGY_LOAD] = load
+    # Unlike awaiting the task, this does not cancel it with us.
+    done, _pending = await asyncio.wait({load}, timeout=_ENERGY_MANAGER_TIMEOUT_S)
+    if not done:
+        _LOGGER.debug("energy manager not loaded after %s s", _ENERGY_MANAGER_TIMEOUT_S)
+        return None
+    return load.result()
+
+
 async def _discover_energy_water_meter(
     hass: HomeAssistant, ours: Collection[str] = ()
 ) -> tuple[str | None, int]:
@@ -185,31 +238,10 @@ async def _discover_energy_water_meter(
     invoices. ``(None, 0)`` when no water source is configured, or the
     energy component is unavailable.
 
-    Wraps every failure mode -- ImportError on old HA without the
-    energy component, manager raising on a fresh install, malformed
-    source dicts -- so a coordinator tick never crashes on this path.
+    A component that fails, or that takes too long, is one with no water
+    source, so it does not fail the tick.
     """
-    try:
-        # async_get_manager is the documented public entry point but is not
-        # listed in homeassistant.components.energy.__all__, so mypy --strict
-        # flags it; the ignore matches the recorder pattern in this file.
-        from homeassistant.components.energy import (  # type: ignore[attr-defined]
-            async_get_manager,
-        )
-    except ImportError:
-        return None, 0
-    try:
-        # The manager is a singleton behind an asyncio.Event that is only
-        # set once its first load succeeds. A failed read of
-        # .storage/energy -- an EIO on the SD card is the classic one --
-        # leaves the event unset forever, and every later caller waits on
-        # it. Bound the wait so a poisoned singleton costs one tick
-        # instead of wedging the coordinator for the life of the process.
-        async with asyncio.timeout(_ENERGY_MANAGER_TIMEOUT_S):
-            manager = await async_get_manager(hass)
-    except Exception as err:  # a timeout, or whatever the energy component surfaced
-        _LOGGER.debug("energy manager unavailable: %s", err)
-        return None, 0
+    manager = await _energy_manager(hass)
     data = getattr(manager, "data", None)
     if not data:
         return None, 0

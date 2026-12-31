@@ -36,10 +36,12 @@ import asyncio
 import time
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from itertools import chain, repeat
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from homeassistant.components.energy.data import EnergyManager, async_get_manager
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import UnitOfVolume
 from homeassistant.core import HomeAssistant, callback
@@ -1771,6 +1773,115 @@ async def test_a_wedged_energy_manager_does_not_stall_the_tick(hass: HomeAssista
         ),
     ):
         assert await _discover_energy_water_meter(hass) == (None, 0)
+
+
+@pytest.fixture
+def slow_energy(hass_storage: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> asyncio.Event:
+    """Home Assistant's own manager, which loads once the event is set."""
+    prices = {"stat_cost": None, "entity_energy_price": None, "number_energy_price": None}
+    hass_storage["energy"] = {
+        "key": "energy",
+        "version": 1,
+        "minor_version": 1,
+        "data": {
+            "energy_sources": [{"type": "water", "stat_energy_from": "sensor.wm", **prices}],
+            "device_consumption": [],
+        },
+    }
+    loaded, load = asyncio.Event(), EnergyManager.async_initialize
+
+    async def _initialize(manager: EnergyManager) -> None:
+        await loaded.wait()
+        await load(manager)
+
+    monkeypatch.setattr(EnergyManager, "async_initialize", _initialize)
+    monkeypatch.setattr(
+        "custom_components.be_water_prices.meter_reads._ENERGY_MANAGER_TIMEOUT_S", 0.05
+    )
+    return loaded
+
+
+@pytest.mark.parametrize("unloaded", [False, True])
+async def test_giving_up_on_the_energy_manager_cancels_it_for_nobody(
+    hass: HomeAssistant, slow_energy: asyncio.Event, unloaded: bool
+) -> None:
+    """Whoever asks first loads it for everyone. The timeout here, or an
+    unload, ended that load: the Energy dashboard had none until a restart."""
+    ours = asyncio.create_task(_discover_energy_water_meter(hass))
+    await asyncio.sleep(0)
+    other = asyncio.create_task(async_get_manager(hass))
+    await asyncio.sleep(0)
+    if unloaded:
+        ours.cancel()
+        await asyncio.wait({ours})
+        assert ours.cancelled()
+    else:
+        assert await ours == (None, 0)
+    slow_energy.set()
+    async with asyncio.timeout(5):
+        assert (await other).data
+        assert await _discover_energy_water_meter(hass) == ("sensor.wm", 1)
+
+
+async def test_a_setup_whose_energy_manager_was_cancelled_is_retried(hass: HomeAssistant) -> None:
+    """From 2026.7 on everyone who waits for it is cancelled with whoever
+    loads it. Home Assistant retries a setup that failed; taken for no
+    meter, the entry would be without one until the next day."""
+
+    async def _fetch(_session: Any) -> WaterTariff:
+        return _this_years_card()
+
+    manager = MagicMock()
+    manager.data = {"energy_sources": [{"type": "water", "stat_energy_from": "sensor.wm"}]}
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="VIVAQUA", data={CONF_UTILITY: "vivaqua"}, options={}
+    )
+    entry.add_to_hass(hass)
+    with (
+        patch(
+            "homeassistant.components.energy.async_get_manager",
+            new=AsyncMock(side_effect=chain([asyncio.CancelledError()], repeat(manager))),
+        ),
+        patch(
+            "custom_components.be_water_prices.coordinator.get",
+            return_value=WaterExtractor(
+                id="vivaqua", label="VIVAQUA", region="brussels", fetch=_fetch
+            ),
+        ),
+        patch(
+            "custom_components.be_water_prices.coordinator_ytd._recorder_ytd_m3",
+            new=AsyncMock(return_value=(12.0, 0.0, None)),
+        ),
+    ):
+        assert not await hass.config_entries.async_setup(entry.entry_id)
+        assert entry.state is ConfigEntryState.SETUP_RETRY
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=2))
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert entry.state is ConfigEntryState.LOADED
+        assert entry.runtime_data.data.ytd_consumption_m3 == 12.0
+
+
+async def test_the_entries_wait_for_one_load_of_the_energy_manager(
+    hass: HomeAssistant, slow_energy: asyncio.Event, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Before 2026.7 a load that failed is waited for until a restart, and
+    each tick of each entry would leave a task behind."""
+    asked = AsyncMock(side_effect=async_get_manager)
+    with patch("homeassistant.components.energy.async_get_manager", new=asked):
+        for _ in range(3):
+            assert await asyncio.gather(
+                _discover_energy_water_meter(hass), _discover_energy_water_meter(hass)
+            ) == [(None, 0), (None, 0)]
+        assert asked.call_count == 1
+        # Nor does Home Assistant's start wait for it.
+        async with asyncio.timeout(5):
+            await hass.async_block_till_done()
+        # Long enough for the load itself on a busy machine.
+        monkeypatch.setattr(
+            "custom_components.be_water_prices.meter_reads._ENERGY_MANAGER_TIMEOUT_S", 5
+        )
+        slow_energy.set()
+        assert await _discover_energy_water_meter(hass) == ("sensor.wm", 1)
 
 
 @pytest.mark.asyncio

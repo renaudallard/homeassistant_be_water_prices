@@ -126,7 +126,12 @@ the Energy dashboard's preferences: `_discover_energy_water_meter` takes its
 resource `water` and type `meter` (through
 `homeassistant.components.energy.async_get_manager`, waiting at most
 10 s) and counts the water sources for the several-meters card. That is
-all the dashboard is read for.
+all the dashboard is read for. Home Assistant loads the manager once for
+every integration, in the task of the first one that asks, so the load runs
+in a background task shared by the entries (`_energy_manager`): giving up on
+it, or an unload meanwhile, cancels it for nobody. From 2026.7 on a load that
+another integration cancelled fails the refresh, and Home Assistant retries a
+setup.
 
 The meter itself is read two ways. The live path takes the entity's
 state (from its state events, and from `hass.states` on a tick) and
