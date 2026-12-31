@@ -170,8 +170,12 @@ def _state_volume_m3(state: State | None) -> float | None:
 async def _discover_energy_water_meter(
     hass: HomeAssistant, ours: Collection[str] = ()
 ) -> tuple[str | None, int]:
-    """Return the first ``water`` source's ``stat_energy_from`` from HA's
+    """Return the first water source's ``stat_energy_from`` from HA's
     Energy dashboard, and how many water sources it holds, ``ours`` left out.
+
+    A water source is ``{"type": "water"}`` in ``energy_sources``, and from
+    Home Assistant 2027.1 on ``{"resource": "water", "type": "meter"}`` in
+    ``sources``, where a gas or an electricity meter is a ``meter`` too.
 
     The count comes back with the meter because the caller has to say so:
     the dashboard's own order decides which of several is billed, and that
@@ -209,9 +213,12 @@ async def _discover_energy_water_meter(
         return None, 0
     stats = [
         str(source["stat_energy_from"])
-        for source in data.get("energy_sources") or []
+        for source in data.get("sources", data.get("energy_sources")) or []
         if isinstance(source, dict)
-        and source.get("type") == "water"
+        and (
+            source.get("type") == "water"
+            or (source.get("resource") == "water" and source.get("type") == "meter")
+        )
         and source.get("stat_energy_from")
         and source["stat_energy_from"] not in ours
     ]

@@ -66,7 +66,10 @@ from custom_components.be_water_prices.const import (
 # the tests below read the real one.
 from custom_components.be_water_prices.coordinator import _archived_row
 from custom_components.be_water_prices.coordinator_ytd import _cost_basis
-from custom_components.be_water_prices.meter_reads import RecorderUnavailable
+from custom_components.be_water_prices.meter_reads import (
+    RecorderUnavailable,
+    _discover_energy_water_meter,
+)
 from custom_components.be_water_prices.providers.base import (
     CommuneOption,
     ExtractorError,
@@ -1757,8 +1760,6 @@ async def test_a_wedged_energy_manager_does_not_stall_the_tick(hass: HomeAssista
     """
     import asyncio as _asyncio
 
-    from custom_components.be_water_prices.meter_reads import _discover_energy_water_meter
-
     async def _never_returns(_hass: Any) -> Any:
         await _asyncio.Event().wait()
 
@@ -2034,8 +2035,6 @@ async def test_energy_dashboard_discovery_and_override(hass: HomeAssistant) -> N
     """
     from unittest.mock import MagicMock
 
-    from custom_components.be_water_prices.meter_reads import _discover_energy_water_meter
-
     manager = MagicMock()
     manager.data = {
         "energy_sources": [
@@ -2068,6 +2067,53 @@ async def test_energy_dashboard_discovery_and_override(hass: HomeAssistant) -> N
 
     with patch("homeassistant.components.energy.async_get_manager", new=_raises):
         assert await _discover_energy_water_meter(hass) == (None, 0)
+
+
+async def test_the_water_meter_is_found_in_the_preferences_of_2027_1(hass: HomeAssistant) -> None:
+    """The list was renamed and the type split in two, so the dashboard had no
+    water meter any more. Every kind of meter is of type "meter" there."""
+    manager = MagicMock()
+    manager.data = {
+        "sources": [
+            {"resource": "electricity", "type": "meter", "stat_energy_from": "sensor.grid"},
+            {"resource": "gas", "type": "meter", "stat_energy_from": "sensor.gas"},
+            "a malformed entry",
+            {"resource": "water", "type": "storage", "stat_energy_from": "sensor.tank"},
+            {"resource": "water", "type": "meter", "stat_energy_from": "sensor.wm"},
+            {"resource": "water", "type": "meter", "stat_energy_from": "sensor.second_wm"},
+        ],
+        "devices": [{"resource": "water", "stat_consumption": "sensor.dishwasher"}],
+    }
+    with patch(
+        "homeassistant.components.energy.async_get_manager", new=AsyncMock(return_value=manager)
+    ):
+        assert await _discover_energy_water_meter(hass) == ("sensor.wm", 2)
+        assert await _discover_energy_water_meter(hass, ["sensor.wm"]) == ("sensor.second_wm", 1)
+        for data in ({"sources": manager.data["sources"][:2]}, {"sources": []}, {"sources": None}):
+            manager.data = data
+            assert await _discover_energy_water_meter(hass) == (None, 0)
+
+
+async def test_the_water_meter_outlives_home_assistants_own_migration(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """A dashboard set up before 2027.1, as the Home Assistant under test
+    reads it back."""
+    prices = {"stat_cost": None, "entity_energy_price": None, "number_energy_price": None}
+    hass_storage["energy"] = {
+        "key": "energy",
+        "version": 1,
+        "minor_version": 1,
+        "data": {
+            "energy_sources": [
+                {"type": "solar", "stat_energy_from": "sensor.sun"},
+                {"type": "gas", "stat_energy_from": "sensor.gas", **prices},
+                {"type": "water", "stat_energy_from": "sensor.wm", **prices},
+            ],
+            "device_consumption": [],
+        },
+    }
+    assert await _discover_energy_water_meter(hass) == ("sensor.wm", 1)
 
 
 @pytest.mark.asyncio

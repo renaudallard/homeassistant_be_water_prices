@@ -119,10 +119,11 @@ from `texts/<sha256>.txt` and only when its SHA-256 is its name). The
 
 ## The recorder and the Energy dashboard
 
-With no `water_meter_sensor` set, the meter is the first source of type
-`water` in the Energy dashboard's preferences:
-`_discover_energy_water_meter` takes its `stat_energy_from` from the
-manager's `energy_sources` (through
+With no `water_meter_sensor` set, the meter is the first water source in
+the Energy dashboard's preferences: `_discover_energy_water_meter` takes its
+`stat_energy_from` from the manager's `energy_sources`, where it is of type
+`water`, or from Home Assistant 2027.1 on from its `sources`, where it is of
+resource `water` and type `meter` (through
 `homeassistant.components.energy.async_get_manager`, waiting at most
 10 s) and counts the water sources for the several-meters card. That is
 all the dashboard is read for.
