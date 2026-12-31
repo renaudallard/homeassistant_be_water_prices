@@ -12,6 +12,7 @@ from typing import Any
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import Event, HomeAssistant
 
+from custom_components.be_water_prices.config_flow import BeWaterPricesConfigFlow
 from custom_components.be_water_prices.const import DOMAIN
 
 try:
@@ -31,6 +32,17 @@ except ImportError:
     from pytest_homeassistant_custom_component.components.recorder.common import (
         async_wait_recording_done,
         do_adhoc_statistics,
+    )
+
+
+def migrated_entry(**kwargs: Any) -> MockConfigEntry:
+    """An entry in the current format, as one that has loaded is. Home
+    Assistant opens no dialog on one in an older format since 2027.1."""
+    return MockConfigEntry(
+        domain=DOMAIN,
+        version=BeWaterPricesConfigFlow.VERSION,
+        minor_version=BeWaterPricesConfigFlow.MINOR_VERSION,
+        **kwargs,
     )
 
 
@@ -69,6 +81,7 @@ __all__ = [
     "async_wait_recording_done",
     "do_adhoc_statistics",
     "hand_over_flow",
+    "migrated_entry",
     "repairs_flow_manager",
     "stop_in_company",
 ]

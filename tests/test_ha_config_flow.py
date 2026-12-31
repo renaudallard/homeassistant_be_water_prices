@@ -53,7 +53,7 @@ from custom_components.be_water_prices.const import (
     DOMAIN,
 )
 from custom_components.be_water_prices.providers.base import CommuneOption
-from tests.harness import MockConfigEntry
+from tests.harness import MockConfigEntry, migrated_entry
 
 
 @pytest.mark.asyncio
@@ -166,8 +166,7 @@ async def test_initial_flow_persists_commune_label_for_per_commune_utility(
 
 @pytest.mark.asyncio
 async def test_options_flow_persists_commune_label_alongside_id(hass: HomeAssistant) -> None:
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="Farys",
         data={CONF_UTILITY: "farys"},
         options={CONF_CONSUMPTION_M3_PER_YEAR: 80, CONF_PERSONS: 2, CONF_SOCIAL_TARIFF: False},
@@ -207,8 +206,7 @@ async def test_options_flow_preserves_stored_postcode(hass: HomeAssistant) -> No
     CONF_POSTCODE is not part of the options form, so it has to be
     reattached explicitly or it is lost on the first save.
     """
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="VIVAQUA",
         data={CONF_UTILITY: "vivaqua"},
         options={CONF_CONSUMPTION_M3_PER_YEAR: 80, CONF_POSTCODE: "1000"},
@@ -232,8 +230,7 @@ async def test_options_flow_preserves_commune_when_list_fetch_fails(hass: HomeAs
     """Round-3 F4: a transient commune-list fetch failure must not silently
     wipe the user's previously-saved commune.
     """
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="Farys",
         data={CONF_UTILITY: "farys"},
         options={
@@ -279,8 +276,7 @@ async def test_options_flow_preserves_commune_on_render_fail_then_submit_success
     ``_async_communes`` is consulted once and the second (success) result
     is never reached.
     """
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="Farys",
         data={CONF_UTILITY: "farys"},
         options={
@@ -322,8 +318,7 @@ async def test_options_flow_clears_commune_when_user_explicitly_deselects(
     when the dropdown is shown but the user submits without picking, the
     commune option is intentionally dropped.
     """
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="Farys",
         data={CONF_UTILITY: "farys"},
         options={
@@ -366,8 +361,7 @@ async def test_a_move_from_flanders_to_brussels_asks_the_household_again(
     would price an intervention nobody asked for. The household step
     asks again, offering the residents saved.
     """
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="Farys",
         data={CONF_UTILITY: "farys"},
         options={
@@ -409,8 +403,7 @@ async def test_reconfigure_flow_swaps_utility_and_clears_commune(
     operator-specific commune fields are dropped because Farys's numeric
     IDs mean nothing to VIVAQUA.
     """
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="Farys",
         data={CONF_UTILITY: "farys"},
         options={
@@ -464,8 +457,7 @@ async def test_reconfigure_flow_keeps_commune_when_utility_unchanged(
     options (including the commune) carry over untouched. The reload
     still happens so the user gets a fresh fetch.
     """
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="Farys",
         data={CONF_UTILITY: "farys"},
         options={
@@ -525,8 +517,7 @@ async def test_reconfigure_flow_clearing_the_commune_drops_it(
     utility whose commune list has moved on, the entry went on feeding
     an id the operator no longer knows.
     """
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="Farys",
         data={CONF_UTILITY: "farys"},
         options={
@@ -567,8 +558,7 @@ async def test_reconfigure_flow_falls_through_to_manual_picker(
     """An unresolved postcode goes to the reconfigure-manual step; the
     user picks a utility manually and the entry is rewritten.
     """
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="VIVAQUA",
         data={CONF_UTILITY: "vivaqua"},
         options={CONF_CONSUMPTION_M3_PER_YEAR: 80},
@@ -599,8 +589,7 @@ async def test_options_flow_drops_stale_commune_not_in_live_list(hass: HomeAssis
     """A saved commune no longer offered by the operator must not be
     prefilled as an unselectable value, and is dropped on save.
     """
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="Farys",
         data={CONF_UTILITY: "farys"},
         options={
@@ -644,8 +633,7 @@ async def test_options_flow_caches_commune_list_across_render_and_submit(
     surfaces in CI rather than silently re-introducing the transient-
     failure silent-drop on options edits.
     """
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="Farys",
         data={CONF_UTILITY: "farys"},
         options={CONF_CONSUMPTION_M3_PER_YEAR: 80, CONF_PERSONS: 2, CONF_SOCIAL_TARIFF: False},
@@ -868,8 +856,7 @@ async def test_reconfigure_commune_drops_stale_saved_when_no_longer_in_list(
     suggested-value preservation path keeps writing the bad commune
     forward and the coordinator keeps crashing.
     """
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="Farys",
         data={CONF_UTILITY: "farys"},
         options={
@@ -940,8 +927,7 @@ async def _reconfigure_to(
     """Reconfigure an entry saved on ``saved_commune`` (Pidpa's Geel unless
     told otherwise) to ``postcode``; the commune step."""
     label = next(c.label for c in communes if c.id == saved_commune)
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title=utility,
         data={CONF_UTILITY: utility},
         options={
@@ -1039,8 +1025,7 @@ async def test_reconfigure_move_with_the_list_down_drops_the_old_commune(
     the household picked stays."""
     from custom_components.be_water_prices import _adopt_commune_for_postcode
 
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="Pidpa",
         data={CONF_UTILITY: "pidpa"},
         options={
@@ -1050,7 +1035,6 @@ async def test_reconfigure_move_with_the_list_down_drops_the_old_commune(
             CONF_POSTCODE: saved_postcode,
         },
         unique_id=f"{DOMAIN}_pidpa",
-        version=2,
     )
     entry.add_to_hass(hass)
     with (
@@ -1088,8 +1072,7 @@ async def test_reconfigure_first_postcode_keeps_the_commune(
     bill to Nijlen's card or the default one with nothing said."""
     from custom_components.be_water_prices import _adopt_commune_for_postcode
 
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="Pidpa",
         data={CONF_UTILITY: "pidpa"},
         options={
@@ -1098,7 +1081,6 @@ async def test_reconfigure_first_postcode_keeps_the_commune(
             CONF_COMMUNE_LABEL: "Geel",
         },
         unique_id=f"{DOMAIN}_pidpa",
-        version=1,
     )
     entry.add_to_hass(hass)
     with (
@@ -1134,8 +1116,7 @@ async def test_reconfigure_into_water_link_pre_fills_the_ring_commune(
 ) -> None:
     """A move into Water-link at 2070 has no saved commune to offer, and
     the card bills 2070 in the ring group rather than at Antwerpen."""
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="VIVAQUA",
         data={CONF_UTILITY: "vivaqua"},
         options={CONF_CONSUMPTION_M3_PER_YEAR: 80, CONF_POSTCODE: "1000"},
@@ -1164,8 +1145,7 @@ async def test_options_form_pre_fills_the_saved_commune_over_the_billed_one(
     """A 2070 household on Antwerpen opening Options must find Antwerpen,
     not the ring row the postcode is billed on: saving the form untouched
     would otherwise move it to another card."""
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="Water-link",
         data={CONF_UTILITY: "water_link"},
         options={
@@ -1349,16 +1329,14 @@ async def test_reconfigure_flow_aborts_when_target_utility_already_configured(
     reconfigure one toward the other's utility, abort rather than
     end up with two entries sharing the same unique_id.
     """
-    vivaqua = MockConfigEntry(
-        domain=DOMAIN,
+    vivaqua = migrated_entry(
         title="VIVAQUA",
         data={CONF_UTILITY: "vivaqua"},
         options={CONF_CONSUMPTION_M3_PER_YEAR: 80},
         unique_id=f"{DOMAIN}_vivaqua",
     )
     vivaqua.add_to_hass(hass)
-    farys = MockConfigEntry(
-        domain=DOMAIN,
+    farys = migrated_entry(
         title="Farys",
         data={CONF_UTILITY: "farys"},
         options={CONF_CONSUMPTION_M3_PER_YEAR: 80},
@@ -1388,8 +1366,7 @@ async def test_reconfigure_flow_postcode_swap_to_per_commune_chains_into_commune
     step shows. Commune-tied options are cleared before the new commune
     is layered on, so the entry lands on a fresh commune-precise tariff.
     """
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="VIVAQUA",
         data={CONF_UTILITY: "vivaqua"},
         options={CONF_CONSUMPTION_M3_PER_YEAR: 90},
@@ -1440,8 +1417,7 @@ async def test_reconfigure_flow_manual_picker_per_commune_chains_into_commune_st
     into a commune dropdown so the user lands on a commune-precise
     tariff without needing a follow-up OptionsFlow.
     """
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="Pidpa",
         data={CONF_UTILITY: "pidpa"},
         options={
@@ -1497,8 +1473,7 @@ async def test_reconfigure_flow_manual_picker_non_per_commune_skips_commune_step
     """Picking a non-per-commune operator (VIVAQUA / SWDE / Aquaduin /
     AGSO / Walloons) finishes immediately -- no commune step.
     """
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="Pidpa",
         data={CONF_UTILITY: "pidpa"},
         options={CONF_CONSUMPTION_M3_PER_YEAR: 90},
@@ -1532,8 +1507,7 @@ async def test_reconfigure_flow_manual_picker_skips_commune_step_when_list_unava
     loads on the operator-wide default. User can pick a commune later
     via OptionsFlow.
     """
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="Pidpa",
         data={CONF_UTILITY: "pidpa"},
         options={CONF_CONSUMPTION_M3_PER_YEAR: 90},
@@ -1569,8 +1543,7 @@ async def test_reconfigure_manual_override_records_what_the_postcode_resolved_to
     The resolver's answer at that moment is recorded instead, an options
     save keeps it, and going back through the postcode path drops it.
     """
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="Pidpa",
         data={CONF_UTILITY: "pidpa"},
         # 2440 is Geel, which the resolver gives to Pidpa alone.
@@ -1621,8 +1594,7 @@ async def test_reconfigure_manual_pick_the_resolver_agrees_with_drops_the_overri
     hass: HomeAssistant,
 ) -> None:
     """A hand pick back onto the resolved operator is no override at all."""
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="Water-link",
         data={CONF_UTILITY: "water_link"},
         options={
@@ -1659,8 +1631,7 @@ async def test_reconfigure_flow_postcode_split_lands_on_choose_step(
     the new postcode is a split. Pick one of the candidates and the
     entry is rewritten in place.
     """
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="VIVAQUA",
         data={CONF_UTILITY: "vivaqua"},
         options={CONF_CONSUMPTION_M3_PER_YEAR: 90},
@@ -1711,8 +1682,7 @@ async def test_reconfigure_flow_manual_picker_per_commune_blank_commune(
     """User submits the commune step without picking -- entry loads on
     the operator-wide default rather than the old utility's commune.
     """
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="Pidpa",
         data={CONF_UTILITY: "pidpa"},
         options={
@@ -1942,13 +1912,11 @@ async def test_a_reconfigure_dialog_outliving_the_entry_aborts_cleanly(hass: Hom
     from custom_components.be_water_prices.providers.base import CommuneOption
 
     for postcode in ("1000", "9000"):
-        entry = MockConfigEntry(
-            domain=DOMAIN,
+        entry = migrated_entry(
             title="Farys",
             data={CONF_UTILITY: "farys"},
             options={CONF_CONSUMPTION_M3_PER_YEAR: 80},
             unique_id=f"{DOMAIN}_farys",
-            version=2,
         )
         entry.add_to_hass(hass)
         result = await entry.start_reconfigure_flow(hass)
@@ -1978,13 +1946,11 @@ async def test_a_move_into_flanders_asks_for_the_household(hass: HomeAssistant) 
     from custom_components.be_water_prices.const import CONF_PERSONS, CONF_SOCIAL_TARIFF
     from custom_components.be_water_prices.providers.base import CommuneOption
 
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="VIVAQUA",
         data={CONF_UTILITY: "vivaqua"},
         options={CONF_CONSUMPTION_M3_PER_YEAR: 120},
         unique_id=f"{DOMAIN}_vivaqua",
-        version=2,
     )
     entry.add_to_hass(hass)
     with patch(
@@ -2017,13 +1983,11 @@ async def test_a_move_into_flanders_asks_for_the_household(hass: HomeAssistant) 
 @pytest.mark.asyncio
 async def test_a_move_to_wallonia_drops_the_household(hass: HomeAssistant) -> None:
     """Nothing in a Walloon bill reads the residents or the social option."""
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="VIVAQUA",
         data={CONF_UTILITY: "vivaqua"},
         options={CONF_CONSUMPTION_M3_PER_YEAR: 120, CONF_PERSONS: 3, CONF_SOCIAL_TARIFF: True},
         unique_id=f"{DOMAIN}_vivaqua",
-        version=2,
     )
     entry.add_to_hass(hass)
     result = await entry.start_reconfigure_flow(hass)
@@ -2043,13 +2007,11 @@ async def test_a_move_to_wallonia_drops_the_household(hass: HomeAssistant) -> No
 @pytest.mark.asyncio
 async def test_the_brussels_options_ask_for_the_household(hass: HomeAssistant) -> None:
     """The intervention sociale is priced on the residents and BIM status."""
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="VIVAQUA",
         data={CONF_UTILITY: "vivaqua"},
         options={CONF_CONSUMPTION_M3_PER_YEAR: 120, CONF_PERSONS: 3, CONF_SOCIAL_TARIFF: True},
         unique_id=f"{DOMAIN}_vivaqua",
-        version=2,
     )
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
@@ -2073,8 +2035,7 @@ async def test_the_flow_side_stale_commune_drops_are_said(
     from custom_components.be_water_prices.providers.base import CommuneOption
 
     caplog.set_level(logging.WARNING)
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="Water at Old Town",
         data={CONF_UTILITY: "farys"},
         options={
@@ -2085,7 +2046,6 @@ async def test_the_flow_side_stale_commune_drops_are_said(
             CONF_COMMUNE_LABEL: "Old Town (gone)",
         },
         unique_id=f"{DOMAIN}_farys",
-        version=2,
     )
     entry.add_to_hass(hass)
     live = (CommuneOption(id="25071", label="9000 - Gent (Centrum)"),)
@@ -2156,13 +2116,11 @@ async def test_reconfiguring_an_entry_that_never_loaded_schedules_no_reload(
     """Reloading every non-loaded entry set the real extractor running in these tests."""
     from unittest.mock import patch
 
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="Farys",
         data={CONF_UTILITY: "farys"},
         options={CONF_CONSUMPTION_M3_PER_YEAR: 80},
         unique_id=f"{DOMAIN}_farys",
-        version=2,
     )
     entry.add_to_hass(hass)
     with patch.object(hass.config_entries, "async_schedule_reload") as reload:
@@ -2190,8 +2148,7 @@ async def test_a_reconfigure_that_changes_nothing_schedules_its_own_reload(
     logs that it stops working in 2026.12, asking users to report it. A
     reconfigure that changes nothing fires no listener, so it schedules the
     reload itself."""
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="VIVAQUA",
         data={CONF_UTILITY: "vivaqua"},
         options={
@@ -2201,7 +2158,6 @@ async def test_a_reconfigure_that_changes_nothing_schedules_its_own_reload(
             CONF_POSTCODE: "1000",
         },
         unique_id=f"{DOMAIN}_vivaqua",
-        version=2,
     )
     entry.add_to_hass(hass)
 
@@ -2240,21 +2196,17 @@ async def test_a_move_onto_a_utility_already_configured_aborts_before_the_househ
 
     from custom_components.be_water_prices.providers.base import CommuneOption
 
-    MockConfigEntry(
-        domain=DOMAIN,
+    migrated_entry(
         title="Farys",
         data={CONF_UTILITY: "farys"},
         options={CONF_CONSUMPTION_M3_PER_YEAR: 80},
         unique_id=f"{DOMAIN}_farys",
-        version=2,
     ).add_to_hass(hass)
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="VIVAQUA",
         data={CONF_UTILITY: "vivaqua"},
         options={CONF_CONSUMPTION_M3_PER_YEAR: 120},
         unique_id=f"{DOMAIN}_vivaqua",
-        version=2,
     )
     entry.add_to_hass(hass)
     with patch(
@@ -2286,8 +2238,7 @@ async def test_opening_and_cancelling_the_options_dialog_drops_nothing_and_says_
 
     from custom_components.be_water_prices.providers.base import CommuneOption
 
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="Farys",
         data={CONF_UTILITY: "farys"},
         options={
@@ -2296,7 +2247,6 @@ async def test_opening_and_cancelling_the_options_dialog_drops_nothing_and_says_
             CONF_COMMUNE_LABEL: "Gone",
         },
         unique_id=f"{DOMAIN}_farys",
-        version=2,
     )
     entry.add_to_hass(hass)
     caplog.set_level(logging.WARNING)
@@ -2402,8 +2352,7 @@ async def test_an_options_figure_that_is_no_number_is_refused(
     frontend sends none, a script calling the flow may: the options stored
     it, and a household of NaN persons failed every refresh."""
     saved = {CONF_CONSUMPTION_M3_PER_YEAR: 80, CONF_PERSONS: 2, CONF_SOCIAL_TARIFF: False}
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="VIVAQUA",
         data={CONF_UTILITY: "vivaqua"},
         options=saved,
@@ -2420,8 +2369,7 @@ async def test_an_options_figure_that_is_no_number_is_refused(
 
 async def test_a_household_that_is_no_number_is_refused_on_a_move(hass: HomeAssistant) -> None:
     """int() of a NaN raised out of the step, a server error for the client."""
-    entry = MockConfigEntry(
-        domain=DOMAIN,
+    entry = migrated_entry(
         title="Farys",
         data={CONF_UTILITY: "farys"},
         options={CONF_CONSUMPTION_M3_PER_YEAR: 90, CONF_PERSONS: 2, CONF_SOCIAL_TARIFF: True},
