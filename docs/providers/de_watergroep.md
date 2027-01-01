@@ -35,9 +35,15 @@ figures.
   30 December 2026, from one network, every one tried so timed out, and no
   other operator's site did this. Without the header, last year's card in
   January, asked for once this year's was read, mostly timed out, and so
-  could a card asked for within 15 seconds of the list. About one request
-  in 40 went unanswered on a new connection too that day. That one still
-  ends in a `TransientFetchError`.
+  could a card asked for within 15 seconds of the list.
+- A few requests go unanswered on a new connection too, one in 40 that day
+  and one in 17 on 1 January 2027, when all six left so were answered when
+  asked again. So the card and the list each get 10 seconds, and a request
+  that timed out is sent once more, with 30 seconds for the card and 20 for
+  the list (`_ask_twice`). A second timeout ends in a `TransientFetchError`.
+  Nothing else is asked twice: see [Failures](#failures). When nothing
+  answers at all, each page takes 10 seconds longer to fail than with one
+  request, the list in the setup form included.
 - There is no fallback source. The news article
   `over-de-watergroep/nieuws/tarieven-<year>` used to be one, and carries
   the drinkwater leg alone: it billed 355,32 EUR a year at 80 m³ where the

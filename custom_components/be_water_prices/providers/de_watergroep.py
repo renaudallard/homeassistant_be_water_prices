@@ -54,6 +54,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+from collections.abc import Awaitable, Callable
 
 import aiohttp
 
@@ -346,6 +347,24 @@ def _served_year(text: str, asked: int) -> int:
     return int(match.group(1))
 
 
+# How long the first request may take. One in some twenty goes unanswered on a
+# new connection too, and the next one is answered: on 1 January 2027 every
+# answer came within 0.2 s, and all six requests left without one were
+# answered when asked again.
+_FIRST_ASK_S = 10
+
+
+async def _ask_twice(ask: Callable[[int], Awaitable[str]], timeout: int) -> str:
+    """What ``ask`` returns within :data:`_FIRST_ASK_S`, or asked once more
+    within ``timeout`` when no answer came. Any other failure is final."""
+    try:
+        return await ask(_FIRST_ASK_S)
+    except TransientFetchError as err:
+        if not isinstance(err.__cause__, TimeoutError):
+            raise
+    return await ask(timeout)
+
+
 async def _fetch_commune_ajax(
     session: aiohttp.ClientSession, commune: str, year: int
 ) -> tuple[str, int]:
@@ -359,7 +378,7 @@ async def _fetch_commune_ajax(
     """
     url = COMMUNE_DETAIL_URL_FMT.format(year=year)
 
-    async def read() -> str:
+    async def read(timeout: int) -> str:
         try:
             async with session.get(
                 url,
@@ -372,7 +391,7 @@ async def _fetch_commune_ajax(
                     # card, asked for once this year's was read, timed out.
                     "Connection": "close",
                 },
-                timeout=aiohttp.ClientTimeout(total=30),
+                timeout=aiohttp.ClientTimeout(total=timeout),
                 # The commune cookie must not travel to wherever a redirect
                 # points; a moved endpoint is a failure to look at.
                 allow_redirects=False,
@@ -395,7 +414,7 @@ async def _fetch_commune_ajax(
 
     # The commune is not in the URL, so the memo key carries it.
     try:
-        text = await memoised_text(f"{url}#dwg_l={commune}", read)
+        text = await memoised_text(f"{url}#dwg_l={commune}", lambda: _ask_twice(read, 30))
     except PageNotFound as err:
         raise CardNotPublished(f"De Watergroep has no {year} tariff page") from err
     if "Basistarief" not in text:
@@ -477,7 +496,9 @@ def _parse_commune_options(html: str) -> list[CommuneOption]:
 async def list_communes(session: aiohttp.ClientSession) -> tuple[CommuneOption, ...]:
     """Discover the 700 De Watergroep communes by scraping the dropdown."""
     # Closed after the answer like the card's: the card may be asked for next.
-    html = await fetch_html(session, COMMUNE_LIST_URL, close=True)
+    html = await _ask_twice(
+        lambda timeout: fetch_html(session, COMMUNE_LIST_URL, timeout=timeout, close=True), 20
+    )
     # Same reasoning as farys.list_communes: this is reached from the
     # config flow on the event loop, and every other parse in this
     # module goes through a thread.

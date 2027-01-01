@@ -194,6 +194,91 @@ async def test_no_request_is_sent_on_a_connection_left_open(
     assert tariff.valid_from == date(2026, 1, 1)
 
 
+@pytest.mark.parametrize("ignored", [1, 2])
+@pytest.mark.parametrize("what", ["card", "list"])
+async def test_a_request_left_unanswered_is_asked_once_more(
+    socket_enabled: None, monkeypatch: pytest.MonkeyPatch, what: str, ignored: int
+) -> None:
+    """One in some twenty brought no answer, and the next refresh is a day away."""
+    import asyncio
+    from datetime import date
+
+    import aiohttp
+    from aiohttp import web
+    from aiohttp.test_utils import TestServer
+
+    from custom_components.be_water_prices.providers import TransientFetchError
+    from custom_components.be_water_prices.providers import de_watergroep as dwg
+
+    page = {"card": "dewatergroep_halle_2026.html", "list": "dewatergroep_tarieven_2026.html"}
+    asked: list[str | None] = []
+    over = asyncio.Event()
+
+    async def answer(request: web.Request) -> web.Response:
+        asked.append(request.headers.get("Cookie"))
+        if len(asked) <= ignored:
+            await over.wait()
+        return web.Response(text=fixture_html(page[what]), content_type="text/html")
+
+    async def fetched(session: aiohttp.ClientSession) -> object:
+        return await (dwg.fetch(session) if what == "card" else dwg.list_communes(session))
+
+    app = web.Application()
+    app.router.add_get("/{tail:.*}", answer)
+    pin_belgian_today(monkeypatch, date(2026, 6, 1), dwg)
+    monkeypatch.setattr(dwg, "_FIRST_ASK_S", 0.2)
+    async with TestServer(app) as server, aiohttp.ClientSession() as session:
+        monkeypatch.setattr(dwg, "COMMUNE_LIST_URL", str(server.make_url("/lijst")))
+        monkeypatch.setattr(dwg, "COMMUNE_DETAIL_URL_FMT", f"{server.make_url('/jaar')}/{{year}}")
+        if ignored == 1:
+            assert await fetched(session)
+        else:
+            once = dwg._ask_twice
+            monkeypatch.setattr(dwg, "_ask_twice", lambda ask, _timeout: once(ask, 0.2))  # type: ignore[arg-type]
+            with pytest.raises(TransientFetchError, match="TimeoutError"):
+                await fetched(session)
+        over.set()
+    cookie = f"dwg_l={dwg._DEFAULT_COMMUNE_GUID}" if what == "card" else None
+    assert asked == [cookie] * 2
+
+
+@pytest.mark.parametrize(
+    ("status", "exc"), [(503, None), (404, None), (None, ConnectionResetError())]
+)
+async def test_a_request_that_was_answered_or_refused_is_not_repeated(
+    status: int | None, exc: BaseException | None
+) -> None:
+    import aiohttp
+
+    from custom_components.be_water_prices.providers import de_watergroep as dwg
+
+    error = None if exc is None else aiohttp.ClientOSError(*exc.args)
+    session = _FakeGetSession(status=status, exc=error)
+    with pytest.raises(ExtractorError):
+        await dwg._fetch_commune_ajax(session, "{GUID}", 2026)  # type: ignore[arg-type]
+    assert session.cookie_jar.cleared == 1
+
+
+async def test_the_second_request_keeps_the_time_the_only_one_had() -> None:
+    """Less would fail a connection that is slow and gets there."""
+    from custom_components.be_water_prices.providers import de_watergroep as dwg
+
+    given: list[float | None] = []
+
+    class _Session(_FakeGetSession):
+        def get(self, *_a: object, **kwargs: object) -> _FakeAjaxCtx:
+            given.append(getattr(kwargs["timeout"], "total"))  # noqa: B009
+            return super().get()
+
+    for fetch in (
+        lambda s: dwg._fetch_commune_ajax(s, "{GUID}", 2026),
+        lambda s: dwg.list_communes(s),
+    ):
+        with pytest.raises(ExtractorError):
+            await fetch(_Session(exc=TimeoutError()))  # type: ignore[arg-type]
+    assert [round(t or 0) for t in given] == [10, 30, 10, 20]
+
+
 def test_the_served_year_is_read_off_the_active_tab() -> None:
     from custom_components.be_water_prices.providers.de_watergroep import _served_year
 

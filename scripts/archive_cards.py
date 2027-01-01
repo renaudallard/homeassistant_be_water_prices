@@ -134,7 +134,7 @@ _ATTEMPTS = 3
 _RETRY_BACKOFF_S = (10, 30)
 # A utility whose pages fail on the network this many times in a row is
 # not answering this runner today, and every further commune would cost
-# the same three timeouts and two sleeps, a couple of minutes each: a
+# the same three tries and two sleeps, a couple of minutes or more each: a
 # hundred communes of it would run the job into its timeout with nothing
 # committed. Skip the rest of the utility and say so; tomorrow is another
 # run.
